@@ -9,6 +9,7 @@ const repoRoot = fileURLToPath(new URL('..', import.meta.url))
 // is either `.nuxt` or `node_modules/.cache/nuxt/.nuxt`; both end in the same file.
 const generatedFetchId = `virtual:nuxt:${encodeURIComponent('node_modules/.cache/nuxt/.nuxt/fetch.mjs')}`
 const generatedClientFetchId = `virtual:nuxt:${encodeURIComponent('node_modules/.cache/nuxt/.nuxt/fetch.client.mjs')}`
+const nuxtBuildClientFetchId = `virtual:nuxt:${encodeURIComponent('#build/fetch.client.mjs')}`
 const rootBuildFetchId = `virtual:nuxt:${encodeURIComponent('.nuxt/fetch.mjs')}`
 const rootBuildClientFetchId = `virtual:nuxt:${encodeURIComponent('.nuxt/fetch.client.mjs')}`
 const clientCapturedExport = 'export const $fetch = /*#__PURE__*/ (() => globalThis.$fetch ||= _$fetch.create({ baseURL: baseURL() }))()'
@@ -134,5 +135,13 @@ it('accepts a client rewrite of the root-build fetch.client.mjs id', () => {
   const plugin = clientPlugin()
   const next = plugin.transform(clientModule, rootBuildClientFetchId)
   expect(next).toContain('(...args) => globalThis.$fetch(...args)')
+  expect(() => plugin.buildEnd()).not.toThrow()
+})
+
+it('rewrites the Nuxt 4.7.1 virtual #build/fetch.client.mjs id', () => {
+  const plugin = clientPlugin()
+  const next = plugin.transform(clientModule, nuxtBuildClientFetchId)
+  expect(next).toContain('(...args) => globalThis.$fetch(...args)')
+  expect(next).not.toContain(clientCapturedExport)
   expect(() => plugin.buildEnd()).not.toThrow()
 })

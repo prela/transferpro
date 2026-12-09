@@ -28,13 +28,13 @@ ${liveCaller}
 `
 
 /**
- * Nuxt's virtual plugin resolves the template to `virtual:nuxt:` plus the
- * path of `fetch.mjs` / `fetch.client.mjs` / `fetch.server.mjs` inside the
- * build directory. That directory is `.nuxt` or
- * `node_modules/.cache/nuxt/.nuxt`. Either path ends in this suffix.
- * A query string from Vite is ignored. A leading NUL is Vite's mark for
- * a virtual module. Backslashes are the Windows form of the same path.
- * Any other id, including one that merely contains "fetch", is left alone.
+ * Nuxt's virtual plugin resolves the template to `virtual:nuxt:` plus an
+ * encoded path. Nuxt 4.7.1's client build uses `#build/fetch.client.mjs`.
+ * Older ids still use `.nuxt/fetch.mjs` under `.nuxt` or
+ * `node_modules/.cache/nuxt/.nuxt`. A query string from Vite is ignored.
+ * A leading NUL is Vite's mark for a virtual module. Backslashes are the
+ * Windows form of the same path. Any other id, including one that merely
+ * contains "fetch", is left alone.
  */
 const virtualPrefix = 'virtual:nuxt:'
 const generatedFetchFiles = new Set(['fetch.mjs', 'fetch.client.mjs', 'fetch.server.mjs'])
@@ -61,7 +61,9 @@ function isGeneratedFetchModuleId(id: string): boolean {
   const fileName = normalized.split('/').pop() ?? ''
   if (!generatedFetchFiles.has(fileName))
     return false
-  return normalized.includes('.nuxt/') || normalized.startsWith('.nuxt/')
+  return normalized.startsWith('#build/')
+    || normalized.startsWith('.nuxt/')
+    || normalized.includes('/.nuxt/')
 }
 
 function environmentName(context: OfficeFetchPluginContext): string | undefined {
