@@ -263,6 +263,10 @@ _Avoid_: activity, history (alone)
 The person who travels, named on the Transfer by one name, the lead of the group. The passenger count covers the rest. A guest is not a Client or a Partner and has no record, contact, or history. A guest who also booked as an individual Client is not linked to that Client. In Croatian it is Gost.
 _Avoid_: passenger, customer, client
 
+**Host**:
+The person who receives the guest at the accommodation. In v1 a host is not a record and is not a contact person: the office may write one host's name and phone into the Transfer's note. A host is not a Client or a Partner. A later decision on Client and place records may replace this entry. In Croatian it is Domaćin.
+_Avoid_: contact person, owner, landlord, renter
+
 **Location**:
 A place a Ride starts or ends. An airport Location may carry an optional IATA code of three letters. At most one active Location in a Tenant holds a given code. A Ride shows that code beside the Location name when the code is set. A hotel, an address, or any other kind does not carry a code. A Location may carry a reference to its place on a map, set when the office picks a suggested place by its name or its address. Changing the address by hand removes that reference. The office can show a Location that has that reference on a map. The reference is checked again after a year, and removed when the place no longer exists.
 _Avoid_: place, stop
