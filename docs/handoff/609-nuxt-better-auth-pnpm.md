@@ -29,7 +29,7 @@ Out of scope: Better Auth 1.8.0-beta, experimental Nitro v3, runtimeConfig Stand
 11. **2FA.** Not used. No `twoFactor` plugin. `getAccountFields` is unused (no social providers).
 12. **oauth-provider JWKS / originBoundFields.** Not used. See check 6. `trustedOrigins` is unset.
 13. **`/sign-in/anonymous` origin.** Anonymous sign-in is not used. Repo grep has no `anonymous` auth path.
-14. **Body-less routes 400 not 500.** No test asserted 500 on a Better Auth body-less route. The 500s in e2e are mocked sign-out/API failures.
+14. **Body-less routes 400 not 500.** Better Auth 1.7.27 (#12805) accepts a body-less POST such as `/sign-out` (empty stream, no Content-Type) instead of 415. Origin check still returns 403 INVALID_ORIGIN for a cookie plus an untrusted Origin. `createAuth` sets `advanced.disableOriginCheck: false` so Vitest (`NODE_ENV=test`) does not skip that check. `tenant-session.rls.test.ts` asserts that a cross-origin body-less sign-out does not clear the session, and that the page-style `body: {}` POST still does. The 500s in e2e are mocked sign-out/API failures.
 22. **revoke-session success.** Sessions are Postgres rows. `secondaryStorage` is unset. Admin plugin is not enabled. Existing reset/sign-out tests delete the row. OTP plugins are not used.
 23. **`updateVerificationByIdentifier` / `createVerificationValue`.** Not used. Repo grep has no either name. `oneTap` is not used.
 

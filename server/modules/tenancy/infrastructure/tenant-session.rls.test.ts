@@ -1,10 +1,9 @@
-import type { Server } from 'node:http'
+import type { IncomingMessage, Server } from 'node:http'
 import { spawnSync } from 'node:child_process'
-import { createServer } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
 import { loadEnvFile } from 'node:process'
 import { sql } from 'drizzle-orm'
 import { createApp, toNodeListener, toWebHandler } from 'h3'
-import { ofetch } from 'ofetch'
 import pg from 'pg'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { z } from 'zod'
@@ -125,7 +124,7 @@ function currentAuth(): ReturnType<typeof createAuth> {
 /**
  * Nitro's node preset wraps the h3 app with `toNodeListener`. A web
  * Request through `toWebHandler` skips the IncomingMessage body stream
- * that makes a bare POST 415.
+ * that used to make a body-less POST 415 before Better Auth 1.7.27.
  */
 const authApp = createApp()
 authApp.use(authRoute)
@@ -410,7 +409,7 @@ it('a signed-in user with no membership is forbidden', async () => {
   })
 })
 
-it('signing out the way the page does clears the session cookie only with an empty json body', async () => {
+it('signing out from a foreign origin is refused, and the page-style POST still clears the cookie', async () => {
   await createTenant({
     name: 'Page sign-out',
     slug: 'slice10-page-signout',
@@ -421,17 +420,29 @@ it('signing out the way the page does clears the session cookie only with an emp
     migrateDatabaseUrl: ownerUrl,
   })
   const signedIn = await signIn('slice10-page-signout@example.com')
+  const email = 'slice10-page-signout@example.com'
 
-  // No body: ofetch sends no Content-Type. The Node listener still gives
-  // that POST a body stream, and Better Auth answers 415.
-  const rejected = await postSignOut(signedIn.token)
-  expect(rejected.status).toBe(415)
-  expect(await getSession(signedIn.token)).toMatchObject({ user: { email: 'slice10-page-signout@example.com' } })
+  // Body-less POST with the session cookie from an origin that is not
+  // BETTER_AUTH_URL. Node's fetch forbids setting Origin, so this uses
+  // node:http the way a browser would send a cross-site POST.
+  const crossed = await rawSignOut(signedIn.token, {
+    origin: 'https://evil.example',
+    fetchSite: 'cross-site',
+  })
+  expect(crossed.status).toBe(403)
+  expect(crossed.body).toContain('INVALID_ORIGIN')
+  expect(await getSession(signedIn.token)).toMatchObject({ user: { email } })
 
-  // body: {} is what the shell sends, so ofetch sets application/json.
-  const signedOut = await postSignOut(signedIn.token, {})
+  // body: {} is what the shell sends. Origin is this app. That POST
+  // must still clear the cookie. Node fetch cannot set Origin, so this
+  // is the same HTTP as the browser, not ofetch.
+  const signedOut = await rawSignOut(signedIn.token, {
+    origin: baseUrl,
+    body: '{}',
+    contentType: 'application/json',
+  })
   expect(signedOut.status).toBe(200)
-  const cookie = signedOut.headers.getSetCookie().find(part => part.includes('session_token'))
+  const cookie = signedOut.setCookie.find(part => part.includes('session_token'))
   if (!cookie)
     throw new Error('sign-out did not clear the session cookie')
   expect(cookie.toLowerCase()).toContain('max-age=0')
@@ -866,23 +877,46 @@ async function signIn(email: string, handle: ReturnType<typeof createAuth> = cur
 }
 
 /**
- * The shell posts sign-out with ofetch ($fetch). This suite uses the same
- * client against the real `server/api/auth/[...all].ts` handler on a Node
- * HTTP server (`toNodeListener`), the Nitro node-server path.
- *
- * A POST with no bytes still gets a body stream, and Better Auth answers
- * 415 when that stream has no Content-Type. `body: {}` makes ofetch send
- * `{}` as application/json, which sign-out accepts.
+ * The shell posts sign-out with ofetch (`body: {}`). This helper speaks
+ * HTTP against `server/api/auth/[...all].ts` on `toNodeListener` so Origin
+ * is the header a browser would send. undici and ofetch cannot set Origin.
  */
-function postSignOut(token: string, body?: Record<string, never>) {
-  return ofetch.raw(`${authOrigin}/api/auth/sign-out`, {
-    method: 'POST',
-    body,
-    headers: {
-      origin: baseUrl,
-      cookie: token,
-    },
-    ignoreResponseError: true,
+function rawSignOut(token: string, init: {
+  origin: string
+  fetchSite?: 'same-origin' | 'cross-site'
+  body?: string
+  contentType?: string
+}): Promise<{ status: number, body: string, setCookie: string[] }> {
+  const url = new URL('/api/auth/sign-out', authOrigin)
+  const payload = init.body
+  return new Promise((resolve, reject) => {
+    const req = httpRequest({
+      hostname: url.hostname,
+      port: url.port,
+      path: url.pathname,
+      method: 'POST',
+      headers: {
+        origin: init.origin,
+        cookie: token,
+        ...(init.contentType ? { 'content-type': init.contentType } : {}),
+        ...(init.fetchSite ? { 'sec-fetch-site': init.fetchSite } : {}),
+        ...(payload !== undefined ? { 'content-length': Buffer.byteLength(payload) } : {}),
+      },
+    }, (res: IncomingMessage) => {
+      const chunks: Buffer[] = []
+      res.on('data', chunk => chunks.push(chunk))
+      res.on('end', () => {
+        resolve({
+          status: res.statusCode ?? 0,
+          body: Buffer.concat(chunks).toString('utf8'),
+          setCookie: res.headers['set-cookie'] ?? [],
+        })
+      })
+    })
+    req.on('error', reject)
+    if (payload !== undefined)
+      req.write(payload)
+    req.end()
   })
 }
 

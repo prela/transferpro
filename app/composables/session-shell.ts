@@ -214,9 +214,9 @@ export function isOwnTenantSwitch(data: unknown): boolean {
 
 /**
  * One POST for every sign-out in the app. ofetch omits Content-Type when
- * there is no body. The auth route still gives that POST a body stream,
- * and Better Auth answers 415. An empty object is application/json, which
- * sign-out accepts.
+ * there is no body. Better Auth 1.7.27 accepts that empty POST; origin
+ * check still refuses a foreign Origin when the session cookie is sent.
+ * An empty object is application/json, which is what ofetch sends here.
  */
 export async function postSignOut(): Promise<void> {
   await $fetch('/api/auth/sign-out', { method: 'POST', body: {} })
