@@ -1,4 +1,5 @@
 import type { IncomingMessage, Server } from 'node:http'
+import { Buffer } from 'node:buffer'
 import { spawnSync } from 'node:child_process'
 import { createServer, request as httpRequest } from 'node:http'
 import { loadEnvFile } from 'node:process'
