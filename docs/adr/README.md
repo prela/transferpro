@@ -81,5 +81,5 @@ Status: `proposed` → `accepted` (or `rejected`); later `deprecated` or `supers
 | ADR-0063 | Operating area bias for place suggestions | accepted |
 | ADR-0064 | Transfer list: remembered filters and what the counts follow | accepted |
 | ADR-0065 | Accept by phone names the Driver the office called | accepted |
-| ADR-0066 | One-time import of a Tenant's legacy catalogue | proposed |
-| ADR-0067 | The legacy export and the import's staging data outside the database | proposed |
+| ADR-0066 | One-time import of a Tenant's legacy catalogue | accepted |
+| ADR-0067 | The legacy export and the import's staging data outside the database | accepted |

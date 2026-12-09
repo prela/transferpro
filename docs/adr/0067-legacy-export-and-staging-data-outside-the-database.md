@@ -1,8 +1,8 @@
 # The legacy export and the import's staging data outside the database
 
-Status: proposed
+Status: accepted
 
-This is a draft for the owner's review. The owner confirmed the decisions on 9 December 2026, in the grill of #611. It supersedes nothing. ADR-0012 stands. ADR-0066 decides what the import writes and how. Nothing from it is repeated here, and its words (export, review list, verdict, staging set, price zone, host) are used as it defines them.
+The owner confirmed the decisions on 9 December 2026, in the grill of #611. This record supersedes nothing. ADR-0012 stands. ADR-0066 decides what the import writes and how. Nothing from it is repeated here, and its words (export, review list, verdict, staging set, price zone, host) are used as it defines them.
 
 ## Context
 

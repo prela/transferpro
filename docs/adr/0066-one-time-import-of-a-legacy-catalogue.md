@@ -1,8 +1,8 @@
 # One-time import of a Tenant's legacy catalogue
 
-Status: proposed
+Status: accepted
 
-This is a draft for the owner's review. The owner confirmed the decisions on 9 December 2026, in the grill of #611. It supersedes nothing. ADR-0011, ADR-0033, ADR-0035, ADR-0036, ADR-0049, ADR-0056, and ADR-0061 stand. ADR-0067 decides how the export and the import's staging data are kept outside the database. Nothing from it is repeated here.
+The owner confirmed the decisions on 9 December 2026, in the grill of #611. This record supersedes nothing. ADR-0011, ADR-0033, ADR-0035, ADR-0036, ADR-0049, ADR-0056, and ADR-0061 stand. ADR-0067 decides how the export and the import's staging data are kept outside the database. Nothing from it is repeated here.
 
 ## Context
 
