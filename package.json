@@ -1,9 +1,9 @@
 {
   "type": "module",
-  "packageManager": "pnpm@12.19.0",
+  "packageManager": "pnpm@12.28.0",
   "engines": {
     "node": "^22.19.0 || ^24.22.3 || >=26.0.0",
-    "pnpm": ">=12.19.0 <13"
+    "pnpm": ">=12.28.0 <13"
   },
   "devEngines": {
     "runtime": {
@@ -32,19 +32,19 @@
     "tenant:operating-area": "node --import ./scripts/register-ts.mjs --env-file=.env --env-file=.env.migrate ./scripts/tenant-operating-area.ts"
   },
   "dependencies": {
-    "@better-auth/drizzle-adapter": "^1.7.20",
+    "@better-auth/drizzle-adapter": "^1.7.30",
     "@iconify-json/lucide": "^1.2.139",
     "@nuxt/ui": "^4.11.3",
     "@nuxtjs/i18n": "^10.6.0",
     "@sentry/nuxt": "^11.4.0",
-    "better-auth": "^1.7.20",
+    "better-auth": "^1.7.30",
     "drizzle-orm": "^0.45.3",
     "h3": "^1.15.11",
-    "nuxt": "^4.6.4",
+    "nuxt": "^4.7.1",
     "pg-boss": "^12.35.1",
     "pino": "^10.3.1",
     "tailwindcss": "^4.3.3",
-    "vue": "^3.5.43",
+    "vue": "^3.5.46",
     "vue-router": "^5.3.1",
     "zod": "^4.6.7"
   },
