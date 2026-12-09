@@ -56,6 +56,10 @@ Plain text exists only while a run lasts.
 4. At the end, on success, on an error, and on an interrupt, it encrypts a new archive, checks that the new archive decrypts, replaces the old one, and removes the work directory.
 5. A work directory left over from a broken run stops the next run until the operator runs the closing step. The script does not delete it or reuse it silently, because it can be newer than the archive.
 
+### Putting a file into the archive
+
+The export, and later each returned review list, enters the archive through a command of the script. The command encrypts the named file into the archive and checks that the new archive decrypts and holds the file. It never deletes or changes the original. The operator deletes the plain original by hand, by the checklist, and the deletion is recorded.
+
 ### Review lists that travel
 
 The script produces the review lists from the archive, on the owner's computer, with the same normalisation as the import. A list holds only what a verdict needs. It holds no host contact, no guest, no phone, and no email. The owner's assistant checks the lists on that computer.
@@ -84,7 +88,9 @@ The rehearsal of ADR-0066 uses an invented export. The script generates it in a 
 4. Numbers and dates are invented.
 5. No real value of a free-text or identifying column crosses over: a name, an address, a person, a phone, an email, an OIB, a source id, or a note. The script compares its output with the source in those columns and stops on any match.
 
-No real row of the export ever enters the repo, a test, or test data. The real export reaches a server only in the check mode of ADR-0066 and in the import itself.
+The rehearsal has a staging set of its own, bound to the rehearsal Tenant: an archive of the same kind, with its own passphrase. It holds the invented export and the rehearsal's map. Generating the invented export reads the real archive and changes nothing in it. A rehearsal run opens only the rehearsal's set, so the rehearsal never touches the real archive's set.
+
+No real row of the export ever enters the repo, a test, or test data. The invented export is never committed either, because its shape comes from the real export. The real export reaches a server only in the check mode of ADR-0066 and in the import itself.
 
 ### For the legal review
 

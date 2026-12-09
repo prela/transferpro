@@ -74,6 +74,8 @@ The one change to app code is an export: the tenancy module exports the fixed id
 
 The operator runs the import with their own named account, in the role Dispatcher. A shared account or another person's password is never used. The email and the password come through the existing terminal prompt. They are never an argument, an environment variable, or a file. The session cookie lives only in process memory. The script signs out at the end, on an error, and on an interrupt, and a resume signs in again.
 
+The operator's account is a Member of the target Tenant only, on preview and on production. A fresh session of a person with more than one membership has no active Tenant (ADR-0056). The script neither chooses nor switches the active Tenant, so such a session is a stop.
+
 Before the first write the script prints the active Tenant's name and the role, and waits for a confirmation.
 
 An account that exists only for the import is removed by the pilot Tenant's Admin once the import is verified. Whether the owner holds a standing account in the pilot Tenant is decided with provisioning (#206 step 37), not here. Sign-in has no second factor today. If one is added, the script's sign-in needs a new decision.
@@ -105,6 +107,7 @@ A stop means that nothing is written:
 - a mapped record is not in the Tenant, archived ones included;
 - the staging set was written for another target;
 - the target is the demo Tenant;
+- the session has no active Tenant, which the session route answers with 409;
 - the role is not Admin or Dispatcher, or the Tenant is not confirmed;
 - a work directory is left over from a broken run (ADR-0067).
 
