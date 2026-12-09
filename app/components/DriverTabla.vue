@@ -74,15 +74,28 @@ function fitSign() {
   const text = sign.value
   if (!box || !text)
     return
+  // A previous fit may have set an explicit height. Clear it so this pass
+  // measures the natural line boxes, then size to the ink if it fits.
+  text.style.height = ''
   const start = Math.floor(Math.min(box.clientWidth, box.clientHeight) * 0.45)
   const fit = fittedMeetSign(start, (size) => {
     text.style.fontSize = `${size}px`
     return text.scrollHeight <= box.clientHeight && text.scrollWidth <= box.clientWidth
   })
   text.style.fontSize = `${fit.sizePx}px`
-  text.style.maxHeight = '100%'
   // Scrolling keeps a 200-character sign readable. Clipping would hide it.
-  text.style.overflowY = fit.scrolls ? 'auto' : 'hidden'
+  // Chromium counts glyph ink past leading-tight in scrollHeight. Do not
+  // cap max-height when the frame still has room: stretch the box to that
+  // ink so the line is not clipped (expectSignFits).
+  if (fit.scrolls) {
+    text.style.maxHeight = '100%'
+    text.style.overflowY = 'auto'
+  }
+  else {
+    text.style.maxHeight = ''
+    text.style.overflowY = 'hidden'
+    text.style.height = `${text.scrollHeight}px`
+  }
 }
 
 function onResize() {

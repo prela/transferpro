@@ -56,3 +56,4 @@ Out of scope: Better Auth 1.8.0-beta, experimental Nitro v3, runtimeConfig Stand
 
 - Lockfile written by pnpm 12.28.0. Supply-chain check passed. Direct ranges other than Nuxt, Vue, Better Auth, and the drizzle adapter are unchanged except the security overrides above.
 - `pnpm audit --audit-level=high` exited 0. Remaining findings are below high.
+- After the bump, `e2e/driver-rides.spec.ts` meet-sign fit failed: Chromium `scrollHeight` is ~7px above `clientHeight` at 132px `leading-tight` (glyph ink past the line box). `DriverTabla` now sizes the sign to `scrollHeight` when it already fits the frame. The e2e assertion is unchanged.
