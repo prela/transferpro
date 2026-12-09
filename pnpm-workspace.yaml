@@ -57,16 +57,12 @@ trustPolicyExclude:
 
 shellEmulator: true
 
-# pnpm 12.28.0: auditConfig.ignoreGhsas is ignored in pnpm 13. Same GHSA list as before.
+# pnpm 12.28.0: auditConfig.ignoreGhsas is ignored in pnpm 13.
 # build-time only via micromatch (nitropack globby, @nuxtjs/i18n fast-glob) on our own glob patterns, never user input, not in .output; no patched release yet, revisit when braces > 3.0.3 ships.
-# dev-only via @nuxt/devtools (nuxt and @sentry/nuxt), not shipped in production. simple-git >=4.0.1 and argv-parser >=2.0.1 break nuxi (no default export). Remove when nuxt ships a patched devtools.
+# Nuxt 4.7.1 does not install @nuxt/devtools, simple-git, or argv-parser, so those GHSAs are gone.
 audit:
   ignore:
     - GHSA-vfj7-8cjw-p6xm
-    - GHSA-x6jw-m9v5-85vh
-    - GHSA-g4wm-2vf7-vfgr
-    - GHSA-858h-whjf-mvg5
-    - GHSA-v5rq-49vh-5v5c
 
 # @sentry/browser-utils pulls web-vitals; 6.2.3 shipped the same day as the Sentry pin (#34).
 # Vite 8.3.1 (via vitest) was GHSA-587h-7wmj-h5pm (#393). The floor is now 8.4.2 so Nuxt 4.7.1 is not rewritten onto 8.3.x.
@@ -92,19 +88,18 @@ overrides:
   '@vue/server-renderer': 3.5.47
   '@vue/shared': 3.5.47
   # GHSA-ghv9-86vm-4v8m / GHSA-m6qr-m48x-3xhh / GHSA-w3gc-668g-rf8f: Windows batch injection.
-  # DevTools kit and eslint still resolve below 7.1.0. Drop once they depend on >=7.1.0.
-  cross-spawn: '>=7.1.0'
+  # DevTools kit and eslint still resolve below 7.1.0. Stay on 7.x; 8 is a new major. Drop once they depend on >=7.1.0.
+  cross-spawn: ^7.1.0
   # listhen (nitropack, dev cert only) resolves node-forge ^1.4.0 to 1.4.0.
   # 1.4.1 fixes the high Forge advisories. Drop once listhen depends on >=1.4.1.
   node-forge: '>=1.4.1'
   petite-vue-i18n: '>=11.4.19'
   # GHSA-7c32-79xj-j3jp and the other tar Highs: nitropack's @mapbox/node-pre-gyp still resolves tar 7.x.
   # Drop once nitropack depends on tar >=8.0.2.
-  tar: '>=8.0.2'
+  tar: ^8.0.2
   undici: ^8.12.2
-  # GHSA-587h-7wmj-h5pm floor is 8.3.3. Nuxt 4.7.1 needs ^8.4.0. `>=8.3.3`
-  # rewrote that peer to include 8.3.6, so the floor is 8.4.2 (latest 9.12.2026).
-  vite: '>=8.4.2'
+  # GHSA-587h-7wmj-h5pm floor is 8.3.3. Nuxt 4.7.1 needs ^8.4.0. Stay on 8.x at 8.4.2 or later.
+  vite: ^8.4.2
   vue: 3.5.47
   vue-i18n: '>=11.4.19'
   web-vitals: 6.2.2
