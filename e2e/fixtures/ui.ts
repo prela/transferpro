@@ -157,6 +157,24 @@ export async function signOut(page: Page) {
 export type InviteRole = 'Administrator' | 'Dispečer' | 'Vozač'
 
 /**
+ * Wait until no list is on its way out and the focus it hands back has landed.
+ *
+ * A list that was just closed stays in the document, with `data-state="closed"`,
+ * while its exit animation runs. When it leaves, Reka focuses that list's
+ * trigger, and its FocusScope focuses it once more from a `setTimeout(0)`.
+ * `press` is a focus and then a key: when the second focus falls between
+ * them, the key goes to the previous trigger and this one never opens.
+ *
+ * Timers with the same delay run in the order they were set, so a zero timer
+ * set after the list is gone runs after Reka's. This waits on that order, not
+ * on a duration. It needs a page clock that runs, as Reka's own timer does.
+ */
+async function closingListsSettled(page: Page) {
+  await page.waitForFunction(() => document.querySelector('[role="listbox"][data-state="closed"]') === null)
+  await page.evaluate(() => new Promise<void>(resolve => setTimeout(resolve, 0)))
+}
+
+/**
  * Open a Nuxt UI select or select menu and return the open listbox.
  *
  * USelect opens on pointerdown. Reka closes that list on pointerup when the
@@ -184,6 +202,7 @@ export async function openListbox(page: Page, trigger: Locator): Promise<Locator
       if (leaving)
         await page.waitForFunction(node => !node.isConnected, leaving)
     }
+    await closingListsSettled(page)
     // Taken again after the previous list closes. That close re-renders the
     // form, and a handle from before it would keep the old aria-expanded.
     opened = await trigger.elementHandle()
