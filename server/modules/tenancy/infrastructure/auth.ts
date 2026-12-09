@@ -339,6 +339,10 @@ export function createAuth(
         httpOnly: true,
         sameSite: 'lax',
       },
+      // Better Auth skips origin/CSRF when NODE_ENV is test unless this is
+      // set. Development and production already check. The RLS suite uses
+      // NODE_ENV=test, so leave the check on so sign-out stays origin-bound.
+      disableOriginCheck: false,
       database: {
         // Organization id is text, and app.current_tenant_id() is a uuid.
         generateId: () => crypto.randomUUID(),

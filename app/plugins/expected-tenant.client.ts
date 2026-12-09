@@ -8,7 +8,7 @@ import { sessionShellKey } from '../composables/session-shell'
  * still name the company it was opened for (issue #506).
  *
  * `$fetch.create` adds the claim before ofetch serialises the body. Nuxt's
- * generated fetch module would keep the previous function, so
+ * generated `fetch.client.mjs` would keep the previous function, so
  * `office-fetch-live` makes that export call the current `globalThis.$fetch`.
  * This plugin replaces it. The fetch function is read at call time, so the
  * tenant-switch hold (which replaces `window.fetch` only while a switch is

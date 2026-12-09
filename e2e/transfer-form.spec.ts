@@ -75,7 +75,15 @@ test('a reload restores the draft, Odbaci removes it, and another user never see
 
   // Drop the cookie without the client sign-out, which would delete the draft.
   // The other user on this browser must not see a draft that is still stored.
-  await page.request.post('/api/auth/sign-out', { data: {} })
+  // Sign-out is bound to the app's origin, and a request from the test runner
+  // carries no Origin of its own, so this one names the page's. Without it
+  // the server refuses, the session stays, and the sign-in below never sees
+  // its form.
+  const signedOut = await page.request.post('/api/auth/sign-out', {
+    data: {},
+    headers: { origin: new URL(page.url()).origin },
+  })
+  expect(signedOut.ok(), await signedOut.text()).toBeTruthy()
   await signIn(page, other.email, other.password, tenant.name)
   await page.goto('/transfers')
   await hydrated(page)
