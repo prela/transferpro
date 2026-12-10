@@ -9,7 +9,7 @@ assertLoadedRlsDatabaseEnv()
 // Separate from the unit config so `pnpm test` does not need Postgres.
 export default defineConfig({
   test: {
-    include: ['server/**/*.rls.test.ts'],
+    include: ['server/**/*.rls.test.ts', 'scripts/legacy-import/**/*.rls.test.ts'],
     setupFiles: ['server/modules/tenancy/infrastructure/office-claim-fixture.setup.ts'],
     fileParallelism: false,
     // RLS tests spawn the provisioning script (tsx cold start ~3s on CI).

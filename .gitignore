@@ -15,6 +15,10 @@ dist/
 # Backup script work directory. Holds a plaintext dump and connection files.
 .backup-work/
 
+# Legacy import work directory. Plain text of the export while a run lasts.
+# scripts/legacy-import/work-directory.ts is this same path (ADR-0067).
+scripts/legacy-import/.work/
+
 # Image secret scan. `docker cp` writes the built output here, then deletes it.
 .image-secret-scan*/
 

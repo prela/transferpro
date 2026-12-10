@@ -1,0 +1,169 @@
+import { resolve, sep } from 'node:path'
+import process from 'node:process'
+import { z } from 'zod'
+
+/**
+ * Arguments for `pnpm legacy:import`. The password and the passphrase are
+ * not arguments: the command reads them from the terminal. A secret flag
+ * is refused before its value is kept, so the message cannot repeat it.
+ * No other message repeats a value either.
+ *
+ * Part 1 and the report live in the record directory, which has to be
+ * outside the checkout (ADR-0067). A path inside it is refused.
+ */
+export const LEGACY_IMPORT_MODES = ['list', 'check', 'import', 'invent', 'add', 'close'] as const
+
+export type LegacyImportModeName = (typeof LEGACY_IMPORT_MODES)[number]
+
+export interface LegacyImportArgs {
+  readonly mode: LegacyImportModeName
+  readonly tenantId?: string
+  readonly server?: string
+  /** The archive this run opens. Invent reads this one and does not change it. */
+  readonly archive?: string
+  /**
+   * Invent writes the invented export into this archive, the rehearsal's
+   * own set. Every other mode leaves it unset.
+   */
+  readonly rehearsalArchive?: string
+  /** Add encrypts this file into the archive and does not delete it. */
+  readonly file?: string
+  readonly recordDirectory?: string
+}
+
+export class LegacyImportArgsError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'LegacyImportArgsError'
+  }
+}
+
+const USAGE = [
+  'pnpm legacy:import <list|check|import|invent|add|close> [--tenant <id>] [--server <url>] [--archive <path>] [--rehearsal-archive <path>] [--file <path>] [--record <directory>]',
+  'The password and the passphrase are read from the prompt. They are never arguments.',
+  'The server is HTTPS, or localhost. The record directory is outside the checkout.',
+].join('\n')
+
+const FLAGS = ['tenant', 'server', 'archive', 'rehearsal-archive', 'file', 'record'] as const
+
+const argsSchema = z.object({
+  mode: z.enum(LEGACY_IMPORT_MODES),
+  tenantId: z.uuid().optional(),
+  server: z.url().optional(),
+  archive: z.string().min(1).optional(),
+  rehearsalArchive: z.string().min(1).optional(),
+  file: z.string().min(1).optional(),
+  recordDirectory: z.string().min(1).optional(),
+})
+
+/**
+ * Parse argv after the command name.
+ */
+export function parseLegacyImportArgs(argv: readonly string[]): LegacyImportArgs {
+  const positionals: string[] = []
+  const values = new Map<string, string>()
+
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index] ?? ''
+    if (arg === '--')
+      continue
+    if (!arg.startsWith('--')) {
+      positionals.push(arg)
+      continue
+    }
+
+    const equals = arg.indexOf('=')
+    const name = equals === -1 ? arg.slice(2) : arg.slice(2, equals)
+    if (name === 'password' || name === 'admin-password')
+      throw new LegacyImportArgsError('Password must not be passed as an argument.')
+    if (name === 'passphrase')
+      throw new LegacyImportArgsError('A passphrase must not be passed as an argument.')
+    if (!FLAGS.includes(name as typeof FLAGS[number]))
+      throw new LegacyImportArgsError(`Unknown argument --${name}.`)
+    if (values.has(name))
+      throw new LegacyImportArgsError(`Repeated argument --${name}.`)
+
+    const inline = equals === -1 ? undefined : arg.slice(equals + 1)
+    const next = argv[index + 1]
+    const value = inline ?? next
+    if (value === undefined || (inline === undefined && value.startsWith('--')))
+      throw new LegacyImportArgsError(`Missing value for --${name}.`)
+    if (inline === undefined)
+      index++
+    values.set(name, value)
+  }
+
+  if (positionals.length === 0)
+    throw new LegacyImportArgsError(`Usage: ${USAGE}`)
+  if (positionals.length > 1)
+    throw new LegacyImportArgsError('Unexpected argument.')
+
+  const mode = positionals[0]
+  if (!isMode(mode))
+    throw new LegacyImportArgsError('Unknown mode.')
+
+  const parsed = argsSchema.safeParse({
+    mode,
+    tenantId: values.get('tenant'),
+    server: values.get('server'),
+    archive: values.get('archive'),
+    rehearsalArchive: values.get('rehearsal-archive'),
+    file: values.get('file'),
+    recordDirectory: values.get('record'),
+  })
+  if (!parsed.success)
+    throw new LegacyImportArgsError(invalidArgumentMessage(parsed.error.issues[0]?.path[0]))
+
+  if (parsed.data.server !== undefined && !serverIsAllowed(parsed.data.server))
+    throw new LegacyImportArgsError('The server address must be HTTPS, or localhost.')
+  if (parsed.data.recordDirectory !== undefined && isInsideCheckout(parsed.data.recordDirectory))
+    throw new LegacyImportArgsError('The record directory must be outside the checkout.')
+
+  return parsed.data
+}
+
+function isMode(value: string | undefined): value is LegacyImportModeName {
+  return (LEGACY_IMPORT_MODES as readonly string[]).includes(value ?? '')
+}
+
+/**
+ * A fixed sentence. The bad value stays out of it.
+ */
+function invalidArgumentMessage(path: PropertyKey | undefined): string {
+  if (path === 'tenantId')
+    return 'The tenant id is not valid.'
+  if (path === 'server')
+    return 'The server address is not valid.'
+  if (path === 'archive' || path === 'rehearsalArchive')
+    return 'The archive path is not valid.'
+  if (path === 'file')
+    return 'The file path is not valid.'
+  if (path === 'recordDirectory')
+    return 'The record directory is not valid.'
+  return `Usage: ${USAGE}`
+}
+
+/**
+ * HTTPS, or HTTP on localhost only. The transport ticket relies on this
+ * so it does not grow the parser. The address itself is not repeated.
+ */
+function serverIsAllowed(server: string): boolean {
+  const url = new URL(server)
+  if (url.protocol === 'https:')
+    return true
+  if (url.protocol !== 'http:')
+    return false
+  const host = url.hostname
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1'
+}
+
+/**
+ * True when the directory is the checkout or a path inside it.
+ * An absolute path outside the checkout is kept. `..` is resolved first,
+ * so a path that climbs out and back in is still inside.
+ */
+function isInsideCheckout(directory: string): boolean {
+  const root = resolve(process.cwd())
+  const target = resolve(process.cwd(), directory)
+  return target === root || target.startsWith(`${root}${sep}`)
+}
