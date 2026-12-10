@@ -1,6 +1,19 @@
 import { expect, it } from 'vitest'
 import { addCalendarDays, flightDesignator, OPERATIONAL_DAY_START_DEFAULT, operationalDateInTimeZone, passengersExceedSeatCount } from '../../../../shared'
+import { DEMO_TENANT_ID } from '../index'
 import { buildDemoPicture, DEMO_TIME_ZONE } from './demo-seed-picture'
+
+/**
+ * The id the demo seed has always written. Checked as a literal so the
+ * assertion does not recompute `demoId(1)`. The seed inserts this as the
+ * Tenant id (ADR-0066).
+ */
+const SEEDED_DEMO_TENANT_ID = 'd2170000-0000-4000-8000-000000000001'
+
+it('writes the exported demo Tenant id', () => {
+  expect(DEMO_TENANT_ID).toBe(SEEDED_DEMO_TENANT_ID)
+  expect(buildDemoPicture(new Date('2026-10-22T10:00:00.000Z')).tenantId).toBe(SEEDED_DEMO_TENANT_ID)
+})
 
 /** Eighty characters, no spaces, so a 360px row can overflow on one run. */
 const LONG_LOCATION_NAME = 'Izmišljenalokacijadugačkanazivbezrazmakaodaklejeredprelijevatelefonu360pxizmišlj'

@@ -127,7 +127,7 @@ it('stores the handoff, the seats, the crowded ride, the flights, and tomorrow',
   const tenantId = tenant.rows[0]?.id
   if (tenantId === undefined)
     throw new Error('The demo tenant is missing.')
-  // The exported id is the organization this seed writes (ADR-0066).
+  // The exported id is the Tenant this seed writes (ADR-0066).
   expect(tenantId).toBe(DEMO_TENANT_ID)
 
   const seats = await ownerPool.query<{ seat_count: number | null }>(

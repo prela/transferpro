@@ -1,28 +1,18 @@
 import { spawnSync } from 'node:child_process'
 import { expect, it } from 'vitest'
-import { DEMO_TENANT_ID } from './index'
-import { buildDemoPicture } from './infrastructure/demo-seed-picture'
 
 /**
  * The id the demo seed has always written for the fictional Tenant.
  * `demoId(1)` with the picture's prefix, checked here as a literal so the
  * assertion does not recompute it. The seed inserts `picture.tenantId`
- * as the organization id.
+ * as that Tenant's id.
  */
 const SEEDED_DEMO_TENANT_ID = 'd2170000-0000-4000-8000-000000000001'
 
 /**
- * The public entry names that id, and the picture the seed writes uses it
- * (ADR-0066). No behaviour change: the organization row stays this id.
- */
-it('exports the id the demo seed writes for the demo Tenant', () => {
-  expect(DEMO_TENANT_ID).toBe(SEEDED_DEMO_TENANT_ID)
-  expect(buildDemoPicture(new Date('2026-10-22T10:00:00.000Z')).tenantId).toBe(SEEDED_DEMO_TENANT_ID)
-})
-
-/**
  * The import's preflight loads this entry with no app environment.
  * A socket during that load would be a connection the entry must not open.
+ * The printed id is the named constant on the public entry (ADR-0066).
  */
 it('loads the public entry with an empty environment and opens no connection', () => {
   const ran = spawnSync(process.execPath, [
