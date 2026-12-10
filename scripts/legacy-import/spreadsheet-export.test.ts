@@ -33,6 +33,73 @@ it('reads an invented workbook into typed rows', async () => {
   expect(parsed.export.bookers[0]).toMatchObject({ name: 'North Guest', email: null })
 })
 
+it('reads a time-only hh:mm cell in Vrijeme as HH:MM', async () => {
+  const row = bookingRow()
+  row[bookingColumns.findIndex(column => column.property === 'bookingTime')] = { time: '09:15' }
+  const parsed = await readSpreadsheetExport(bookingWorkbook(row))
+  expect(parsed.ok).toBe(true)
+  if (!parsed.ok)
+    return
+  expect(parsed.export.bookings[0]?.bookingTime).toBe('09:15')
+  expect(parsed.export.bookings[0]?.bookingDate).toBe('2026-06-15')
+})
+
+it('reads a time-only 00:00 cell in Vrijeme as 00:00', async () => {
+  const row = bookingRow()
+  row[bookingColumns.findIndex(column => column.property === 'bookingTime')] = { time: '00:00' }
+  const parsed = await readSpreadsheetExport(bookingWorkbook(row))
+  expect(parsed.ok).toBe(true)
+  if (!parsed.ok)
+    return
+  expect(parsed.export.bookings[0]?.bookingTime).toBe('00:00')
+  expect(parsed.export.bookings[0]?.bookingDate).toBe('2026-06-15')
+})
+
+it('keeps a serial of zero in Datum vožnje as the library calendar day', async () => {
+  const row = bookingRow()
+  // The fixture's epoch serial is 0. The reader returns 31 December 1899, midnight.
+  row[bookingColumns.findIndex(column => column.property === 'bookingDate')] = { date: '1899-12-30' }
+  const parsed = await readSpreadsheetExport(bookingWorkbook(row))
+  expect(parsed.ok).toBe(true)
+  if (!parsed.ok)
+    return
+  expect(parsed.export.bookings[0]?.bookingDate).toBe('1899-12-31')
+})
+
+it('stops on a calendar date in Vrijeme and does not repeat the value', async () => {
+  const row = bookingRow()
+  row[bookingColumns.findIndex(column => column.property === 'bookingTime')] = { date: '2026-04-02' }
+  const parsed = await readSpreadsheetExport(bookingWorkbook(row))
+  expect(parsed.ok).toBe(false)
+  if (parsed.ok)
+    return
+  expect(parsed.lines).toContainEqual(expect.objectContaining({
+    sheet: 'Rezervacije 2026',
+    field: 'Vrijeme',
+    fault: 'invalid',
+    rowId: 1,
+  }))
+  expect(JSON.stringify(parsed.lines)).not.toContain('2026-04-02')
+})
+
+it('stops on a time-only cell with seconds and does not repeat the clock', async () => {
+  const row = bookingRow()
+  row[bookingColumns.findIndex(column => column.property === 'bookingTime')] = { time: '09:15:30' }
+  const parsed = await readSpreadsheetExport(bookingWorkbook(row))
+  expect(parsed.ok).toBe(false)
+  if (parsed.ok)
+    return
+  expect(parsed.lines).toContainEqual(expect.objectContaining({
+    sheet: 'Rezervacije 2026',
+    field: 'Vrijeme',
+    fault: 'invalid',
+    rowId: 1,
+  }))
+  const text = JSON.stringify(parsed.lines)
+  expect(text).not.toContain('09:15:30')
+  expect(text).not.toContain('09:15')
+})
+
 it('stops when a header, a timed date, or the bytes are not the shape, and does not repeat them', async () => {
   const headers: string[] = bookingColumns.map(column => column.header)
   headers[0] = secret
@@ -71,7 +138,7 @@ it('stops when a header, a timed date, or the bytes are not the shape, and does 
     expect(JSON.stringify(broken.lines)).not.toContain(secret)
 })
 
-type Cell = string | number | { readonly date: string, readonly fraction?: number } | null
+type Cell = string | number | { readonly date: string, readonly fraction?: number } | { readonly time: string } | null
 
 function bookerRow(): Cell[] {
   const row: Cell[] = bookerColumns.map(() => null)
@@ -121,6 +188,8 @@ function workbook(sheets: ReadonlyArray<{ name: string, headers: readonly string
         if (typeof cell === 'number')
           return [`<c r="${ref}"><v>${cell}</v></c>`]
         if (typeof cell === 'object') {
+          if ('time' in cell)
+            return [`<c r="${ref}" s="2"><v>${timeSerial(cell.time)}</v></c>`]
           const serial = excelSerial(cell.date) + (cell.fraction ?? 0)
           return [`<c r="${ref}" s="1"><v>${serial}</v></c>`]
         }
@@ -161,9 +230,23 @@ function columnName(index: number): string {
   return name
 }
 
+function bookingWorkbook(booking: Cell[]): Uint8Array {
+  return workbook([
+    { name: 'Klijenti', headers: bookerColumns.map(column => column.header), rows: [bookerRow()] },
+    { name: 'Rezervacije 2026', headers: bookingColumns.map(column => column.header), rows: [booking] },
+    { name: 'Poslovni partneri', headers: businessPartnerColumns.map(column => column.header), rows: [partnerRow()] },
+  ])
+}
+
 function excelSerial(iso: string): number {
   const [year, month, day] = iso.split('-').map(Number)
   return Math.round((Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1) - Date.UTC(1899, 11, 30)) / 86_400_000)
+}
+
+/** A time-only serial is a fraction of a day, below 1. The clock is invented. */
+function timeSerial(clock: string): number {
+  const [hours, minutes, seconds] = clock.split(':').map(Number)
+  return ((hours ?? 0) * 3600 + (minutes ?? 0) * 60 + (seconds ?? 0)) / 86_400
 }
 
 function xml(value: string): string {
@@ -207,14 +290,15 @@ function workbookXml(names: readonly string[]): string {
 function stylesXml(): string {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts>
+  <numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="hh:mm"/></numFmts>
   <fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>
   <fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
   <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="2">
+  <cellXfs count="3">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+    <xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
   </cellXfs>
 </styleSheet>`
 }
