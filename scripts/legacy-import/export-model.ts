@@ -7,15 +7,17 @@ import { exportShapeStop } from './report'
 /**
  * One cell after an adapter has kept its kind. A date that is not
  * midnight has `isoDate: null`: the calendar value is dropped here, so a
- * later stop cannot repeat it. `other` is a kind the shape does not have,
- * such as a boolean.
+ * later stop cannot repeat it. `timeText`, when present, is `HH:MM` for
+ * a time-only cell with no seconds. A column that accepts text reads it.
+ * A date column ignores it, so the calendar value is unchanged. `other`
+ * is a kind the shape does not have, such as a boolean.
  */
 export type RawCell
   = | { readonly kind: 'empty' }
     | { readonly kind: 'text', readonly text: string }
     | { readonly kind: 'multiline', readonly text: string }
     | { readonly kind: 'number', readonly value: number }
-    | { readonly kind: 'date', readonly isoDate: string | null }
+    | { readonly kind: 'date', readonly isoDate: string | null, readonly timeText?: string }
     | { readonly kind: 'other' }
 
 export interface RawSheet {
@@ -208,6 +210,9 @@ function cellValue(
     lines.push(stopFor(name, column.header, 'invalid', rowId))
     return null
   }
+  const timeText = acceptedTimeText(column, cell)
+  if (timeText !== null)
+    return timeText
   if (cell.kind === 'number')
     return cell.value
   if (cell.kind === 'date')
@@ -233,6 +238,8 @@ function stopFor(
 }
 
 function kindAccepted(column: ExportColumn, cell: RawCell): boolean {
+  if (acceptedTimeText(column, cell) !== null)
+    return true
   if (cell.kind === 'number')
     return column.kinds.includes('number') && Number.isFinite(cell.value)
   if (cell.kind === 'date')
@@ -246,6 +253,17 @@ function kindAccepted(column: ExportColumn, cell: RawCell): boolean {
     return column.kinds.includes('text') || column.kinds.includes('multiline')
   }
   return false
+}
+
+/**
+ * `HH:MM` when the column accepts text and the cell is a time-only value.
+ * A date column does not accept text, so it never sees this clock.
+ */
+function acceptedTimeText(column: ExportColumn, cell: RawCell): string | null {
+  if (cell.kind !== 'date' || cell.timeText === undefined)
+    return null
+  const text = column.kinds.includes('text') || column.kinds.includes('multiline')
+  return text ? cell.timeText : null
 }
 
 export function textCell(text: string): RawCell {
