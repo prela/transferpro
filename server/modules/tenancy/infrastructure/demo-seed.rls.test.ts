@@ -3,6 +3,7 @@ import { loadEnvFile } from 'node:process'
 import pg from 'pg'
 import { afterAll, expect, it } from 'vitest'
 import { configureLogger } from '../../../core/index'
+import { DEMO_TENANT_ID } from '../index'
 import { DemoSeedError, seedDemoTenant } from './demo-seed'
 
 /**
@@ -126,6 +127,8 @@ it('stores the handoff, the seats, the crowded ride, the flights, and tomorrow',
   const tenantId = tenant.rows[0]?.id
   if (tenantId === undefined)
     throw new Error('The demo tenant is missing.')
+  // The exported id is the Tenant this seed writes (ADR-0066).
+  expect(tenantId).toBe(DEMO_TENANT_ID)
 
   const seats = await ownerPool.query<{ seat_count: number | null }>(
     `select seat_count from app.vehicles where tenant_id::text = $1 order by registration_plate`,

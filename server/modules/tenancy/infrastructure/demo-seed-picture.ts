@@ -139,6 +139,12 @@ function demoId(n: number): string {
   return `d2170000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 }
 
+/**
+ * Fixed id of the fictional demo Tenant. The seed writes this same id on
+ * every run, and the legacy import refuses this Tenant (ADR-0066).
+ */
+export const DEMO_TENANT_ID = demoId(1)
+
 const MINUTE = 60_000
 
 /**
@@ -779,7 +785,7 @@ export function buildDemoPicture(now: Date): DemoPicture {
   ]
 
   return {
-    tenantId: demoId(1),
+    tenantId: DEMO_TENANT_ID,
     members,
     clients,
     locations,
