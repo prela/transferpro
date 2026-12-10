@@ -1,6 +1,7 @@
-import type { ExportSheets, LegacyImportPorts, Part2, ProvenanceRecord, StagingStore, Terminal, Transport, TransportRequest, TransportResponse } from './ports'
+import type { LegacyExportResult } from './export-model'
+import type { LegacyImportPorts, Part2, ProvenanceRecord, StagingStore, Terminal, Transport, TransportRequest, TransportResponse } from './ports'
 import type { ReportLine } from './report'
-import { parseExportSheets } from './sheets'
+import { emptyLocationPlan } from './ports'
 
 /**
  * In-memory ports for a mode test. Nothing is written to disk, and nothing
@@ -15,6 +16,7 @@ export function emptyPart2(): Part2 {
     businessPartnerContacts: [],
     reviewLists: [],
     exportBytes: null,
+    locationPlan: emptyLocationPlan(),
   }
 }
 
@@ -33,13 +35,19 @@ export function fakeTransport(
   }
 }
 
-export function fakeExportSource(sheets: ExportSheets) {
-  const parsed = parseExportSheets(sheets)
+export function fakeExportSource(result: LegacyExportResult) {
+  const parsed = result.ok
+    ? { ok: true as const, export: result.export }
+    : { ok: false as const, lines: [...result.lines] }
   return {
     async read() {
       return parsed
     },
   }
+}
+
+function emptyLegacyExport(): LegacyExportResult {
+  return { ok: true, export: { bookers: [], bookings: [], businessPartners: [] } }
 }
 
 export function fakeStagingStore(initial?: {
@@ -118,11 +126,7 @@ export function fakePorts(parts: {
   readonly terminal?: Terminal
 } = {}): LegacyImportPorts {
   const transport = parts.transport ?? fakeTransport(() => ({ status: 204, headers: {}, body: null })).transport
-  const exportSource = parts.exportSource ?? fakeExportSource([
-    { name: 'bookings', headers: [], rows: [] },
-    { name: 'business-partners', headers: [], rows: [] },
-    { name: 'bookers', headers: [], rows: [] },
-  ])
+  const exportSource = parts.exportSource ?? fakeExportSource(emptyLegacyExport())
   const staging = parts.staging ?? fakeStagingStore().store
   const terminal = parts.terminal ?? fakeTerminal({}).terminal
   return { transport, exportSource, staging, terminal }

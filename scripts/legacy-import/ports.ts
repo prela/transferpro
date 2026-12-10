@@ -1,3 +1,4 @@
+import type { LegacyExportResult } from './export-model'
 import type { RecordType, ReportLine } from './report'
 
 /**
@@ -40,9 +41,34 @@ export interface ExportSheet {
 
 export type ExportSheets = readonly [ExportSheet, ExportSheet, ExportSheet]
 
-/** Yields the rows of the three sheets. */
+/**
+ * Yields the typed rows of the three sheets. A shape fault is a stop.
+ * List mode is the first caller. The file adapters stay behind this port.
+ */
 export interface ExportSource {
-  read: () => Promise<ExportSheets>
+  read: () => Promise<LegacyExportResult>
+}
+
+/**
+ * A Location the rules would create. Kind is never `airport`.
+ * `priceZone` is the export's raw zone, kept for part 1. It is not part
+ * of the name or the address.
+ */
+export interface PlannedLocation {
+  readonly name: string
+  readonly kind: 'hotel' | 'address'
+  readonly address: string | null
+  readonly priceZone: string
+}
+
+/** The resolved set, plus the IATA code the airport spellings were set aside for. */
+export interface LocationPlan {
+  readonly airportIata: string | null
+  readonly locations: readonly PlannedLocation[]
+}
+
+export function emptyLocationPlan(): LocationPlan {
+  return { airportIata: null, locations: [] }
 }
 
 /**
@@ -106,6 +132,8 @@ export interface Part2 {
   readonly businessPartnerContacts: readonly BusinessPartnerContact[]
   readonly reviewLists: readonly ReviewListFile[]
   readonly exportBytes: Uint8Array | null
+  /** Filled by list mode. Empty until that mode has a set with no stop. */
+  readonly locationPlan: LocationPlan
 }
 
 export interface StagingStore {

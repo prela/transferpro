@@ -1,4 +1,4 @@
-import type { ExportSheets } from './ports'
+import type { LegacyExport } from './export-model'
 import { expect, it } from 'vitest'
 import { emptyPart2, fakeExportSource, fakeStagingStore, fakeTerminal, fakeTransport } from './fakes'
 import { parseReportLine } from './report'
@@ -27,14 +27,10 @@ it('records one request and returns the scripted response', async () => {
   }])
 })
 
-it('returns the three invented sheets it was given', async () => {
-  const sheets: ExportSheets = [
-    { name: 'bookings' as const, headers: ['column-a'], rows: [{ 'column-a': 'invented-cell' }] },
-    { name: 'business-partners' as const, headers: ['column-b'], rows: [] },
-    { name: 'bookers' as const, headers: ['column-c'], rows: [] },
-  ]
-  const source = fakeExportSource(sheets)
-  await expect(source.read()).resolves.toEqual(sheets)
+it('returns the invented export it was given', async () => {
+  const invented: LegacyExport = { bookers: [], bookings: [], businessPartners: [] }
+  const source = fakeExportSource({ ok: true, export: invented })
+  await expect(source.read()).resolves.toEqual({ ok: true, export: invented })
 })
 
 it('round-trips part 1 and part 2 in memory', async () => {
