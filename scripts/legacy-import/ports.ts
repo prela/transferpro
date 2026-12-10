@@ -1,0 +1,142 @@
+import type { RecordType, ReportLine } from './report'
+
+/**
+ * The four ports a mode runs through (ADR-0066). Tests use the in-memory
+ * fakes. The real adapters arrive with their own tickets. Nothing here
+ * opens a connection or reads an env file.
+ */
+
+export interface TransportRequest {
+  readonly method: 'GET' | 'POST' | 'PUT'
+  readonly path: string
+  readonly body?: unknown
+  /**
+   * The expected-Tenant claim. Present on every write. A read omits it.
+   */
+  readonly expectedTenantId?: string
+}
+
+export interface TransportResponse {
+  readonly status: number
+  readonly headers: Readonly<Record<string, string>>
+  readonly body: unknown
+}
+
+/** One request at a time. The real adapter keeps the session cookie in memory. */
+export interface Transport {
+  send: (request: TransportRequest) => Promise<TransportResponse>
+}
+
+/** The spec's three sheets. Headers here are not the export's real headers. */
+export const exportSheetNames = ['bookings', 'business-partners', 'bookers'] as const
+
+export type ExportSheetName = (typeof exportSheetNames)[number]
+
+export interface ExportSheet {
+  readonly name: ExportSheetName
+  readonly headers: readonly string[]
+  readonly rows: readonly Readonly<Record<string, string>>[]
+}
+
+export type ExportSheets = readonly [ExportSheet, ExportSheet, ExportSheet]
+
+/** Yields the rows of the three sheets. */
+export interface ExportSource {
+  read: () => Promise<ExportSheets>
+}
+
+/**
+ * Part 1. No personal data and no source key. The raw price zone is the
+ * export's zone label, which the price-list grill still has to decide.
+ */
+export interface ProvenanceRecord {
+  readonly transferproId: string
+  readonly record: RecordType
+  readonly priceZone: string
+  readonly importedOn: string
+}
+
+/** The Tenant and the server a staging set was written for. */
+export interface StagingTarget {
+  readonly tenantId: string
+  readonly server: string
+}
+
+/**
+ * A source key is personal data (an OIB, or a name and an address).
+ * It stays in part 2. A report line never carries it.
+ */
+export interface SourceMapping {
+  readonly record: RecordType
+  readonly transferproId: string
+  readonly sourceKey: string
+}
+
+/** Host contact kept outside the database until a later module. */
+export interface HostContact {
+  readonly locationId: string
+  readonly person: string
+  readonly role: string
+  readonly link: string
+}
+
+/**
+ * Phone, emails, and payment term of a business-partner sheet row,
+ * imported or not. A business partner of the export is not a Partner:
+ * the row may become a Client, a Partner, or neither (ADR-0066).
+ */
+export interface BusinessPartnerContact {
+  readonly sourceKey: string
+  readonly phone: string
+  readonly billingEmail: string
+  readonly operationalEmail: string
+  readonly paymentTerm: string
+}
+
+export interface ReviewListFile {
+  readonly name: string
+  readonly bytes: Uint8Array
+}
+
+/** Part 2. One encrypted copy on disk. The fake holds it in memory. */
+export interface Part2 {
+  readonly target: StagingTarget | null
+  readonly map: readonly SourceMapping[]
+  readonly hostContacts: readonly HostContact[]
+  readonly businessPartnerContacts: readonly BusinessPartnerContact[]
+  readonly reviewLists: readonly ReviewListFile[]
+  readonly exportBytes: Uint8Array | null
+}
+
+export interface StagingStore {
+  readPart1: () => Promise<readonly ProvenanceRecord[]>
+  writePart1: (records: readonly ProvenanceRecord[]) => Promise<void>
+  readPart2: () => Promise<Part2>
+  writePart2: (part2: Part2) => Promise<void>
+}
+
+/**
+ * Prompts and the report. The password and the passphrase exist only as
+ * the return value of a prompt. They are never written to the report.
+ */
+export interface Terminal {
+  promptEmail: () => Promise<string>
+  promptPassword: () => Promise<string>
+  promptPassphrase: () => Promise<string>
+  /** Add asks a second time when it is creating an archive. */
+  promptPassphraseAgain: () => Promise<string>
+  confirm: (input: { readonly tenantName: string, readonly role: string }) => Promise<boolean>
+  /**
+   * Screen and the file in the operator's record directory. The directory
+   * is omitted when the command did not name one. The lines never carry
+   * free text.
+   */
+  printReport: (report: { readonly lines: readonly ReportLine[], readonly recordDirectory: string | undefined }) => void
+}
+
+export interface LegacyImportPorts {
+  readonly transport: Transport
+  readonly exportSource: ExportSource
+  readonly staging: StagingStore
+  readonly terminal: Terminal
+}

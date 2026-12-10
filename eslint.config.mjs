@@ -1119,6 +1119,67 @@ function memberPropertyName(node) {
   return null
 }
 
+/**
+ * ADR-0066: the legacy import lives under scripts/ and is an HTTP client.
+ * The server and the app do not import it, including the spreadsheet
+ * reader a later ticket adds. Infrastructure files are not exempt: turning
+ * off the driver rule must not open this door.
+ */
+const LEGACY_IMPORT_PATH = /(?:^|\/)scripts\/legacy-import(?:\/|$)/
+
+const legacyImportImport = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      banned: 'The server and the app do not import the legacy import (ADR-0066).',
+    },
+  },
+  create(context) {
+    const filename = `/${(context.filename ?? '').replaceAll('\\', '/')}`.replaceAll(/\/+/g, '/')
+    const inAppOrServer = filename.includes('/server/') || filename.includes('/app/')
+    if (!inAppOrServer)
+      return {}
+
+    /**
+     * @param {import('estree').Node} node
+     * @param {unknown} source
+     */
+    function check(node, source) {
+      if (typeof source !== 'string')
+        return
+      if (LEGACY_IMPORT_PATH.test(source)) {
+        context.report({ node, messageId: 'banned' })
+        return
+      }
+      if (!source.startsWith('.'))
+        return
+      const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(filename), source))
+      if (LEGACY_IMPORT_PATH.test(resolved))
+        context.report({ node, messageId: 'banned' })
+    }
+
+    return {
+      ImportDeclaration(node) {
+        if (node.source.type === 'Literal')
+          check(node.source, node.source.value)
+      },
+      ImportExpression(node) {
+        if (node.source.type === 'Literal')
+          check(node.source, node.source.value)
+      },
+      ExportNamedDeclaration(node) {
+        if (node.source?.type === 'Literal')
+          check(node.source, node.source.value)
+      },
+      ExportAllDeclaration(node) {
+        if (node.source.type === 'Literal')
+          check(node.source, node.source.value)
+      },
+    }
+  },
+}
+
 export default antfu(
   {
     type: 'app',
@@ -1143,6 +1204,7 @@ export default antfu(
           'no-platform-boundary-import': platformBoundaryImport,
           'capacity-boundary-import': capacityBoundaryImport,
           'worker-loader-role': workerLoaderRole,
+          'no-legacy-import-import': legacyImportImport,
         },
       },
     },
@@ -1162,6 +1224,7 @@ export default antfu(
       'transferpro/no-platform-boundary-import': 'error',
       'transferpro/capacity-boundary-import': 'error',
       'transferpro/worker-loader-role': 'error',
+      'transferpro/no-legacy-import-import': 'error',
     },
   },
   {

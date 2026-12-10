@@ -1,0 +1,205 @@
+import { spawnSync } from 'node:child_process'
+import { join, resolve } from 'node:path'
+import { expect, it } from 'vitest'
+import { LegacyImportArgsError, parseLegacyImportArgs } from './args'
+import { commandPorts, LegacyImportPortError } from './command-ports'
+import { fakeTerminal } from './fakes'
+import { runAdd } from './modes/add'
+import { runCheck } from './modes/check'
+import { runClose } from './modes/close'
+import { runImport } from './modes/import-mode'
+import { runInvent } from './modes/invent'
+import { runList } from './modes/list'
+import { legacyImportModes } from './registry'
+import { parseReportLine } from './report'
+import { finishMode, runLegacyImport } from './run'
+
+import { LEGACY_IMPORT_WORK_DIRECTORY } from './work-directory'
+
+const tenantId = '11111111-1111-4111-8111-111111111111'
+const server = 'https://import.example.test'
+const archive = join(resolve('..'), 'legacy-import-archive.gpg')
+const record = join(resolve('..'), 'legacy-import-record')
+
+function argv(mode: string): string[] {
+  return ['--', mode, '--tenant', tenantId, '--server', server, '--archive', archive, '--record', record]
+}
+
+it('parses the mode, the tenant, the server, the archive, and the record directory', () => {
+  expect(parseLegacyImportArgs([
+    'check',
+    '--tenant',
+    tenantId,
+    '--server',
+    server,
+    '--archive',
+    archive,
+    '--record',
+    record,
+  ])).toEqual({
+    mode: 'check',
+    tenantId,
+    server,
+    archive,
+    recordDirectory: record,
+  })
+
+  expect(parseLegacyImportArgs([
+    `--tenant=${tenantId}`,
+    `--server=${server}`,
+    `--archive=${archive}`,
+    `--record=${record}`,
+    'import',
+  ])).toEqual({
+    mode: 'import',
+    tenantId,
+    server,
+    archive,
+    recordDirectory: record,
+  })
+
+  expect(parseLegacyImportArgs(['list'])).toEqual({ mode: 'list' })
+
+  const file = join(resolve('..'), 'plain.csv')
+  const rehearsal = join(resolve('..'), 'rehearsal-archive.gpg')
+  expect(parseLegacyImportArgs(['add', '--archive', archive, '--file', file])).toEqual({
+    mode: 'add',
+    archive,
+    file,
+  })
+  expect(parseLegacyImportArgs(['invent', '--archive', archive, '--rehearsal-archive', rehearsal])).toEqual({
+    mode: 'invent',
+    archive,
+    rehearsalArchive: rehearsal,
+  })
+})
+
+it('refuses a password or a passphrase without repeating the value', () => {
+  const secret = 'slice615-argv-secret'
+  const refused = [
+    ['--password', secret],
+    [`--password=${secret}`],
+    ['--admin-password', secret],
+    ['--passphrase', secret],
+    [`--passphrase=${secret}`],
+    [secret],
+  ]
+
+  expect(() => parseLegacyImportArgs(['--password', secret])).toThrow('Password must not be passed as an argument.')
+  expect(() => parseLegacyImportArgs(['--passphrase', secret])).toThrow('A passphrase must not be passed as an argument.')
+  expect(() => parseLegacyImportArgs([secret])).toThrow('Unknown mode.')
+
+  for (const args of refused) {
+    try {
+      parseLegacyImportArgs(args)
+      expect.fail('the parser accepted a secret')
+    }
+    catch (error) {
+      expect(error).toBeInstanceOf(LegacyImportArgsError)
+      expect((error as Error).message).not.toContain(secret)
+    }
+  }
+})
+
+it('refuses an unknown flag, a repeated flag, a bad tenant, a bad server, and a record directory inside the checkout', () => {
+  expect(() => parseLegacyImportArgs(['list', '--output', 'plain.csv'])).toThrow('Unknown argument --output.')
+  expect(() => parseLegacyImportArgs(['list', '--tenant', tenantId, '--tenant', tenantId])).toThrow('Repeated argument --tenant.')
+  expect(() => parseLegacyImportArgs(['list', 'extra'])).toThrow('Unexpected argument.')
+  expect(() => parseLegacyImportArgs([])).toThrow('pnpm legacy:import')
+  expect(() => parseLegacyImportArgs(['list', '--tenant', 'not-a-uuid'])).toThrow('The tenant id is not valid.')
+  expect(() => parseLegacyImportArgs(['list', '--server', 'import.example.test'])).toThrow('The server address is not valid.')
+  expect(() => parseLegacyImportArgs(['list', '--server', 'http://import.example.test'])).toThrow('The server address must be HTTPS, or localhost.')
+  expect(parseLegacyImportArgs(['list', '--server', 'http://localhost:3000']).server).toBe('http://localhost:3000')
+  expect(parseLegacyImportArgs(['list', '--server', 'https://import.example.test']).server).toBe('https://import.example.test')
+  expect(() => parseLegacyImportArgs(['list', '--record', LEGACY_IMPORT_WORK_DIRECTORY])).toThrow('The record directory must be outside the checkout.')
+  expect(() => parseLegacyImportArgs(['list', '--record', '.'])).toThrow('The record directory must be outside the checkout.')
+
+  try {
+    parseLegacyImportArgs(['list', '--tenant', 'not-a-uuid'])
+  }
+  catch (error) {
+    expect((error as Error).message).not.toContain('not-a-uuid')
+  }
+})
+
+it('answers not built yet for every mode and does not touch a port', async () => {
+  for (const mode of ['list', 'check', 'import', 'invent', 'add', 'close'] as const) {
+    const result = await runLegacyImport(argv(mode), commandPorts())
+    expect(result, mode).toEqual({ exitCode: 1, message: 'not built yet', report: [] })
+  }
+})
+
+it('registers each mode once, as its own module', () => {
+  expect(Object.keys(legacyImportModes)).toEqual(['list', 'check', 'import', 'invent', 'add', 'close'])
+  expect(legacyImportModes.list).toBe(runList)
+  expect(legacyImportModes.check).toBe(runCheck)
+  expect(legacyImportModes.import).toBe(runImport)
+  expect(legacyImportModes.invent).toBe(runInvent)
+  expect(legacyImportModes.add).toBe(runAdd)
+  expect(legacyImportModes.close).toBe(runClose)
+  expect(new Set(Object.values(legacyImportModes)).size).toBe(6)
+})
+
+it('the command entry runs with no env file and does not repeat a secret', () => {
+  const secret = 'slice615-process-secret'
+  const ran = spawnSync(process.execPath, [
+    '--import',
+    './scripts/register-ts.mjs',
+    './scripts/legacy-import/main.ts',
+    'list',
+  ], {
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH ?? '' },
+  })
+  expect(ran.status).toBe(1)
+  expect(ran.stdout).toBe('')
+  expect(ran.stderr).toBe('not built yet\n')
+
+  const refused = spawnSync(process.execPath, [
+    '--import',
+    './scripts/register-ts.mjs',
+    './scripts/legacy-import/main.ts',
+    '--password',
+    secret,
+  ], {
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH ?? '' },
+  })
+  expect(refused.status).toBe(1)
+  expect(refused.stdout).toBe('')
+  expect(refused.stderr).toContain('Password must not be passed as an argument.')
+  expect(refused.stderr).not.toContain(secret)
+})
+
+it('prints a built mode report into the record directory and exits 1 on a stop', () => {
+  const line = parseReportLine({
+    class: 'stop',
+    reason: 'demo-tenant',
+    record: 'tenant',
+  })
+  const reportLine = parseReportLine({
+    class: 'report',
+    reason: 'record-adopted',
+    record: 'location',
+    transferproId: '22222222-2222-4222-8222-222222222222',
+  })
+  const stopped = fakeTerminal({})
+  const finished = finishMode({ built: true, report: [line] }, record, { ...commandPorts(), terminal: stopped.terminal })
+  expect(finished.exitCode).toBe(1)
+  expect(finished.message).toBe('')
+  expect(stopped.reports).toEqual([{ lines: [line], recordDirectory: record }])
+
+  const clear = fakeTerminal({})
+  const ok = finishMode({ built: true, report: [reportLine] }, record, { ...commandPorts(), terminal: clear.terminal })
+  expect(ok).toEqual({ exitCode: 0, message: '', report: [reportLine] })
+  expect(clear.reports).toEqual([{ lines: [reportLine], recordDirectory: record }])
+})
+
+it('the command ports throw until their tickets land', async () => {
+  const ports = commandPorts()
+  await expect(ports.transport.send({ method: 'GET', path: '/api/session' })).rejects.toBeInstanceOf(LegacyImportPortError)
+  await expect(ports.exportSource.read()).rejects.toBeInstanceOf(LegacyImportPortError)
+  await expect(ports.staging.readPart1()).rejects.toBeInstanceOf(LegacyImportPortError)
+  await expect(ports.terminal.promptPassword()).rejects.toBeInstanceOf(LegacyImportPortError)
+  expect(() => ports.terminal.printReport({ lines: [], recordDirectory: undefined })).toThrow(LegacyImportPortError)
+})

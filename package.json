@@ -16,7 +16,7 @@
     "prepare": "husky",
     "dev": "nuxi dev --port 3000",
     "lint": "eslint .",
-    "typecheck": "nuxi typecheck && tsc -p e2e/tsconfig.json --noEmit",
+    "typecheck": "nuxi typecheck && tsc -p e2e/tsconfig.json --noEmit && tsc -p scripts/legacy-import/tsconfig.json --noEmit",
     "test": "vitest run",
     "test:agent-guard": "node --test .cursor/hooks/guard-shell.checks.mjs .cursor/hooks/guard-read.checks.mjs .cursor/hooks/agent-text.checks.mjs .cursor/hooks/pr-text-workflow.checks.mjs",
     "test:rls": "node ./scripts/assert-rls-database.mjs && vitest run --config vitest.rls.config.ts",
@@ -29,7 +29,8 @@
     "superadmin:password": "node --import ./scripts/register-ts.mjs --env-file=.env --env-file=.env.migrate ./scripts/superadmin-password.ts",
     "superadmin:revoke": "node --import ./scripts/register-ts.mjs --env-file=.env --env-file=.env.migrate ./scripts/superadmin-revoke.ts",
     "tenant:account": "node --import ./scripts/register-ts.mjs --env-file=.env --env-file=.env.migrate ./scripts/tenant-account.ts",
-    "tenant:operating-area": "node --import ./scripts/register-ts.mjs --env-file=.env --env-file=.env.migrate ./scripts/tenant-operating-area.ts"
+    "tenant:operating-area": "node --import ./scripts/register-ts.mjs --env-file=.env --env-file=.env.migrate ./scripts/tenant-operating-area.ts",
+    "legacy:import": "node --import ./scripts/register-ts.mjs ./scripts/legacy-import/main.ts"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.7.30",
