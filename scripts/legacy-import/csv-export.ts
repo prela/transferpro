@@ -4,7 +4,7 @@ import type { ExportColumn, LegacySheetName } from './export-shape'
 import type { ReportLine } from './report'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { parseLegacyExport } from './export-model'
+import { isIsoDate, parseLegacyExport, textCell } from './export-model'
 import { readExportRowCounts } from './export-row-counts'
 import { bookerColumns, bookingColumns, businessPartnerColumns, legacySheetNames } from './export-shape'
 import { exportShapeStop } from './report'
@@ -57,24 +57,24 @@ export function readCsvExport(input: {
   readonly rowCounts: ExportRowCounts
 }): LegacyExportResult {
   const rawSheets: RawSheet[] = []
-  const countLines: ReportLine[] = []
+  const lines: ReportLine[] = []
   for (const sheet of sheets) {
     const text = input.sheets[sheet.name]
     const parsed = parseCsvSheet(sheet.name, sheet.columns, text)
     if (!parsed.ok) {
-      countLines.push(...parsed.lines)
+      lines.push(...parsed.lines)
       continue
     }
     if (parsed.rows.length !== input.rowCounts[sheet.name])
-      countLines.push(exportShapeStop({ sheet: sheet.name, fault: 'invalid' }))
+      lines.push(exportShapeStop({ sheet: sheet.name, fault: 'invalid' }))
     rawSheets.push({ name: sheet.name, headers: parsed.headers, rows: parsed.rows })
   }
   if (rawSheets.length !== sheets.length)
-    return { ok: false, lines: countLines }
+    return { ok: false, lines }
   const model = parseLegacyExport(rawSheets)
-  if (countLines.length === 0)
+  if (lines.length === 0)
     return model
-  return { ok: false, lines: [...countLines, ...(model.ok ? [] : model.lines)] }
+  return { ok: false, lines: [...lines, ...(model.ok ? [] : model.lines)] }
 }
 
 function parseCsvSheet(
@@ -88,7 +88,7 @@ function parseCsvSheet(
   if (table === null)
     return { ok: false, lines: [exportShapeStop({ sheet: name, fault: 'invalid' })] }
   const [headers = [], ...records] = table
-  const rows = records.map(record => columns.map((column, index) => csvCell(column, record[index])))
+  const rows = records.map(record => csvRow(columns, record))
   return { ok: true, headers, rows }
 }
 
@@ -167,6 +167,21 @@ function parseCsv(text: string, delimiter: string): string[][] | null {
   return rows
 }
 
+function csvRow(columns: readonly ExportColumn[], record: readonly string[]): RawCell[] {
+  const width = Math.max(record.length, columns.length)
+  const cells: RawCell[] = []
+  for (let index = 0; index < width; index++) {
+    const column = columns[index]
+    // A cell past the header is a shape fault. Its text is not kept.
+    if (column === undefined) {
+      cells.push({ kind: 'other' })
+      continue
+    }
+    cells.push(csvCell(column, record[index]))
+  }
+  return cells
+}
+
 function csvCell(column: ExportColumn, raw: string | undefined): RawCell {
   if (raw === undefined || raw === '')
     return { kind: 'empty' }
@@ -178,10 +193,7 @@ function csvCell(column: ExportColumn, raw: string | undefined): RawCell {
     const isoDate = parseDate(raw)
     return isoDate === null ? { kind: 'text', text: raw } : { kind: 'date', isoDate }
   }
-  const text = raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n')
-  if (text.includes('\n'))
-    return { kind: 'multiline', text }
-  return { kind: 'text', text }
+  return textCell(raw)
 }
 
 function parseNumber(raw: string): number | null {
@@ -197,18 +209,13 @@ function parseNumber(raw: string): number | null {
 
 function parseDate(raw: string): string | null {
   const text = raw.trim()
-  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
   const croatian = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(text)
-  const year = iso?.[1] ?? croatian?.[3]
-  const month = iso?.[2] ?? croatian?.[2]
-  const day = iso?.[3] ?? croatian?.[1]
+  const year = isoMatch?.[1] ?? croatian?.[3]
+  const month = isoMatch?.[2] ?? croatian?.[2]
+  const day = isoMatch?.[3] ?? croatian?.[1]
   if (year === undefined || month === undefined || day === undefined)
     return null
-  const y = Number(year)
-  const m = Number(month)
-  const d = Number(day)
-  const date = new Date(Date.UTC(y, m - 1, d))
-  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d)
-    return null
-  return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+  const iso = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+  return isIsoDate(iso) ? iso : null
 }

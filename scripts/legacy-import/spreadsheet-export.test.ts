@@ -22,7 +22,7 @@ it('reads an invented workbook into typed rows', async () => {
   if (!parsed.ok)
     return
   expect(parsed.export.bookings[0]).toMatchObject({
-    rideDate: '2026-06-15',
+    bookingDate: '2026-06-15',
     origin: 'North Field',
     destination: 'South Town',
     passengers: 2,
@@ -52,7 +52,7 @@ it('stops when a header, a timed date, or the bytes are not the shape, and does 
   }
 
   const row = bookingRow()
-  row[bookingColumns.findIndex(column => column.property === 'rideDate')] = { date: '2026-06-15', fraction: 0.5 }
+  row[bookingColumns.findIndex(column => column.property === 'bookingDate')] = { date: '2026-06-15', fraction: 0.5 }
   const timed = await readSpreadsheetExport(workbook([
     { name: 'Klijenti', headers: bookerColumns.map(column => column.header), rows: [bookerRow()] },
     { name: 'Rezervacije 2026', headers: bookingColumns.map(column => column.header), rows: [row] },
@@ -81,7 +81,7 @@ function bookerRow(): Cell[] {
 
 function bookingRow(): Cell[] {
   const row: Cell[] = bookingColumns.map(() => null)
-  row[bookingColumns.findIndex(column => column.property === 'rideDate')] = { date: '2026-06-15' }
+  row[bookingColumns.findIndex(column => column.property === 'bookingDate')] = { date: '2026-06-15' }
   row[bookingColumns.findIndex(column => column.property === 'origin')] = 'North Field'
   row[bookingColumns.findIndex(column => column.property === 'destination')] = 'South Town'
   row[bookingColumns.findIndex(column => column.property === 'passengers')] = 2

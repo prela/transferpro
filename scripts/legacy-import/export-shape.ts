@@ -6,7 +6,7 @@
  * Those columns are `required`. Every other column accepts an empty
  * cell, including a column that is filled on every real row (`always`).
  *
- * The location columns this import reads are the ride date (the most
+ * The location columns this import reads are the booking date (the most
  * recent booking breaks a merge tie), the origin, and the destination
  * (the spellings of the airport). The accommodation and the address are
  * read too, and an empty one is part of that rule, so they are not
@@ -44,15 +44,15 @@ export const bookerColumns = [
   { header: 'Rezervacije 2026.', property: 'bookingsInExport', kinds: number, always: true, required: false },
   { header: 'Rezervacije u sustavu', property: 'bookingsInSystem', kinds: number, always: true, required: false },
   { header: 'Ostala imena u rezervacijama', property: 'otherNames', kinds: text, always: false, required: false },
-  { header: 'Ključ klijenta', property: 'customerKey', kinds: text, always: true, required: false },
+  { header: 'Ključ klijenta', property: 'bookerKey', kinds: text, always: true, required: false },
 ] as const satisfies readonly ExportColumn[]
 
 export const bookingColumns = [
-  { header: 'Datum vožnje', property: 'rideDate', kinds: date, always: true, required: true },
-  { header: 'Vrijeme', property: 'rideTime', kinds: text, always: false, required: false },
+  { header: 'Datum vožnje', property: 'bookingDate', kinds: date, always: true, required: true },
+  { header: 'Vrijeme', property: 'bookingTime', kinds: text, always: false, required: false },
   { header: 'Broj rezervacije', property: 'bookingNumber', kinds: text, always: false, required: false },
   { header: 'Gost', property: 'guest', kinds: text, always: true, required: false },
-  { header: 'Klijent', property: 'customerName', kinds: text, always: true, required: false },
+  { header: 'Klijent', property: 'nameOnBooking', kinds: text, always: true, required: false },
   { header: 'Polazište', property: 'origin', kinds: text, always: true, required: true },
   { header: 'Odredište', property: 'destination', kinds: text, always: true, required: true },
   { header: 'Putnici', property: 'passengers', kinds: number, always: true, required: false },
@@ -77,7 +77,7 @@ export const bookingColumns = [
   { header: 'Trajanje (min)', property: 'durationMinutes', kinds: number, always: true, required: false },
   { header: 'Prtljaga', property: 'luggage', kinds: number, always: false, required: false },
   { header: 'Dodatne usluge', property: 'extraServices', kinds: text, always: false, required: false },
-  { header: 'Naručitelj za račun', property: 'billingCustomer', kinds: text, always: false, required: false },
+  { header: 'Naručitelj za račun', property: 'billingName', kinds: text, always: false, required: false },
   { header: 'Adresa za račun', property: 'billingAddress', kinds: text, always: false, required: false },
   { header: 'OIB / VAT za račun', property: 'billingTaxId', kinds: text, always: false, required: false },
   { header: 'Tko plaća', property: 'whoPays', kinds: text, always: false, required: false },
@@ -91,7 +91,7 @@ export const bookingColumns = [
   { header: 'Izvor rezervacije', property: 'bookingSource', kinds: text, always: true, required: false },
   { header: 'Izvorni broj', property: 'sourceNumber', kinds: text, always: false, required: false },
   { header: 'ID partnera', property: 'partnerId', kinds: text, always: false, required: false },
-  { header: 'Ključ klijenta', property: 'customerKey', kinds: text, always: true, required: false },
+  { header: 'Ključ klijenta', property: 'bookerKey', kinds: text, always: true, required: false },
   { header: 'ID rezervacije', property: 'bookingId', kinds: text, always: true, required: false },
   { header: 'Status u sustavu', property: 'systemStatus', kinds: text, always: true, required: false },
 ] as const satisfies readonly ExportColumn[]
@@ -106,7 +106,7 @@ export const businessPartnerColumns = [
   { header: 'Poštanski broj', property: 'postcode', kinds: text, always: false, required: false },
   { header: 'Mjesto', property: 'town', kinds: text, always: false, required: false },
   { header: 'Država', property: 'country', kinds: text, always: false, required: false },
-  { header: 'Vrsta klijenta iz izvora', property: 'sourceCustomerType', kinds: text, always: false, required: false },
+  { header: 'Vrsta klijenta iz izvora', property: 'sourceType', kinds: text, always: false, required: false },
   { header: 'Rok plaćanja (dani)', property: 'paymentTermDays', kinds: number, always: false, required: false },
   { header: 'Aktivan', property: 'active', kinds: text, always: true, required: false },
   { header: 'Rezervacije 2026.', property: 'bookingsInExport', kinds: number, always: true, required: false },

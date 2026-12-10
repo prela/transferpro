@@ -1,5 +1,6 @@
 import type { ExportColumn, ExportShapeField, LegacySheetName } from './export-shape'
 import type { ReportLine } from './report'
+import { z } from 'zod'
 import { bookerColumns, bookingColumns, businessPartnerColumns, exportShapeFields, legacySheetNames } from './export-shape'
 import { exportShapeStop } from './report'
 
@@ -73,14 +74,55 @@ export function parseLegacyExport(sheets: readonly RawSheet[]): LegacyExportResu
 
   if (lines.length > 0)
     return { ok: false, lines }
+  const bookerRows = checkedRows<BookerRow>('Klijenti', bookerColumns, bookers, lines)
+  const bookingRows = checkedRows<BookingRow>('Rezervacije 2026', bookingColumns, bookings, lines)
+  const partnerRows = checkedRows<BusinessPartnerRow>('Poslovni partneri', businessPartnerColumns, businessPartners, lines)
+  if (bookerRows === null || bookingRows === null || partnerRows === null)
+    return { ok: false, lines }
   return {
     ok: true,
     export: {
-      bookers: bookers as BookerRow[],
-      bookings: bookings as BookingRow[],
-      businessPartners: businessPartners as BusinessPartnerRow[],
+      bookers: bookerRows,
+      bookings: bookingRows,
+      businessPartners: partnerRows,
     },
   }
+}
+
+/**
+ * Zod at the sheet boundary (AGENTS.md: imported bookings). The kind
+ * checks above name the field. This parse accepts the row only when it
+ * matches that column, and a failure here does not repeat the value.
+ */
+function checkedRows<Row>(
+  sheet: LegacySheetName,
+  columns: readonly ExportColumn[],
+  rows: readonly BuiltRow[],
+  lines: ReportLine[],
+): readonly Row[] | null {
+  const parsed = rowSchema<Row>(columns).safeParse(rows)
+  if (parsed.success)
+    return parsed.data
+  lines.push(exportShapeStop({ sheet, fault: 'invalid' }))
+  return null
+}
+
+function rowSchema<Row>(columns: readonly ExportColumn[]): z.ZodType<readonly Row[]> {
+  const shape: Record<string, z.ZodType> = {}
+  for (const column of columns)
+    shape[column.property] = cellSchema(column)
+  return z.array(z.strictObject(shape)) as z.ZodType<readonly Row[]>
+}
+
+function cellSchema(column: ExportColumn): z.ZodType<string | number | null> {
+  if (column.kinds.length === 0)
+    return z.null()
+  const base = column.kinds.length === 1 && column.kinds[0] === 'number'
+    ? z.number().finite()
+    : column.kinds.length === 1 && column.kinds[0] === 'date'
+      ? z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+      : z.string()
+  return column.required ? base : base.nullable()
 }
 
 function readNamedSheet(
@@ -206,7 +248,14 @@ function kindAccepted(column: ExportColumn, cell: RawCell): boolean {
   return false
 }
 
-function isIsoDate(value: string): boolean {
+export function textCell(text: string): RawCell {
+  const folded = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n')
+  return folded.includes('\n')
+    ? { kind: 'multiline', text: folded }
+    : { kind: 'text', text: folded }
+}
+
+export function isIsoDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
   if (match === null)
     return false

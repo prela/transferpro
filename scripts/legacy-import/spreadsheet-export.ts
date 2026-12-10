@@ -2,7 +2,7 @@ import type { CellValue } from 'read-excel-file/node'
 import type { LegacyExportResult, RawCell, RawSheet } from './export-model'
 import { Buffer } from 'node:buffer'
 import readXlsxFile from 'read-excel-file/node'
-import { parseLegacyExport } from './export-model'
+import { parseLegacyExport, textCell } from './export-model'
 import { exportShapeStop } from './report'
 
 /**
@@ -47,10 +47,8 @@ function toRawCell(cell: CellValue | null | undefined): RawCell {
     return { kind: 'other' }
   if (cell instanceof Date)
     return dateCell(cell)
-  if (typeof cell === 'string') {
-    const text = cell.replaceAll('\r\n', '\n').replaceAll('\r', '\n')
-    return text.includes('\n') ? { kind: 'multiline', text } : { kind: 'text', text }
-  }
+  if (typeof cell === 'string')
+    return textCell(cell)
   return { kind: 'other' }
 }
 

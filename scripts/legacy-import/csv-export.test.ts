@@ -31,7 +31,7 @@ it('reads three invented CSV sheets and the staging row counts', () => {
       return
     expect(parsed.export.bookings).toHaveLength(1)
     expect(parsed.export.bookings[0]).toMatchObject({
-      rideDate: '2026-06-15',
+      bookingDate: '2026-06-15',
       origin: 'North Field',
       destination: 'South Town',
       guest: null,
@@ -71,6 +71,19 @@ it('stops when the row count or the headers do not match, and does not repeat a 
   expect(shifted.ok).toBe(false)
   if (!shifted.ok)
     expect(JSON.stringify(shifted.lines)).not.toContain(secret)
+
+  const wide = files()
+  wide['Poslovni partneri'] = `${wide['Poslovni partneri'].trimEnd()},${secret}\n`
+  const extra = readCsvExport({ sheets: wide, rowCounts: counts })
+  expect(extra.ok).toBe(false)
+  if (!extra.ok) {
+    expect(extra.lines).toContainEqual(expect.objectContaining({
+      sheet: 'Poslovni partneri',
+      fault: 'invalid',
+      rowId: 1,
+    }))
+    expect(JSON.stringify(extra.lines)).not.toContain(secret)
+  }
 })
 
 it('stops on a counts file or a CSV that is not the shape, without its text', () => {
@@ -106,7 +119,7 @@ function files(): Record<'Klijenti' | 'Rezervacije 2026' | 'Poslovni partneri', 
 function bookingCsv(delimiter: ',' | ';'): string {
   const headers = bookingColumns.map(column => column.header)
   const row = blank(headers.length)
-  row[bookingColumns.findIndex(column => column.property === 'rideDate')] = '15.6.2026'
+  row[bookingColumns.findIndex(column => column.property === 'bookingDate')] = '15.6.2026'
   row[bookingColumns.findIndex(column => column.property === 'origin')] = 'North Field'
   row[bookingColumns.findIndex(column => column.property === 'destination')] = 'South Town'
   row[bookingColumns.findIndex(column => column.property === 'passengers')] = '2'

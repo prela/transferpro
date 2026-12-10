@@ -32,7 +32,7 @@ it('types an invented row of each sheet, including a line break and an empty cel
   const parsed = parseLegacyExport([
     sheet(bookerColumns, 'Klijenti', [{ name: text('North Guest'), email: empty }]),
     sheet(bookingColumns, 'Rezervacije 2026', [{
-      rideDate: date('2026-06-15'),
+      bookingDate: date('2026-06-15'),
       origin: text('North Field'),
       destination: text('South Town'),
       guest: empty,
@@ -51,9 +51,9 @@ it('types an invented row of each sheet, including a line break and an empty cel
   expect(parsed.ok).toBe(true)
   if (!parsed.ok)
     return
-  expect(parsed.export.bookers[0]).toMatchObject({ name: 'North Guest', email: null, customerKey: null })
+  expect(parsed.export.bookers[0]).toMatchObject({ name: 'North Guest', email: null, bookerKey: null })
   expect(parsed.export.bookings[0]).toMatchObject({
-    rideDate: '2026-06-15',
+    bookingDate: '2026-06-15',
     origin: 'North Field',
     destination: 'South Town',
     guest: null,
@@ -85,7 +85,7 @@ it('accepts an empty cell in an always column the import does not read', () => {
 
 it('stops on an empty cell in a column the import reads, and does not repeat the row', () => {
   const bookings = sheet(bookingColumns, 'Rezervacije 2026', [{
-    rideDate: date('2026-06-15'),
+    bookingDate: date('2026-06-15'),
     origin: empty,
     destination: text('South Town'),
     guest: text(secret),
@@ -114,7 +114,7 @@ it('stops when a cell has the wrong kind, including a line break in a text colum
   const wrongNumber = parseLegacyExport([
     ...validSheets().slice(0, 1),
     sheet(bookingColumns, 'Rezervacije 2026', [{
-      rideDate: date('2026-06-15'),
+      bookingDate: date('2026-06-15'),
       origin: text('North Field'),
       destination: text('South Town'),
       passengers: text(secret),
@@ -135,7 +135,7 @@ it('stops when a cell has the wrong kind, including a line break in a text colum
   const brokenText = parseLegacyExport([
     validSheets()[0]!,
     sheet(bookingColumns, 'Rezervacije 2026', [{
-      rideDate: date('2026-06-15'),
+      bookingDate: date('2026-06-15'),
       origin: text('North Field'),
       destination: text('South Town'),
       guest: multiline(`line\n${secret}`),
@@ -153,7 +153,7 @@ it('stops when the never-filled column has a value, or a date is not midnight', 
   const flagged = parseLegacyExport([
     validSheets()[0]!,
     sheet(bookingColumns, 'Rezervacije 2026', [{
-      rideDate: date('2026-06-15'),
+      bookingDate: date('2026-06-15'),
       origin: text('North Field'),
       destination: text('South Town'),
       needsCheck: text(secret),
@@ -169,7 +169,7 @@ it('stops when the never-filled column has a value, or a date is not midnight', 
   const timed = parseLegacyExport([
     validSheets()[0]!,
     sheet(bookingColumns, 'Rezervacije 2026', [{
-      rideDate: { kind: 'date', isoDate: secret },
+      bookingDate: { kind: 'date', isoDate: secret },
       origin: text('North Field'),
       destination: text('South Town'),
     }]),
@@ -228,7 +228,7 @@ function validSheets(): RawSheet[] {
   return [
     sheet(bookerColumns, 'Klijenti', [{}]),
     sheet(bookingColumns, 'Rezervacije 2026', [{
-      rideDate: date('2026-06-15'),
+      bookingDate: date('2026-06-15'),
       origin: text('North Field'),
       destination: text('South Town'),
     }]),
