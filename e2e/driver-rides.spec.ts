@@ -1334,20 +1334,29 @@ async function wakeProbe(page: Page): Promise<WakeProbe> {
   })
 }
 
-/** The sign's box stays inside the viewport, and the line itself is not clipped. */
+/**
+ * The sign's box stays inside the viewport, and the line itself is not clipped.
+ * `setViewportSize` resolves after the frame has the new size and before the
+ * window `resize` listener refits the line. Until that listener runs, the
+ * portrait height stays on the paragraph and flex centering puts its top
+ * above the landscape viewport. The bounds are unchanged. A sign that never
+ * comes back inside still fails.
+ */
 async function expectSignFits(page: Page, text: string) {
   const sign = page.getByRole('dialog').getByText(text, { exact: true })
   await expect(sign).toBeVisible()
-  const box = await sign.boundingBox()
-  const viewport = page.viewportSize()
-  if (!box || !viewport)
-    throw new Error('meet sign box is missing')
-  expect(box.x).toBeGreaterThanOrEqual(-1)
-  expect(box.y).toBeGreaterThanOrEqual(-1)
-  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1)
-  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1)
-  const clipped = await sign.evaluate(element => element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1)
-  expect(clipped).toBe(false)
+  await expect(async () => {
+    const box = await sign.boundingBox()
+    const viewport = page.viewportSize()
+    if (!box || !viewport)
+      throw new Error('meet sign box is missing')
+    expect(box.x).toBeGreaterThanOrEqual(-1)
+    expect(box.y).toBeGreaterThanOrEqual(-1)
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1)
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1)
+    const clipped = await sign.evaluate(element => element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1)
+    expect(clipped).toBe(false)
+  }).toPass({ timeout: 2_000 })
 }
 
 /**
