@@ -1,4 +1,6 @@
+import type { ExportShapeField, LegacySheetName } from './export-shape'
 import { z } from 'zod'
+import { exportShapeFields, legacySheetNames } from './export-shape'
 
 /**
  * A report line (ADR-0066). Every finding is a stop or a report line.
@@ -9,8 +11,11 @@ import { z } from 'zod'
  *
  * A line has no field that can carry free text. A name, an address, a
  * phone, an email, an OIB, or a note cannot be stored on it. `field` is a
- * route field name, never the value. `transferproId` is a uuid. `requestId`
- * is the server's request id: letters, digits, `.`, `_`, and `-` only, the
+ * route field name, or, for an export-shape stop, a header from the
+ * closed list. `sheet` is one of the three sheet names, and only on an
+ * export-shape stop. Neither is the cell's value. `transferproId` is a
+ * uuid. `requestId` is the server's request id: letters, digits, `.`,
+ * `_`, and `-` only, the
  * same bound as `acceptRequestId` in `server/core/logger.ts`, so a space
  * or an email cannot be stored on a line. `status` is an HTTP status.
  */
@@ -117,11 +122,25 @@ export const reportLineSchema = z.strictObject({
   /** HTTP status of a failed request. */
   status: z.number().int().min(100).max(599).optional(),
   requestId: requestIdSchema.optional(),
-  field: z.enum(reportFields).optional(),
+  /**
+   * A route field, or a header of the export when the reason is
+   * `export-shape`. A string from the file that is not in either list
+   * cannot be stored here.
+   */
+  field: z.union([z.enum(reportFields), z.enum(exportShapeFields)]).optional(),
   fault: z.enum(faultKinds).optional(),
+  /** Which sheet failed. Only an export-shape stop may name one. */
+  sheet: z.enum(legacySheetNames).optional(),
 }).refine(line => line.class === 'stop'
   ? stopReasonSet.has(line.reason)
-  : reportReasonSet.has(line.reason), { message: 'The reason does not belong to that class.' })
+  : reportReasonSet.has(line.reason), { message: 'The reason does not belong to that class.' }).refine((line) => {
+  if (line.sheet !== undefined && line.reason !== 'export-shape')
+    return false
+  if (line.field === undefined)
+    return true
+  const header = (exportShapeFields as readonly string[]).includes(line.field)
+  return line.reason === 'export-shape' ? header : !header
+}, { message: 'The field does not belong to that reason.' })
 
 export type ReportLine = z.infer<typeof reportLineSchema>
 
@@ -141,4 +160,26 @@ export function parseReportLine(input: unknown): ReportLine {
   if (!parsed.success)
     throw new ReportLineError()
   return parsed.data
+}
+
+/**
+ * A shape stop. The field is an expected header and the fault is the
+ * kind of mismatch. The cell's value is not an argument, so it cannot
+ * reach the line.
+ */
+export function exportShapeStop(input: {
+  readonly sheet?: LegacySheetName
+  readonly field?: ExportShapeField
+  readonly fault: FaultKind
+  readonly rowId?: number
+}): ReportLine {
+  return parseReportLine({
+    class: 'stop',
+    reason: 'export-shape',
+    record: 'review-list',
+    ...(input.sheet === undefined ? {} : { sheet: input.sheet }),
+    ...(input.field === undefined ? {} : { field: input.field }),
+    fault: input.fault,
+    ...(input.rowId === undefined ? {} : { rowId: input.rowId }),
+  })
 }

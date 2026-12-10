@@ -2,7 +2,7 @@ import type { ReportLine } from './report'
 import { expect, it } from 'vitest'
 import { parseReportLine, reportFields, ReportLineError, reportReasons, stopReasons } from './report'
 
-type ExtraReportField = Exclude<keyof ReportLine, 'class' | 'reason' | 'record' | 'rowId' | 'transferproId' | 'status' | 'requestId' | 'field' | 'fault'>
+type ExtraReportField = Exclude<keyof ReportLine, 'class' | 'reason' | 'record' | 'rowId' | 'transferproId' | 'status' | 'requestId' | 'field' | 'fault' | 'sheet'>
 
 const transferproId = '22222222-2222-4222-8222-222222222222'
 const requestId = '33333333-3333-4333-8333-333333333333'
@@ -61,6 +61,24 @@ it('accepts a stop and a report line from the closed set', () => {
     field: 'name',
     fault: 'too-long',
   })).toMatchObject({ field: 'name', fault: 'too-long' })
+
+  expect(parseReportLine({
+    class: 'stop',
+    reason: 'export-shape',
+    record: 'review-list',
+    sheet: 'Rezervacije 2026',
+    field: 'Polazište',
+    fault: 'missing',
+    rowId: 3,
+  })).toEqual({
+    class: 'stop',
+    reason: 'export-shape',
+    record: 'review-list',
+    sheet: 'Rezervacije 2026',
+    field: 'Polazište',
+    fault: 'missing',
+    rowId: 3,
+  })
 })
 
 it('rejects a reason from the wrong class', () => {
@@ -87,6 +105,11 @@ it('has no field that can carry free text, and the error does not repeat it', ()
     { class: 'stop', reason: 'demo-tenant', record: 'tenant', transferproId: leaked },
     { class: 'stop', reason: 'route-limit', record: 'location', rowId: 1, fault: leaked },
     { class: 'stop', reason: 'request-failed', record: 'client', status: 500, requestId: leaked },
+    { class: 'stop', reason: 'export-shape', record: 'review-list', sheet: leaked },
+    { class: 'stop', reason: 'export-shape', record: 'review-list', field: leaked, fault: 'invalid' },
+    { class: 'stop', reason: 'route-limit', record: 'location', field: 'Polazište', fault: 'invalid' },
+    { class: 'stop', reason: 'export-shape', record: 'review-list', field: 'name', fault: 'missing' },
+    { class: 'stop', reason: 'route-limit', record: 'location', sheet: 'Klijenti', field: 'name', fault: 'invalid' },
   ]
 
   for (const line of rejected) {

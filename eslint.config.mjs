@@ -1126,6 +1126,7 @@ function memberPropertyName(node) {
  * off the driver rule must not open this door.
  */
 const LEGACY_IMPORT_PATH = /(?:^|\/)scripts\/legacy-import(?:\/|$)/
+const SPREADSHEET_READER = /^read-excel-file(?:\/|$)/
 
 const legacyImportImport = {
   meta: {
@@ -1133,6 +1134,7 @@ const legacyImportImport = {
     schema: [],
     messages: {
       banned: 'The server and the app do not import the legacy import (ADR-0066).',
+      reader: 'The server and the app do not import the legacy import\'s spreadsheet reader (ADR-0066).',
     },
   },
   create(context) {
@@ -1152,6 +1154,8 @@ const legacyImportImport = {
         context.report({ node, messageId: 'banned' })
         return
       }
+      if (SPREADSHEET_READER.test(source))
+        context.report({ node, messageId: 'reader' })
       if (!source.startsWith('.'))
         return
       const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(filename), source))
