@@ -23,6 +23,8 @@ it('the package.json entry loads no env file', () => {
   expect(entry).not.toContain('--env-file')
   expect(entry).not.toContain('dotenv')
   expect(pkg.scripts.typecheck).toContain('tsc -p scripts/legacy-import/tsconfig.json --noEmit')
+  const reader = (pkg as { devDependencies?: Record<string, string> }).devDependencies?.['read-excel-file']
+  expect(reader).toMatch(/^\d+\.\d+\.\d+$/)
 })
 
 it('no file in the folder loads an env file or reads process.env', () => {
@@ -70,6 +72,8 @@ it('stops the server and the app from importing the legacy import', async () => 
     ['server/core/infrastructure.ts', `await import('../../scripts/legacy-import/run')\n`],
     ['app/leak.ts', `export { runLegacyImport } from '../scripts/legacy-import/run'\n`],
     ['app/components/leak.ts', `export * from '../../scripts/legacy-import/run'\n`],
+    ['server/api/sheet.ts', `import readXlsxFile from 'read-excel-file/node'\n`],
+    ['app/sheet.ts', `import readXlsxFile from 'read-excel-file'\n`],
   ]
   for (const [filePath, source] of forbidden) {
     const messages = await legacyImportBan(filePath, source)
@@ -78,6 +82,7 @@ it('stops the server and the app from importing the legacy import', async () => 
 
   const allowed: Array<[string, string]> = [
     ['scripts/legacy-import/run.ts', `import { parseLegacyImportArgs } from './args'\n`],
+    ['scripts/legacy-import/spreadsheet-export.ts', `import readXlsxFile from 'read-excel-file/node'\n`],
     ['server/api/ok.ts', `import { z } from 'zod'\n`],
     ['shared/location.ts', `import { z } from 'zod'\n`],
   ]
