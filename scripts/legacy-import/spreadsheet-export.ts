@@ -76,14 +76,14 @@ function dateCell(cell: Date): RawCell {
     && cell.getUTCMinutes() === 0
     && cell.getUTCSeconds() === 0
     && cell.getUTCMilliseconds() === 0
-  if (!midnight) {
-    if (timeText === undefined)
-      return { kind: 'date', isoDate: null }
-    return { kind: 'date', isoDate: null, timeText }
-  }
+  if (!midnight)
+    return dateResult(null, timeText)
   const month = String(cell.getUTCMonth() + 1).padStart(2, '0')
   const day = String(cell.getUTCDate()).padStart(2, '0')
-  const isoDate = `${cell.getUTCFullYear()}-${month}-${day}`
+  return dateResult(`${cell.getUTCFullYear()}-${month}-${day}`, timeText)
+}
+
+function dateResult(isoDate: string | null, timeText: string | undefined): RawCell {
   if (timeText === undefined)
     return { kind: 'date', isoDate }
   return { kind: 'date', isoDate, timeText }

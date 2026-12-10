@@ -262,8 +262,8 @@ function kindAccepted(column: ExportColumn, cell: RawCell): boolean {
 function acceptedTimeText(column: ExportColumn, cell: RawCell): string | null {
   if (cell.kind !== 'date' || cell.timeText === undefined)
     return null
-  const text = column.kinds.includes('text') || column.kinds.includes('multiline')
-  return text ? cell.timeText : null
+  const acceptsText = column.kinds.includes('text') || column.kinds.includes('multiline')
+  return acceptsText ? cell.timeText : null
 }
 
 export function textCell(text: string): RawCell {
