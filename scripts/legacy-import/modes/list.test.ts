@@ -2,7 +2,7 @@ import type { BookingRow } from '../export-model'
 import type { Part2 } from '../ports'
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { LOCATION_ADDRESS_MAX_LENGTH, LOCATION_NAME_MAX_LENGTH } from '../../../shared/location'
+import { LOCATION_ADDRESS_MAX_LENGTH, LOCATION_NAME_MAX_LENGTH } from '../../../shared/index'
 import { emptyPart2, fakeExportSource, fakePorts, fakeStagingStore, fakeTerminal, fakeTransport } from '../fakes'
 import { AIRPORT_IATA, LOCATION_RULES_VERSION } from '../location-rules'
 import { exportShapeStop } from '../report'
@@ -141,6 +141,17 @@ it('sends no request and asks for no secret', async () => {
   expect(csv).not.toContain('South Town')
   expect(csv).not.toContain('prompt-secret')
   expect(JSON.stringify(run.result.report)).not.toContain('Cedar House')
+})
+
+it('keeps hotel when any booking in the pair has an accommodation, and keeps every booking zone', async () => {
+  const run = await listed([
+    booking({ date: '2026-01-01', origin: 'North Town', destination: 'Zone North', accommodation: '1 Lane', address: '1 Lane' }),
+    booking({ date: '2026-02-01', origin: 'North Town', destination: 'Zone South', address: '1 Lane' }),
+    booking({ date: '2026-03-01', origin: 'North Town', destination: 'Zone South', address: '1 lane' }),
+  ])
+  expect(run.staging.snapshot().part2.locationPlan.locations).toEqual([
+    { name: '1 lane', kind: 'hotel', address: '1 lane', priceZone: 'Zone South' },
+  ])
 })
 
 it('merges on the normalised name and address and keeps the most frequent spelling', async () => {

@@ -1,8 +1,10 @@
+import { delimiterOf, parseCsv } from './csv-export'
+
 /**
  * The Location review list (ADR-0066). A spreadsheet opens it: UTF-8
  * with a BOM, a header row, and comma-separated fields. A Croatian
- * spreadsheet may save the same table with `;`. Reading accepts either
- * separator. The separator is the first of `,` or `;` outside quotes.
+ * spreadsheet may save the same table with `;`. Reading uses the export
+ * adapter's separator and parser.
  *
  * The fingerprint sits on every row, and on a carrier row when the list
  * has no question, so an empty list still has one. Display columns are
@@ -152,80 +154,4 @@ function csvField(value: string): string {
   if (/[",\r\n]/.test(value))
     return `"${value.replaceAll('"', '""')}"`
   return value
-}
-
-/**
- * The same choice as the export CSV adapter. A `;` before the first line
- * break, outside quotes, means the spreadsheet re-saved the file.
- */
-function delimiterOf(text: string): ',' | ';' {
-  let inQuotes = false
-  for (let index = 0; index < text.length; index++) {
-    const char = text[index]
-    if (char === '"') {
-      if (inQuotes && text[index + 1] === '"') {
-        index++
-        continue
-      }
-      inQuotes = !inQuotes
-      continue
-    }
-    if (inQuotes)
-      continue
-    if (char === '\n' || char === '\r')
-      return ','
-    if (char === ';')
-      return ';'
-  }
-  return ','
-}
-
-/** RFC 4180. An unclosed quote is a failure and the text is dropped. */
-function parseCsv(text: string, delimiter: string): string[][] | null {
-  const rows: string[][] = []
-  let row: string[] = []
-  let field = ''
-  let inQuotes = false
-  for (let index = 0; index < text.length; index++) {
-    const char = text[index]
-    if (inQuotes) {
-      if (char === '"') {
-        if (text[index + 1] === '"') {
-          field += '"'
-          index++
-          continue
-        }
-        inQuotes = false
-        continue
-      }
-      field += char ?? ''
-      continue
-    }
-    if (char === '"') {
-      inQuotes = true
-      continue
-    }
-    if (char === delimiter) {
-      row.push(field)
-      field = ''
-      continue
-    }
-    if (char === '\n' || char === '\r') {
-      if (char === '\r' && text[index + 1] === '\n')
-        index++
-      row.push(field)
-      rows.push(row)
-      row = []
-      field = ''
-      continue
-    }
-    field += char ?? ''
-  }
-  if (inQuotes)
-    return null
-  if (field.length > 0 || row.length > 0) {
-    row.push(field)
-    rows.push(row)
-  }
-  return rows
 }

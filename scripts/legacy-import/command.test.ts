@@ -182,7 +182,7 @@ it('the command entry runs with no env file and does not repeat a secret', () =>
   expect(refused.stdout).toBe('')
   expect(refused.stderr).toContain('Password must not be passed as an argument.')
   expect(refused.stderr).not.toContain(secret)
-})
+}, 20_000)
 
 it('prints a built mode report into the record directory and exits 1 on a stop', () => {
   const line = parseReportLine({

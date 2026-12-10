@@ -3,9 +3,7 @@ import type { LocationPlan, PlannedLocation } from './ports'
 import type { ReportLine } from './report'
 import type { LocationReviewRow } from './review-list'
 import { createHash } from 'node:crypto'
-// The location module, not the shared barrel. The barrel would load every
-// shared module into the operator process, which only needs the route limits.
-import { locationAddressError, locationNameError } from '../../shared/location'
+import { locationAddressError, locationNameError } from '../../shared/index'
 import { normaliseLegacyText } from './normalise'
 import { emptyLocationPlan } from './ports'
 import { parseReportLine } from './report'
@@ -156,14 +154,18 @@ function placesFrom(bookings: readonly BookingRow[]): { readonly drafts: readonl
 
   const drafts: Draft[] = []
   for (const key of [...hits.keys()].sort(compareText)) {
-    const winner = [...(hits.get(key) ?? [])].sort(bySpelling)[0]
+    const bucket = hits.get(key) ?? []
+    const winner = [...bucket].sort(bySpelling)[0]
     if (winner === undefined)
       continue
+    // Kind follows the place, not the winning spelling. One accommodation
+    // in the pair makes it a hotel even when the address-only spelling
+    // is the one that survives. Every booking's zone is kept.
     drafts.push({
       name: winner.hit.name,
       address: winner.hit.address,
-      kind: winner.hit.kind,
-      zones: winner.zones,
+      kind: bucket.some(entry => entry.hit.kind === 'hotel') ? 'hotel' : winner.hit.kind,
+      zones: bucket.flatMap(entry => entry.zones),
     })
   }
   return { drafts, sawAirport }
