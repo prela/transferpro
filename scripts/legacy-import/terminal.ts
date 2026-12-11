@@ -127,6 +127,8 @@ function screenLine(line: ReportLine): string {
     return 'The airport is not in the Tenant.'
   if (line.reason === 'airport-archived')
     return 'The airport is archived.'
+  if (line.reason === 'invented-value-matched')
+    return 'An invented value matched the source.'
   if (line.reason === 'route-limit')
     return 'A planned record breaks a limit of its route.'
   if (line.reason === 'name-conflict')

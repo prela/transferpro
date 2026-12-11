@@ -131,8 +131,23 @@ export function parseLegacyImportArgs(argv: readonly string[]): LegacyImportArgs
     throw new LegacyImportArgsError('Add needs an archive and a file.')
   if (parsed.data.mode === 'close' && parsed.data.archive === undefined)
     throw new LegacyImportArgsError('Close needs an archive.')
+  // Invent is the only mode that sees both archives. Every other mode
+  // opens one set, so a rehearsal run cannot also open the real one.
+  if (parsed.data.mode === 'invent') {
+    if (parsed.data.archive === undefined || parsed.data.rehearsalArchive === undefined)
+      throw new LegacyImportArgsError('Invent needs an archive and a rehearsal archive.')
+    if (sameArchive(parsed.data.archive, parsed.data.rehearsalArchive))
+      throw new LegacyImportArgsError('Invent reads one archive and writes a different one.')
+  }
+  else if (parsed.data.rehearsalArchive !== undefined) {
+    throw new LegacyImportArgsError('Only invent opens a rehearsal archive.')
+  }
 
   return parsed.data
+}
+
+function sameArchive(left: string, right: string): boolean {
+  return resolve(process.cwd(), left) === resolve(process.cwd(), right)
 }
 
 function isMode(value: string | undefined): value is LegacyImportModeName {

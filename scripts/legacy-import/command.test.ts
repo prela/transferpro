@@ -24,10 +24,6 @@ const server = 'https://import.example.test'
 const archive = join(resolve('..'), 'legacy-import-archive.gpg')
 const record = join(resolve('..'), 'legacy-import-record')
 
-function argv(mode: string): string[] {
-  return ['--', mode, '--tenant', tenantId, '--server', server, '--archive', archive, '--record', record]
-}
-
 it('parses the mode, the tenant, the server, the archive, and the record directory', () => {
   expect(parseLegacyImportArgs([
     'check',
@@ -125,6 +121,12 @@ it('refuses an unknown flag, a repeated flag, a bad tenant, a bad server, and a 
   expect(() => parseLegacyImportArgs(['list', '--record', '.'])).toThrow('The record directory must be outside the checkout.')
   expect(() => parseLegacyImportArgs(['add', '--archive', LEGACY_IMPORT_WORK_DIRECTORY, '--file', record])).toThrow('The archive path must be outside the checkout.')
   expect(() => parseLegacyImportArgs(['invent', '--rehearsal-archive', '.'])).toThrow('The archive path must be outside the checkout.')
+  expect(() => parseLegacyImportArgs(['invent'])).toThrow('Invent needs an archive and a rehearsal archive.')
+  expect(() => parseLegacyImportArgs(['invent', '--archive', archive])).toThrow('Invent needs an archive and a rehearsal archive.')
+  expect(() => parseLegacyImportArgs(['list', '--rehearsal-archive', join(resolve('..'), 'rehearsal-archive.gpg')])).toThrow('Only invent opens a rehearsal archive.')
+  const same = join(resolve('..'), 'legacy-import-621-same.gpg')
+  expect(() => parseLegacyImportArgs(['invent', '--archive', same, '--rehearsal-archive', same])).toThrow('Invent reads one archive and writes a different one.')
+  expect(() => parseLegacyImportArgs(['invent', '--archive', `${same}/.`, '--rehearsal-archive', same])).toThrow('Invent reads one archive and writes a different one.')
   expect(() => parseLegacyImportArgs(['add'])).toThrow('Add needs an archive and a file.')
   expect(() => parseLegacyImportArgs(['close'])).toThrow('Close needs an archive.')
 
@@ -136,11 +138,15 @@ it('refuses an unknown flag, a repeated flag, a bad tenant, a bad server, and a 
   }
 })
 
-it('answers not built yet for every mode that has no ticket yet and does not touch a port', async () => {
-  for (const mode of ['invent'] as const) {
-    const result = await runLegacyImport(argv(mode), commandPorts())
-    expect(result, mode).toEqual({ exitCode: 1, message: 'not built yet', report: [] })
-  }
+it('invent is built and reads the export instead of answering not built yet', async () => {
+  const rehearsal = join(resolve('..'), 'rehearsal-archive.gpg')
+  await expect(runLegacyImport([
+    'invent',
+    '--archive',
+    archive,
+    '--rehearsal-archive',
+    rehearsal,
+  ], commandPorts())).rejects.toBeInstanceOf(LegacyImportPortError)
 })
 
 it('registers each mode once, as its own module', () => {
