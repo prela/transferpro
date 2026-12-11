@@ -233,7 +233,7 @@ it('stops when the active Tenant, the role, or the demo Tenant is wrong', async 
   expect(JSON.stringify(demo.result)).not.toContain(tenantName)
 })
 
-it('reports a failed request by its status and request id, and signs out only after a session exists', async () => {
+it('reports a failed request by its status and request id, and signs out once sign-in was sent', async () => {
   const refused = await run([{
     status: 401,
     headers: { 'x-request-id': 'req-401' },
@@ -247,9 +247,26 @@ it('reports a failed request by its status and request id, and signs out only af
     status: 401,
     requestId: 'req-401',
   }])
-  expect(paths(refused.requests)).toEqual(['POST /api/auth/sign-in/email'])
+  expect(paths(refused.requests)).toEqual([
+    'POST /api/auth/sign-in/email',
+    'POST /api/auth/sign-out',
+  ])
   expect(JSON.stringify(refused.result)).not.toContain('Invalid email')
   expect(JSON.stringify(refused.result)).not.toContain(password)
+
+  const offline = fakeTransport(async () => {
+    throw new HttpTransportError('network')
+  })
+  const offlineParts = scripted([])
+  const offlineResult = await runLegacyImport(argv, fakePorts({
+    transport: offline.transport,
+    terminal: offlineParts.terminal,
+  }))
+  expect(offlineResult.report[0]).toMatchObject({ reason: 'request-failed', record: 'session' })
+  expect(offline.requests.map(request => request.path)).toEqual([
+    '/api/auth/sign-in/email',
+    '/api/auth/sign-out',
+  ])
 
   const broken = await run([
     { status: 200, headers: {}, body: null },

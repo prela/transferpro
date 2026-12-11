@@ -16,6 +16,11 @@ export interface TransportRequest {
    * The expected-Tenant claim. Present on every write. A read omits it.
    */
   readonly expectedTenantId?: string
+  /**
+   * Set on the run's own requests. An interrupt aborts the one in flight
+   * so the following sign-out is not stuck behind it. Sign-out omits it.
+   */
+  readonly signal?: AbortSignal
 }
 
 export interface TransportResponse {

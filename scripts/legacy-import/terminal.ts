@@ -95,7 +95,7 @@ export function reportScreen(lines: readonly ReportLine[]): string {
 
 function screenLine(line: ReportLine): string {
   if (line.reason === 'no-active-tenant')
-    return 'The operator\'s account must be a Member of the target Tenant only.'
+    return withStatus('The operator\'s account must be a Member of the target Tenant only.', line)
   if (line.reason === 'active-tenant-mismatch')
     return 'The active Tenant is not the target.'
   if (line.reason === 'role-refused')

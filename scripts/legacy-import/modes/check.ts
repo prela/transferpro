@@ -15,8 +15,9 @@ import { parseReportLine } from '../report'
  *
  * The password exists only as the prompt's return value and as the
  * sign-in body. It is not stored after that request returns.
- * Sign-out runs at the end, on an error, and on an interrupt, once a
- * session might exist.
+ * Sign-out runs at the end, on an error, and on an interrupt, once the
+ * sign-in request has been sent. A failed sign-in still signs out: the
+ * route answers 401 when there is no session.
  */
 
 const SIGN_IN = '/api/auth/sign-in/email'
@@ -39,7 +40,6 @@ export const runCheck: LegacyImportMode = async ({ args, ports }) => {
   const onSigint = () => abort.abort()
   process.once('SIGINT', onSigint)
 
-  let signedIn = false
   let signInSent = false
   let interrupted = false
   let result: ModeResult = { built: true, report: [] }
@@ -63,16 +63,12 @@ export const runCheck: LegacyImportMode = async ({ args, ports }) => {
   }
   finally {
     process.off('SIGINT', onSigint)
-    // An interrupt can land while sign-in is still on the wire. The
-    // session may already exist, so sign out once that request was sent.
-    const shouldSignOut = signedIn || (interrupted && signInSent)
-    if (shouldSignOut && !interrupted) {
+    // ADR-0066: an error stops the run with a sign-out. That includes a
+    // refused sign-in and an interrupt while the request is still open.
+    if (signInSent) {
       const extra = await signOut(ports)
-      if (extra)
+      if (!interrupted && extra)
         result = { built: true, report: [...result.report, extra] }
-    }
-    else if (shouldSignOut) {
-      await signOut(ports)
     }
   }
 
@@ -81,22 +77,23 @@ export const runCheck: LegacyImportMode = async ({ args, ports }) => {
   return result
 
   async function signedRun(): Promise<ModeResult> {
+    function send(method: 'GET' | 'POST', path: string, body?: unknown) {
+      return ports.transport.send({
+        method,
+        path,
+        ...(body === undefined ? {} : { body }),
+        signal: abort.signal,
+      })
+    }
+
     const email = await untilAbort(ports.terminal.promptEmail(), abort.signal)
     const password = await untilAbort(ports.terminal.promptPassword(), abort.signal)
     signInSent = true
-    const signed = await untilAbort(ports.transport.send({
-      method: 'POST',
-      path: SIGN_IN,
-      body: { email, password },
-    }), abort.signal)
+    const signed = await untilAbort(send('POST', SIGN_IN, { email, password }), abort.signal)
     if (signed.status !== 200)
       return stopped(requestFailed(signed))
 
-    signedIn = true
-    const session = await untilAbort(ports.transport.send({
-      method: 'GET',
-      path: SESSION,
-    }), abort.signal)
+    const session = await untilAbort(send('GET', SESSION), abort.signal)
     if (session.status === 409)
       return stopped(sessionStop('no-active-tenant', session))
     if (session.status !== 200)

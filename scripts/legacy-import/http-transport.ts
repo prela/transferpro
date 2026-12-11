@@ -27,6 +27,8 @@ export interface HttpExchangeRequest {
   readonly path: string
   readonly headers: Readonly<Record<string, string>>
   readonly body?: string
+  /** The run's interrupt. Sign-out does not carry one. */
+  readonly signal?: AbortSignal
 }
 
 export interface HttpExchangeResponse {
@@ -110,9 +112,9 @@ export function createHttpTransport(input: {
       let retryWait = REQUEST_PAUSE_MS
       for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
         if (attempt === 0)
-          await pace()
+          await pace(request.signal)
         else
-          await sleep(retryWait)
+          await pause(retryWait, request.signal)
 
         let response: HttpExchangeResponse
         try {
@@ -141,12 +143,36 @@ export function createHttpTransport(input: {
     }
   }
 
-  async function pace(): Promise<void> {
+  async function pace(signal?: AbortSignal): Promise<void> {
     if (lastFinished === undefined)
       return
     const wait = REQUEST_PAUSE_MS - (now() - lastFinished)
     if (wait > 0)
-      await sleep(wait)
+      await pause(wait, signal)
+  }
+
+  /**
+   * The injected sleep is for tests that do not pass a signal. A signal
+   * uses a timer that is cleared on abort, so a 60 second Retry-After
+   * cannot hold the following sign-out.
+   */
+  function pause(ms: number, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted)
+      return Promise.reject(new HttpTransportError('network'))
+    if (signal === undefined)
+      return sleep(ms)
+    return new Promise((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout>
+      const onAbort = () => {
+        clearTimeout(timer)
+        reject(new HttpTransportError('network'))
+      }
+      timer = setTimeout(() => {
+        signal.removeEventListener('abort', onAbort)
+        resolve()
+      }, ms)
+      signal.addEventListener('abort', onAbort, { once: true })
+    })
   }
 
   function outgoing(request: TransportRequest): HttpExchangeRequest {
@@ -172,6 +198,7 @@ export function createHttpTransport(input: {
       method: request.method,
       path: `${url.pathname}${url.search}`,
       headers: record,
+      ...(request.signal === undefined ? {} : { signal: request.signal }),
       ...(body === undefined ? {} : { body }),
     }
   }
@@ -292,9 +319,18 @@ function delay(ms: number): Promise<void> {
  */
 function nodeExchange(server: string): HttpExchange {
   return request => new Promise((resolve, reject) => {
+    if (request.signal?.aborted) {
+      reject(new Error('aborted'))
+      return
+    }
     const url = new URL(request.path, server)
     const send = url.protocol === 'https:' ? httpsRequest : httpRequest
-    const req = send(url, {
+    let req: ReturnType<typeof send>
+    const onAbort = () => {
+      req.destroy()
+      reject(new Error('aborted'))
+    }
+    req = send(url, {
       method: request.method,
       headers: request.headers,
     }, (res) => {
@@ -320,6 +356,7 @@ function nodeExchange(server: string): HttpExchange {
           else if (Array.isArray(value) && typeof value[0] === 'string')
             headers[key] = value.join(', ')
         }
+        request.signal?.removeEventListener('abort', onAbort)
         resolve({
           status: res.statusCode ?? 0,
           headers,
@@ -328,7 +365,11 @@ function nodeExchange(server: string): HttpExchange {
         })
       })
     })
-    req.on('error', reject)
+    request.signal?.addEventListener('abort', onAbort, { once: true })
+    req.on('error', (error) => {
+      request.signal?.removeEventListener('abort', onAbort)
+      reject(error)
+    })
     if (request.body !== undefined)
       req.write(request.body)
     req.end()

@@ -67,7 +67,7 @@ it('prints the fixed no-active-tenant sentence and writes the report without a n
     status: 401,
     requestId: 'req-401',
   })
-  expect(reportScreen([line])).toBe('The operator\'s account must be a Member of the target Tenant only.\n')
+  expect(reportScreen([line])).toBe('The operator\'s account must be a Member of the target Tenant only. status 409 request req-409\n')
   expect(reportScreen([failed])).toBe('The request failed. status 401 request req-401\n')
   expect(reportScreen([line])).not.toContain('North Yard')
   expect(reportScreen([])).toBe('')
@@ -83,7 +83,7 @@ it('prints the fixed no-active-tenant sentence and writes the report without a n
     expect(saved).toEqual([line])
     expect(JSON.stringify(saved)).not.toContain('North Yard')
     expect(JSON.stringify(saved)).not.toContain(password)
-    expect(script.written.join('')).toBe('The operator\'s account must be a Member of the target Tenant only.\n')
+    expect(script.written.join('')).toBe('The operator\'s account must be a Member of the target Tenant only. status 409 request req-409\n')
   }
   finally {
     rmSync(directory, { recursive: true })

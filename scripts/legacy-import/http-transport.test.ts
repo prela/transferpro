@@ -281,3 +281,56 @@ it('talks HTTP, sets Origin, and keeps the cookie out of the response', async ()
     await new Promise(resolve => server.close(() => resolve(undefined)))
   }
 })
+
+it('aborts a hanging request so sign-out is not stuck behind it', async () => {
+  let calls = 0
+  const server = createServer((_req, res) => {
+    calls += 1
+    if (calls === 1)
+      return
+    res.end('{}')
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()))
+  const address = server.address()
+  const port = address && typeof address === 'object' ? address.port : 0
+  const controller = new AbortController()
+  try {
+    const transport = createHttpTransport({
+      server: `http://127.0.0.1:${port}`,
+      tenantId,
+      sleep: async () => {},
+    })
+    const hanging = transport.send({ method: 'GET', path: '/api/session', signal: controller.signal })
+    await new Promise(resolve => setTimeout(resolve, 30))
+    controller.abort()
+    await expect(hanging).rejects.toBeInstanceOf(HttpTransportError)
+    const next = await transport.send({ method: 'GET', path: '/api/session' })
+    expect(next.status).toBe(200)
+    expect(calls).toBe(2)
+  }
+  finally {
+    await new Promise(resolve => server.close(() => resolve(undefined)))
+  }
+})
+
+it('does not finish a 60 second Retry-After after an interrupt', async () => {
+  const controller = new AbortController()
+  let calls = 0
+  const transport = createHttpTransport({
+    server: 'https://import.example.test',
+    tenantId,
+    exchange: async () => {
+      calls += 1
+      setTimeout(() => controller.abort(), 20)
+      return { status: 503, headers: { 'retry-after': '60' }, body: null }
+    },
+  })
+  const started = Date.now()
+  await expect(transport.send({
+    method: 'GET',
+    path: '/api/session',
+    signal: controller.signal,
+  })).rejects.toBeInstanceOf(HttpTransportError)
+  expect(Date.now() - started).toBeLessThan(2_000)
+  expect(calls).toBe(1)
+})
