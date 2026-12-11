@@ -10,6 +10,9 @@ import process from 'node:process'
 import { z } from 'zod'
 import { archiveMessages, LegacyImportArchiveError } from './archive-error'
 import { isInsideCheckout, LegacyImportArgsError } from './args'
+import { csvFileName, csvPackSidecars } from './csv-export'
+import { EXPORT_ROW_COUNTS_FILE } from './export-row-counts'
+import { legacySheetNames } from './export-shape'
 import { parseReportLine, recordTypes } from './report'
 import { legacyImportWorkDirectory } from './work-directory'
 
@@ -546,6 +549,31 @@ async function writePart2(
   else {
     await writeFile(exportPath, part2.exportBytes, { mode: 0o600 })
     await chmod(exportPath, 0o600)
+  }
+  // A CSV pack is the invented export. The sheet files and the row-count
+  // file are the names the staging set already uses. A workbook has neither.
+  await writeCsvSidecars(contentDir, part2.exportBytes)
+}
+
+const csvSidecarNames = [
+  EXPORT_ROW_COUNTS_FILE,
+  ...legacySheetNames.map(name => csvFileName(name)),
+]
+
+async function writeCsvSidecars(contentDir: string, exportBytes: Uint8Array | null): Promise<void> {
+  for (const name of csvSidecarNames)
+    await rm(join(contentDir, name), { force: true })
+  if (exportBytes === null)
+    return
+  const files = csvPackSidecars(exportBytes)
+  if (files === null)
+    return
+  for (const [name, bytes] of files) {
+    if (singleSegment(name) === null)
+      throw new LegacyImportArchiveError(archiveMessages.couldNotClose)
+    const target = join(contentDir, name)
+    await writeFile(target, bytes, { mode: 0o600 })
+    await chmod(target, 0o600)
   }
 }
 

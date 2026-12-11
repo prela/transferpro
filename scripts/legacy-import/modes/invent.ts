@@ -1,9 +1,20 @@
 import type { LegacyImportMode } from '../mode'
-import { notBuiltResult } from './not-built'
+import { inventLegacyExport } from '../invent-export'
 
 /**
- * The invented export, from the real archive's shape, into the rehearsal's
- * own set. No sign-in and no write to Transferpro.
- * The invent ticket replaces this module.
+ * Invent mode (ADR-0067). No sign-in and no request: the transport is
+ * not used, and the terminal is not asked for an email or a password.
+ * The export source is the real archive. The staging store is the
+ * rehearsal's own set. A match with the source writes nothing.
  */
-export const runInvent: LegacyImportMode = async () => notBuiltResult()
+export const runInvent: LegacyImportMode = async ({ ports }) => {
+  const read = await ports.exportSource.read()
+  if (!read.ok)
+    return { built: true, report: read.lines }
+  const invented = inventLegacyExport(read.export)
+  if (!invented.ok)
+    return { built: true, report: invented.lines }
+  const part2 = await ports.staging.readPart2()
+  await ports.staging.writePart2({ ...part2, exportBytes: invented.pack })
+  return { built: true, report: [] }
+}

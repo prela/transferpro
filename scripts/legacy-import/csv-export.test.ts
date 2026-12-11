@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { csvFileName, readCsvExport, readCsvExportDirectory } from './csv-export'
+import { csvFileName, readCsvExport, readCsvExportDirectory, readStoredExport, writeCsvPack } from './csv-export'
 import { EXPORT_ROW_COUNTS_FILE } from './export-row-counts'
 import { bookerColumns, bookingColumns, businessPartnerColumns } from './export-shape'
 
@@ -47,6 +47,15 @@ it('reads three invented CSV sheets and the staging row counts', () => {
     rmSync(directory, { recursive: true, force: true })
     rmSync(staging, { recursive: true, force: true })
   }
+})
+
+it('reads a csv pack, and a workbook header is not a pack', async () => {
+  const empty = { bookers: [], bookings: [], businessPartners: [] }
+  const packed = writeCsvPack(empty)
+  await expect(readStoredExport(packed)).resolves.toEqual({ ok: true, export: empty })
+  const spreadsheet = await readStoredExport(Uint8Array.from([0x50, 0x4B, 0x03, 0x04]))
+  expect(spreadsheet.ok).toBe(false)
+  expect(JSON.stringify(spreadsheet)).not.toContain('PK')
 })
 
 it('stops when the row count or the headers do not match, and does not repeat a cell', () => {
