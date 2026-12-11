@@ -8,6 +8,7 @@ import { csvPackSidecars, readCsvPack } from '../csv-export'
 import { EXPORT_ROW_COUNTS_FILE } from '../export-row-counts'
 import { bookerColumns, bookingColumns, businessPartnerColumns } from '../export-shape'
 import { emptyPart2, fakeExportSource, fakePorts, fakeStagingStore, fakeTerminal, fakeTransport } from '../fakes'
+import { normaliseLegacyText } from '../normalise'
 import { exportShapeStop } from '../report'
 import { runLegacyImport } from '../run'
 import { reportScreen } from '../terminal'
@@ -141,6 +142,55 @@ it('writes an invented export the CSV adapter can read, and does not sign in', a
   expect(dumped).not.toContain('prompt-secret')
 })
 
+it('uses one invented value for spellings the location rules treat as one place', async () => {
+  const staging = fakeStagingStore()
+  const result = await runLegacyImport(inventArgs(), fakePorts({
+    exportSource: fakeExportSource({
+      ok: true,
+      export: {
+        bookers: [],
+        bookings: [
+          booking({ guest: 'South Hotel', origin: 'South Hotel', bookingId: 'hotel-1' }),
+          booking({ guest: 'south hotel', origin: 'south hotel', bookingId: 'hotel-2' }),
+        ],
+        businessPartners: [],
+      },
+    }),
+    staging: staging.store,
+  }))
+
+  expect(result.exitCode).toBe(0)
+  const read = readBack(staging.snapshot().part2.exportBytes)
+  const guest = read.bookings[0]?.guest
+  expect(guest).toBe(read.bookings[1]?.guest)
+  expect(guest).toBe(read.bookings[0]?.origin)
+  expect(guest).toBe(read.bookings[1]?.origin)
+  expect(guest).not.toBe('South Hotel')
+  expect(guest).not.toBe('south hotel')
+})
+
+it('does not write a token that normalises onto a source value', async () => {
+  const staging = fakeStagingStore()
+  const result = await runLegacyImport(inventArgs(), fakePorts({
+    exportSource: fakeExportSource({
+      ok: true,
+      export: {
+        bookers: [],
+        bookings: [booking({ guest: 'Inv 1', bookingId: 'inv-source' })],
+        businessPartners: [],
+      },
+    }),
+    staging: staging.store,
+  }))
+
+  expect(result.exitCode).toBe(0)
+  const read = readBack(staging.snapshot().part2.exportBytes)
+  const guest = read.bookings[0]?.guest
+  expect(typeof guest).toBe('string')
+  expect(normaliseLegacyText(guest ?? '')).not.toBe(normaliseLegacyText('Inv 1'))
+  expect(JSON.stringify(read)).not.toContain('Inv 1')
+})
+
 it('stops when an identifying value would be copied and writes nothing', async () => {
   const bookings: BookingRow[] = []
   for (let index = 1; index <= 32; index++)
@@ -204,6 +254,17 @@ it('invents an empty export with the same sheets and counts', async () => {
     'Poslovni partneri': 0,
   })
 })
+
+function readBack(bytes: Uint8Array | null) {
+  expect(bytes).not.toBeNull()
+  if (bytes === null)
+    throw new Error('invent wrote nothing')
+  const read = readCsvPack(bytes)
+  expect(read?.ok).toBe(true)
+  if (read === null || !read.ok)
+    throw new Error('invent wrote a pack the CSV adapter cannot read')
+  return read.export
+}
 
 function header(bytes: Buffer | undefined): string {
   return bytes?.toString('utf8').split('\n')[0] ?? ''

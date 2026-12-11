@@ -9,7 +9,9 @@ import { exportShapeStop, parseReportLine } from './report'
 
 /**
  * The invented export (ADR-0067). One source value becomes one invented
- * value everywhere, so the rehearsal still exercises a repeated name.
+ * value everywhere. Free text is keyed by the owner-accepted normaliser,
+ * the same one the location rules use, so two spellings of one place stay
+ * one invented value and the rehearsal still exercises the merge.
  *
  * Carried over, unchanged: the headers (the CSV writer emits the reviewed
  * ones), a column whose cells are a fixed set of codes, and a fixed value
@@ -116,6 +118,9 @@ function collect(source: LegacyExport): InventState {
     for (const piece of pieces(column, value)) {
       if (piece.length > 0)
         forbidden.add(piece)
+      const key = normaliseLegacyText(piece)
+      if (key.length > 0)
+        forbidden.add(key)
     }
   })
   return {
@@ -172,7 +177,7 @@ function leaked(invented: LegacyExport, state: InventState): boolean {
     if (typeof value !== 'string' || !identifying(column, value))
       return
     for (const piece of pieces(column, value)) {
-      if (piece.length > 0 && state.forbidden.has(piece))
+      if (piece.length > 0 && blocked(piece, state))
         match = true
     }
   })
@@ -251,19 +256,20 @@ function inventProse(column: ExportColumn, value: string, state: InventState): s
 }
 
 function inventPiece(value: string, state: InventState): string {
-  const known = state.text.get(value)
+  const key = normaliseLegacyText(value)
+  const known = state.text.get(key)
   if (known !== undefined)
     return known
   const token = firstAllowed(TOKEN_TRIES, () => {
     const next = `inv-${state.nextToken}`
     state.nextToken += 1
     return next
-  }, candidate => !state.forbidden.has(candidate) && !state.usedText.has(candidate))
+  }, candidate => !blocked(candidate, state) && !state.usedText.has(candidate))
   if (token === null) {
     state.failed = true
     return ''
   }
-  state.text.set(value, token)
+  state.text.set(key, token)
   state.usedText.add(token)
   return token
 }
@@ -277,7 +283,7 @@ function inventNumber(value: number, state: InventState): number {
     state.nextNumber += 1
     return next
   }, candidate => !state.sourceNumbers.has(candidate)
-    && !state.forbidden.has(String(candidate))
+    && !blocked(String(candidate), state)
     && !state.usedNumbers.has(candidate))
   if (invented === null) {
     state.failed = true
@@ -297,7 +303,7 @@ function inventDate(value: string, state: InventState): string {
     state.nextDate = addDays(next, 1)
     return next
   }, candidate => !state.sourceDates.has(candidate)
-    && !state.forbidden.has(candidate)
+    && !blocked(candidate, state)
     && !state.usedDates.has(candidate))
   if (invented === null) {
     state.failed = true
@@ -317,7 +323,7 @@ function inventClock(value: string, state: InventState): string {
     state.nextClock += 1
     return next
   }, candidate => !state.sourceClocks.has(candidate)
-    && !state.forbidden.has(candidate)
+    && !blocked(candidate, state)
     && !state.usedClocks.has(candidate))
   if (invented === null) {
     state.failed = true
@@ -326,6 +332,14 @@ function inventClock(value: string, state: InventState): string {
   state.clocks.set(value, invented)
   state.usedClocks.add(invented)
   return invented
+}
+
+/** A raw source cell and the same cell after the location normaliser. */
+function blocked(value: string, state: InventState): boolean {
+  if (state.forbidden.has(value))
+    return true
+  const key = normaliseLegacyText(value)
+  return key.length > 0 && state.forbidden.has(key)
 }
 
 function firstAllowed<T>(attempts: number, pull: () => T, allowed: (value: T) => boolean): T | null {
