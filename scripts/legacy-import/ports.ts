@@ -3,8 +3,9 @@ import type { RecordType, ReportLine } from './report'
 
 /**
  * The four ports a mode runs through (ADR-0066). Tests use the in-memory
- * fakes. The real adapters arrive with their own tickets. Nothing here
- * opens a connection or reads an env file.
+ * fakes. The transport and the terminal have real adapters. The export
+ * source and the staging store do not yet. Nothing here opens a
+ * connection or reads an env file.
  */
 
 export interface TransportRequest {
