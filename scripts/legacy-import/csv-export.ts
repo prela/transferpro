@@ -92,7 +92,7 @@ function parseCsvSheet(
   return { ok: true, headers, rows }
 }
 
-function delimiterOf(text: string): ',' | ';' {
+export function delimiterOf(text: string): ',' | ';' {
   let inQuotes = false
   for (let index = 0; index < text.length; index++) {
     const char = text[index]
@@ -118,7 +118,7 @@ function delimiterOf(text: string): ',' | ';' {
  * RFC 4180. An unclosed quote is a failure and the text is dropped.
  * A trailing newline does not add a row.
  */
-function parseCsv(text: string, delimiter: string): string[][] | null {
+export function parseCsv(text: string, delimiter: string): string[][] | null {
   const rows: string[][] = []
   let row: string[] = []
   let field = ''

@@ -2,11 +2,10 @@ import type { ExportSheets } from './ports'
 import { z } from 'zod'
 
 /**
- * Zod at the sheet boundary (AGENTS.md: imported bookings). The columns
- * are not known yet: the owner still has to review the export's shape,
- * and no real header is written here. This check is three named sheets
- * of string cells. The export-model ticket narrows the columns in its
- * own module. A rejected value is not repeated.
+ * Zod at the sheet boundary (AGENTS.md: imported bookings). Three named
+ * sheets of string cells, with no real header. The typed export lives in
+ * the export model, and list mode reads that. A rejected value is not
+ * repeated.
  */
 function sheetSchema(name: 'bookings' | 'business-partners' | 'bookers') {
   return z.strictObject({

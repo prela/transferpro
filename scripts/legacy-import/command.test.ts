@@ -122,8 +122,8 @@ it('refuses an unknown flag, a repeated flag, a bad tenant, a bad server, and a 
   }
 })
 
-it('answers not built yet for every mode and does not touch a port', async () => {
-  for (const mode of ['list', 'check', 'import', 'invent', 'add', 'close'] as const) {
+it('answers not built yet for every mode that has no ticket yet and does not touch a port', async () => {
+  for (const mode of ['check', 'import', 'invent', 'add', 'close'] as const) {
     const result = await runLegacyImport(argv(mode), commandPorts())
     expect(result, mode).toEqual({ exitCode: 1, message: 'not built yet', report: [] })
   }
@@ -146,7 +146,7 @@ it('the command entry runs with no env file and does not repeat a secret', () =>
     '--import',
     './scripts/register-ts.mjs',
     './scripts/legacy-import/main.ts',
-    'list',
+    'check',
   ], {
     encoding: 'utf8',
     env: { PATH: process.env.PATH ?? '' },
@@ -154,6 +154,19 @@ it('the command entry runs with no env file and does not repeat a secret', () =>
   expect(ran.status).toBe(1)
   expect(ran.stdout).toBe('')
   expect(ran.stderr).toBe('not built yet\n')
+
+  const listed = spawnSync(process.execPath, [
+    '--import',
+    './scripts/register-ts.mjs',
+    './scripts/legacy-import/main.ts',
+    'list',
+  ], {
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH ?? '' },
+  })
+  expect(listed.status).toBe(1)
+  expect(listed.stdout).toBe('')
+  expect(listed.stderr).toBe('The legacy import could not run.\n')
 
   const refused = spawnSync(process.execPath, [
     '--import',
@@ -169,7 +182,7 @@ it('the command entry runs with no env file and does not repeat a secret', () =>
   expect(refused.stdout).toBe('')
   expect(refused.stderr).toContain('Password must not be passed as an argument.')
   expect(refused.stderr).not.toContain(secret)
-})
+}, 20_000)
 
 it('prints a built mode report into the record directory and exits 1 on a stop', () => {
   const line = parseReportLine({
