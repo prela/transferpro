@@ -104,6 +104,20 @@ function screenLine(line: ReportLine): string {
     return 'The target is the demo Tenant.'
   if (line.reason === 'confirmation-refused')
     return 'The operator did not confirm.'
+  if (line.reason === 'airport-not-found')
+    return 'The airport is not in the Tenant.'
+  if (line.reason === 'airport-archived')
+    return 'The airport is archived.'
+  if (line.reason === 'route-limit')
+    return 'A planned record breaks a limit of its route.'
+  if (line.reason === 'name-conflict')
+    return 'A record already in the Tenant has the same name and other details.'
+  if (line.reason === 'mapped-record-missing')
+    return 'A mapped record is not in the Tenant.'
+  if (line.reason === 'staging-other-target')
+    return 'The staging set was written for another target.'
+  if (line.reason === 'record-adopted')
+    return 'A record was adopted.'
   if (line.reason === 'retry-after-too-long')
     return withStatus('The server asked for a wait longer than 60 seconds.', line)
   if (line.reason === 'request-failed')

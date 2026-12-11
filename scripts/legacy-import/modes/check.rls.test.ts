@@ -6,6 +6,7 @@ import { createApp, createError, toWebHandler } from 'h3'
 import pg from 'pg'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import authRoute from '../../../server/api/auth/[...all]'
+import locationsRoute from '../../../server/api/locations.get'
 import sessionRoute from '../../../server/api/session.get'
 import { closeTenantRuntime, createTenant, DEMO_TENANT_ID } from '../../../server/modules/tenancy'
 import { fakePorts } from '../fakes'
@@ -42,6 +43,8 @@ app.use((event) => {
   const path = event.path.split('?')[0] ?? ''
   if (path === '/api/session')
     return sessionRoute(event)
+  if (path === '/api/locations')
+    return locationsRoute(event)
   if (path.startsWith('/api/auth'))
     return authRoute(event)
   throw createError({ statusCode: 404 })
@@ -182,7 +185,7 @@ async function checkRun(input: { readonly email: string, readonly tenantId: stri
   return { result, paths, screen, before, after }
 }
 
-it('a Dispatcher passes and nothing is written', async () => {
+it('a Dispatcher stops when the airport code is missing, and nothing is written', async () => {
   const created = await createTenant({
     name: 'Check Office',
     slug: 'lic617-dispatcher',
@@ -200,14 +203,20 @@ it('a Dispatcher passes and nothing is written', async () => {
     confirm: 'yes',
   })
 
-  expect(ran.result).toMatchObject({ exitCode: 0, report: [] })
+  expect(ran.result).toMatchObject({
+    exitCode: 1,
+    report: [{ class: 'stop', reason: 'airport-not-found', record: 'location' }],
+  })
+  expect(ran.screen.join('\n')).toContain('The airport is not in the Tenant.')
   expect(ran.screen.join('\n')).toContain('Tenant: Check Office')
   expect(ran.screen.join('\n')).toContain('Role: dispatcher')
   expect(ran.paths).toEqual([
     'POST /api/auth/sign-in/email',
     'GET /api/session',
+    'GET /api/locations?includeArchived=true',
     'POST /api/auth/sign-out',
   ])
+  expect(ran.paths.filter(path => path.startsWith('POST') && !path.includes('/api/auth/'))).toEqual([])
   expect(ran.before).toEqual(ran.after)
   expect(ran.screen.join('\n')).not.toContain(password)
 })
