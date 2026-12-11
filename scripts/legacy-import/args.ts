@@ -115,6 +115,8 @@ export function parseLegacyImportArgs(argv: readonly string[]): LegacyImportArgs
   if (!parsed.success)
     throw new LegacyImportArgsError(invalidArgumentMessage(parsed.error.issues[0]?.path[0]))
 
+  if (parsed.data.server !== undefined && serverCarriesSecret(parsed.data.server))
+    throw new LegacyImportArgsError('The server address must not include a password.')
   if (parsed.data.server !== undefined && !serverIsAllowed(parsed.data.server))
     throw new LegacyImportArgsError('The server address must be HTTPS, or localhost.')
   if (parsed.data.recordDirectory !== undefined && isInsideCheckout(parsed.data.recordDirectory))
@@ -158,14 +160,22 @@ function invalidArgumentMessage(path: PropertyKey | undefined): string {
  * HTTPS, or HTTP on localhost only. The transport ticket relies on this
  * so it does not grow the parser. The address itself is not repeated.
  */
+function serverCarriesSecret(server: string): boolean {
+  const url = new URL(server)
+  return url.username !== '' || url.password !== ''
+}
+
 function serverIsAllowed(server: string): boolean {
   const url = new URL(server)
+  if (url.username !== '' || url.password !== '')
+    return false
   if (url.protocol === 'https:')
     return true
   if (url.protocol !== 'http:')
     return false
   const host = url.hostname
-  return host === 'localhost' || host === '127.0.0.1' || host === '::1'
+  // Node reports an IPv6 hostname with the brackets still on it.
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]'
 }
 
 /**

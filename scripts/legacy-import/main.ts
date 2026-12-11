@@ -1,7 +1,9 @@
 import process from 'node:process'
 import { LegacyImportArchiveError } from './archive-error'
-import { LegacyImportArgsError } from './args'
+import { LegacyImportArgsError, parseLegacyImportArgs } from './args'
 import { commandPorts } from './command-ports'
+import { HttpTransportError } from './http-transport'
+import { CheckConfigError, DemoTenantIdError, LegacyImportInterrupted, OperatorPromptError } from './operator-error'
 import { runLegacyImport } from './run'
 
 /**
@@ -13,17 +15,41 @@ import { runLegacyImport } from './run'
  *
  * umask 077 is the archive rule: a file created during the run is already
  * private if the process is killed before an explicit chmod.
+ *
+ * A thrown message is printed only when it is one of the fixed sentences.
+ * Any other error stays the generic line, so a response body cannot leak.
  */
 process.umask(0o077)
 
-runLegacyImport(process.argv.slice(2), commandPorts()).then((result) => {
+const argv = process.argv.slice(2)
+
+runLegacyImport(argv, commandPorts(parsedArgs(argv))).then((result) => {
   if (result.message.length > 0)
     process.stderr.write(`${result.message}\n`)
   process.exitCode = result.exitCode
 }).catch((error: unknown) => {
-  const message = error instanceof LegacyImportArgsError || error instanceof LegacyImportArchiveError
-    ? error.message
-    : 'The legacy import could not run.'
-  process.stderr.write(`${message}\n`)
+  process.stderr.write(`${operatorMessage(error)}\n`)
   process.exitCode = 1
 })
+
+function parsedArgs(argv: readonly string[]) {
+  try {
+    return parseLegacyImportArgs(argv)
+  }
+  catch {
+    return undefined
+  }
+}
+
+function operatorMessage(error: unknown): string {
+  if (error instanceof LegacyImportArgsError
+    || error instanceof LegacyImportArchiveError
+    || error instanceof CheckConfigError
+    || error instanceof OperatorPromptError
+    || error instanceof LegacyImportInterrupted
+    || error instanceof DemoTenantIdError
+    || error instanceof HttpTransportError) {
+    return error.message
+  }
+  return 'The legacy import could not run.'
+}

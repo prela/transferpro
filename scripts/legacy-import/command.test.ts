@@ -15,7 +15,7 @@ import { runList } from './modes/list'
 import { legacyImportModes } from './registry'
 import { parseReportLine } from './report'
 import { finishMode, runLegacyImport } from './run'
-import { printReport, REPORT_FILE_NAME } from './terminal'
+import { createTerminal, REPORT_FILE_NAME } from './terminal'
 
 import { LEGACY_IMPORT_WORK_DIRECTORY } from './work-directory'
 
@@ -112,6 +112,13 @@ it('refuses an unknown flag, a repeated flag, a bad tenant, a bad server, and a 
   expect(() => parseLegacyImportArgs(['list', '--tenant', 'not-a-uuid'])).toThrow('The tenant id is not valid.')
   expect(() => parseLegacyImportArgs(['list', '--server', 'import.example.test'])).toThrow('The server address is not valid.')
   expect(() => parseLegacyImportArgs(['list', '--server', 'http://import.example.test'])).toThrow('The server address must be HTTPS, or localhost.')
+  expect(() => parseLegacyImportArgs(['list', '--server', 'https://user:slice615-server-secret@import.example.test'])).toThrow('The server address must not include a password.')
+  try {
+    parseLegacyImportArgs(['list', '--server', 'https://user:slice615-server-secret@import.example.test'])
+  }
+  catch (error) {
+    expect((error as Error).message).not.toContain('slice615-server-secret')
+  }
   expect(parseLegacyImportArgs(['list', '--server', 'http://localhost:3000']).server).toBe('http://localhost:3000')
   expect(parseLegacyImportArgs(['list', '--server', 'https://import.example.test']).server).toBe('https://import.example.test')
   expect(() => parseLegacyImportArgs(['list', '--record', LEGACY_IMPORT_WORK_DIRECTORY])).toThrow('The record directory must be outside the checkout.')
@@ -130,7 +137,7 @@ it('refuses an unknown flag, a repeated flag, a bad tenant, a bad server, and a 
 })
 
 it('answers not built yet for every mode that has no ticket yet and does not touch a port', async () => {
-  for (const mode of ['check', 'import', 'invent'] as const) {
+  for (const mode of ['import', 'invent'] as const) {
     const result = await runLegacyImport(argv(mode), commandPorts())
     expect(result, mode).toEqual({ exitCode: 1, message: 'not built yet', report: [] })
   }
@@ -160,7 +167,7 @@ it('the command entry runs with no env file and does not repeat a secret', () =>
   })
   expect(ran.status).toBe(1)
   expect(ran.stdout).toBe('')
-  expect(ran.stderr).toBe('not built yet\n')
+  expect(ran.stderr).toBe('Check needs a tenant id and a server.\n')
 
   const listed = spawnSync(process.execPath, [
     '--import',
@@ -189,6 +196,25 @@ it('the command entry runs with no env file and does not repeat a secret', () =>
   expect(refused.stdout).toBe('')
   expect(refused.stderr).toContain('Password must not be passed as an argument.')
   expect(refused.stderr).not.toContain(secret)
+
+  const piped = spawnSync(process.execPath, [
+    '--import',
+    './scripts/register-ts.mjs',
+    './scripts/legacy-import/main.ts',
+    'check',
+    '--tenant',
+    tenantId,
+    '--server',
+    'http://127.0.0.1:9',
+  ], {
+    encoding: 'utf8',
+    timeout: 5_000,
+    env: { PATH: process.env.PATH ?? '', LEGACY_IMPORT_PASSWORD: secret },
+  })
+  expect(piped.status).toBe(1)
+  expect(piped.stdout).toBe('')
+  expect(piped.stderr).toBe('Email and password are read from the terminal.\n')
+  expect(piped.stderr).not.toContain(secret)
 }, 20_000)
 
 it('prints a built mode report into the record directory and exits 1 on a stop', () => {
@@ -215,14 +241,13 @@ it('prints a built mode report into the record directory and exits 1 on a stop',
   expect(clear.reports).toEqual([{ lines: [reportLine], recordDirectory: record }])
 })
 
-it('the sign-in ports throw until their tickets land', async () => {
+it('the export source and the staging store throw until their tickets land', async () => {
   const ports = commandPorts()
   await expect(ports.transport.send({ method: 'GET', path: '/api/session' })).rejects.toBeInstanceOf(LegacyImportPortError)
   await expect(ports.exportSource.read()).rejects.toBeInstanceOf(LegacyImportPortError)
   await expect(ports.staging.readPart1()).rejects.toBeInstanceOf(LegacyImportPortError)
-  await expect(ports.terminal.promptEmail()).rejects.toBeInstanceOf(LegacyImportPortError)
-  await expect(ports.terminal.promptPassword()).rejects.toBeInstanceOf(LegacyImportPortError)
-  await expect(ports.terminal.confirm({ tenantName: 'North', role: 'dispatcher' })).rejects.toBeInstanceOf(LegacyImportPortError)
+  expect(ports.terminal.promptPassword).toBeTypeOf('function')
+  ports.terminal.printReport({ lines: [], recordDirectory: undefined })
 })
 
 it('prints the fixed sentence when the plain original remains', () => {
@@ -242,17 +267,26 @@ it('prints the fixed sentence when the plain original remains', () => {
 
 it('writes the report in the operator directory and refuses one inside the checkout', () => {
   const directory = mkdtempSync(join(tmpdir(), 'legacy-import-report-'))
+  const terminal = createTerminal({
+    async readLine() {
+      return ''
+    },
+    async readSecret() {
+      return ''
+    },
+    write() {},
+  })
   try {
     const line = parseReportLine({
       class: 'stop',
       reason: 'passphrase-rejected',
       record: 'archive',
     })
-    printReport({ lines: [line], recordDirectory: directory })
+    terminal.printReport({ lines: [line], recordDirectory: directory })
     const written = JSON.parse(readFileSync(join(directory, REPORT_FILE_NAME), 'utf8')) as unknown
     expect(written).toEqual([line])
     expect(statSync(join(directory, REPORT_FILE_NAME)).mode & 0o777).toBe(0o600)
-    expect(() => printReport({ lines: [], recordDirectory: '.' })).toThrow('The record directory must be outside the checkout.')
+    expect(() => terminal.printReport({ lines: [], recordDirectory: '.' })).toThrow('The record directory must be outside the checkout.')
   }
   finally {
     rmSync(directory, { recursive: true, force: true })

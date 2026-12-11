@@ -1,11 +1,13 @@
+import type { LegacyImportArgs } from './args'
 import type { LegacyImportPorts } from './ports'
-import { printReport, promptPassphrase, promptPassphraseAgain } from './terminal'
+import { createHttpTransport } from './http-transport'
+import { createTerminal } from './terminal'
 
 /**
- * Transport, the export reader, and the sign-in prompts stay unbuilt until
- * their tickets. The archive ticket owns the passphrase prompt and the
- * report file. List, check, and import open the archive through `withArchive`
- * when their ticket wires them; the staging port here is still that later wire.
+ * Transport and terminal are the real adapters. The export source and the
+ * staging store stay closed until their tickets. A mode that is not built
+ * yet returns before it touches a port. The terminal serves sign-in and
+ * the archive passphrase.
  */
 export class LegacyImportPortError extends Error {
   constructor() {
@@ -19,9 +21,12 @@ async function notBuilt(): Promise<never> {
   throw new LegacyImportPortError()
 }
 
-export function commandPorts(): LegacyImportPorts {
+export function commandPorts(args?: LegacyImportArgs): LegacyImportPorts {
+  const transport = args?.server !== undefined && args.tenantId !== undefined
+    ? createHttpTransport({ server: args.server, tenantId: args.tenantId })
+    : { send: notBuilt }
   return {
-    transport: { send: notBuilt },
+    transport,
     exportSource: { read: notBuilt },
     staging: {
       readPart1: notBuilt,
@@ -29,13 +34,6 @@ export function commandPorts(): LegacyImportPorts {
       readPart2: notBuilt,
       writePart2: notBuilt,
     },
-    terminal: {
-      promptEmail: notBuilt,
-      promptPassword: notBuilt,
-      promptPassphrase,
-      promptPassphraseAgain,
-      confirm: notBuilt,
-      printReport,
-    },
+    terminal: createTerminal(),
   }
 }

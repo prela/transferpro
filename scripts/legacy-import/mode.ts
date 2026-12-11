@@ -1,5 +1,5 @@
 import type { LegacyImportArgs } from './args'
-import type { LegacyImportPorts } from './ports'
+import type { LegacyImportPorts, TransportRequest } from './ports'
 import type { ReportLine } from './report'
 
 /**
@@ -24,6 +24,13 @@ export interface ModeResult {
   readonly built: boolean
   readonly report: readonly ReportLine[]
   readonly notice?: OperatorNotice
+  /**
+   * The creates check would send, in order. Empty when the report has a
+   * stop, so a later import cannot write a plan that did not pass. Absent
+   * when the run stopped before the plan. A name lives on a body here and
+   * is not copied onto a report line.
+   */
+  readonly plannedWrites?: readonly TransportRequest[]
 }
 
 export type LegacyImportMode = (input: ModeInput) => Promise<ModeResult>
