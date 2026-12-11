@@ -20,8 +20,10 @@ import { readLocationReviewRows, writeLocationReviewRows } from './review-list'
  *
  * A pair might be one place when the normalised addresses are equal and
  * the names are not. One name with several addresses is the verdict group.
- * A pair that differs only by a number is listed for information and is
- * not merged. That case wins over the other two sections.
+ * A Location in that group is not also listed in a might-be-one-place pair,
+ * so the reviewer has one verdict for it. A pair that differs only by a
+ * number is listed for information and is not merged. That case wins over
+ * the other two sections.
  *
  * The raw price zone is the endpoint that is not an airport spelling.
  * When neither endpoint is, the destination is the zone of the stay.
@@ -29,7 +31,7 @@ import { readLocationReviewRows, writeLocationReviewRows } from './review-list'
  * the address.
  */
 
-export const LOCATION_RULES_VERSION = 'location-rules-1'
+export const LOCATION_RULES_VERSION = 'location-rules-2'
 
 export const AIRPORT_IATA = 'NTH'
 
@@ -202,6 +204,10 @@ function bySpelling(
 
 function questionsFrom(drafts: readonly Draft[]): readonly Question[] {
   const sorted = [...drafts].sort((a, b) => compareText(draftKey(a), draftKey(b)))
+  const groups = nameGroups(sorted)
+  // The group is the one verdict for its members. A might-be-one-place
+  // pair that includes one of them is omitted, including the other side.
+  const groupedKeys = new Set(groups.flatMap(group => group.members.map(member => draftKey(member))))
   const might: Question[] = []
   const numbers: Question[] = []
   for (let left = 0; left < sorted.length; left++) {
@@ -212,11 +218,10 @@ function questionsFrom(drafts: readonly Draft[]): readonly Question[] {
         continue
       if (differOnlyByNumber(a, b))
         numbers.push(pairQuestion(0, 'number-only', a, b))
-      else if (sameAddress(a, b))
+      else if (sameAddress(a, b) && !groupedKeys.has(draftKey(a)) && !groupedKeys.has(draftKey(b)))
         might.push(pairQuestion(0, 'might-be-one-place', a, b))
     }
   }
-  const groups = nameGroups(sorted)
   const ordered = [
     ...might.sort(byPair),
     ...groups.flatMap(group => group.members.map(member => memberQuestion(group.id, member))),

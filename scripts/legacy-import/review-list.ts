@@ -151,7 +151,10 @@ function rowFrom(record: readonly string[], index: ReadonlyMap<string, number>):
 }
 
 function csvField(value: string): string {
-  if (/[",\r\n]/.test(value))
-    return `"${value.replaceAll('"', '""')}"`
-  return value
+  // A spreadsheet treats a leading = + - @ tab or CR as a formula.
+  // The quote is added before the normal quoting, so the cell stays text.
+  const text = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
+  if (/[",\r\n]/.test(text))
+    return `"${text.replaceAll('"', '""')}"`
+  return text
 }

@@ -214,6 +214,23 @@ it('keeps the most frequent raw price zone beside the location and not in its te
   expect(tie.staging.snapshot().part2.locationPlan.locations[0]?.priceZone).toBe('Zone North')
 })
 
+it('asks the name group once when that location also shares an address', async () => {
+  const run = await listed([
+    booking({ date: '2026-01-01', origin: 'North Town', destination: 'South Town', accommodation: 'Cedar House', address: '1 Lane' }),
+    booking({ date: '2026-02-01', origin: 'North Town', destination: 'South Town', accommodation: 'Birch Inn', address: '1 Lane' }),
+    booking({ date: '2026-03-01', origin: 'North Town', destination: 'South Town', accommodation: 'Cedar House', address: '2 Market' }),
+  ])
+  const rows = readLocationReviewRows(listFile(run.staging.snapshot().part2))?.rows ?? []
+  expect(rows.map(row => row.section)).toEqual(['needs-a-verdict', 'needs-a-verdict'])
+  expect(rows.map(row => row.address).sort()).toEqual(['1 Lane', '2 Market'])
+  expect(rows.every(row => row.name === 'Cedar House' && row.otherName === '')).toBe(true)
+  expect(run.staging.snapshot().part2.locationPlan.locations.map(location => location.name).sort()).toEqual([
+    'Birch Inn',
+    'Cedar House, 1 Lane',
+    'Cedar House, 2 Market',
+  ])
+})
+
 it('lists a same-address pair for a merge and leaves it as two locations without a verdict', async () => {
   const run = await listed([
     booking({ date: '2026-01-01', origin: 'North Town', destination: 'South Town', accommodation: 'Cedar House', address: '1 Lane' }),
