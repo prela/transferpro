@@ -7,7 +7,8 @@ import { exportShapeFields, legacySheetNames } from './export-shape'
  * The reason codes are that record's closed set, plus the stops the spec
  * added and the owner accepted: a sheet that does not match, a refused
  * confirmation, a failed request, a Retry-After longer than 60 seconds,
- * the closing look, and a rejected passphrase (ADR-0067).
+ * the closing look, a rejected passphrase (ADR-0067), and an archived
+ * airport. The office restores that card or enters the airport again.
  *
  * A line has no field that can carry free text. A name, an address, a
  * phone, an email, an OIB, or a note cannot be stored on it. `field` is a
@@ -23,6 +24,7 @@ import { exportShapeFields, legacySheetNames } from './export-shape'
 /** Stops. Nothing is written, or the run stops where it is. */
 export const stopReasons = [
   'airport-not-found',
+  'airport-archived',
   'verdict-invalid',
   'review-list-mismatch',
   'route-limit',

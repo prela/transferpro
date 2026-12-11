@@ -155,6 +155,7 @@ export const runCheck: LegacyImportMode = async ({ args, ports }) => {
       locations: catalogue.data.locations.map(location => ({
         id: location.id,
         name: location.name,
+        kind: location.kind,
         address: location.address,
         iata: location.iata,
         archivedAt: location.archivedAt,

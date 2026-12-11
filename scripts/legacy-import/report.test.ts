@@ -135,6 +135,7 @@ it('covers every stop and every report line in the closed set', () => {
   // The list is the spec's, written out here so the schema cannot grow quietly.
   expect([...stopReasons]).toEqual([
     'airport-not-found',
+    'airport-archived',
     'verdict-invalid',
     'review-list-mismatch',
     'route-limit',

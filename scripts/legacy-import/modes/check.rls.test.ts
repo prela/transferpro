@@ -185,7 +185,7 @@ async function checkRun(input: { readonly email: string, readonly tenantId: stri
   return { result, paths, screen, before, after }
 }
 
-it('a Dispatcher passes and nothing is written', async () => {
+it('a Dispatcher stops when the airport code is missing, and nothing is written', async () => {
   const created = await createTenant({
     name: 'Check Office',
     slug: 'lic617-dispatcher',
@@ -203,7 +203,11 @@ it('a Dispatcher passes and nothing is written', async () => {
     confirm: 'yes',
   })
 
-  expect(ran.result).toMatchObject({ exitCode: 0, report: [] })
+  expect(ran.result).toMatchObject({
+    exitCode: 1,
+    report: [{ class: 'stop', reason: 'airport-not-found', record: 'location' }],
+  })
+  expect(ran.screen.join('\n')).toContain('The airport is not in the Tenant.')
   expect(ran.screen.join('\n')).toContain('Tenant: Check Office')
   expect(ran.screen.join('\n')).toContain('Role: dispatcher')
   expect(ran.paths).toEqual([

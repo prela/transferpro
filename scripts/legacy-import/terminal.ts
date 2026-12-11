@@ -106,6 +106,8 @@ function screenLine(line: ReportLine): string {
     return 'The operator did not confirm.'
   if (line.reason === 'airport-not-found')
     return 'The airport is not in the Tenant.'
+  if (line.reason === 'airport-archived')
+    return 'The airport is archived.'
   if (line.reason === 'route-limit')
     return 'A planned record breaks a limit of its route.'
   if (line.reason === 'name-conflict')

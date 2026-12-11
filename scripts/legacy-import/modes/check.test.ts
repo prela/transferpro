@@ -6,7 +6,7 @@ import { emptyPart2, fakePorts, fakeStagingStore, fakeTransport } from '../fakes
 import { HttpTransportError } from '../http-transport'
 import { CheckConfigError } from '../operator-error'
 import { finishMode, runLegacyImport } from '../run'
-import { createTerminal } from '../terminal'
+import { createTerminal, reportScreen } from '../terminal'
 import { runCheck } from './check'
 
 /**
@@ -39,13 +39,13 @@ function session(role: string, active = tenantId): TransportResponse {
   }
 }
 
-function scripted(responses: readonly TransportResponse[]) {
+function scripted(responses: readonly TransportResponse[], locations: readonly unknown[] = []) {
   let index = 0
   const transport = fakeTransport(async (request) => {
     if (request.path === '/api/auth/sign-out')
       return { status: 200, headers: { 'x-request-id': 'req-out' }, body: null }
     if (request.path.startsWith('/api/locations'))
-      return { status: 200, headers: { 'x-request-id': 'req-locations' }, body: { locations: [] } }
+      return { status: 200, headers: { 'x-request-id': 'req-locations' }, body: { locations } }
     const response = responses[index]
     index += 1
     return response ?? { status: 500, headers: { 'x-request-id': 'req-missing' }, body: null }
@@ -85,9 +85,11 @@ async function run(responses: readonly TransportResponse[], options?: {
   readonly confirm?: boolean
   readonly args?: string[]
   readonly envPassword?: string
+  readonly part2?: Part2
+  readonly locations?: readonly unknown[]
 }) {
-  const staged = fakeStagingStore()
-  const parts = scripted(responses)
+  const staged = fakeStagingStore(options?.part2 === undefined ? undefined : { part2: options.part2 })
+  const parts = scripted(responses, options?.locations)
   if (options?.confirm === false) {
     parts.terminal.confirm = async (input) => {
       parts.prompts.push('confirm')
@@ -114,11 +116,33 @@ function paths(requests: readonly TransportRequest[]): string[] {
   return requests.map(request => `${request.method} ${request.path}`)
 }
 
+/** A live airport the check can find. Invented. The code stays off the report. */
+const airportId = '88888888-8888-4888-8888-888888888888'
+const airportCode = 'NTH'
+
+function foundAirport() {
+  return catalogueLocation({
+    id: airportId,
+    name: 'North Field',
+    address: null,
+    kind: 'airport',
+    iata: airportCode,
+  })
+}
+
 it('signs in from the prompt, confirms the Tenant and the role, signs out, and writes nothing', async () => {
+  // A blank code is a stop. This run names a live airport so the check can finish.
+  const ready = {
+    part2: {
+      ...emptyPart2(),
+      locationPlan: { airportIata: airportCode, locations: [] },
+    },
+    locations: [foundAirport()],
+  }
   const dispatcher = await run([
     { status: 200, headers: {}, body: { email: sessionMail } },
     session('dispatcher'),
-  ])
+  ], ready)
   expect(dispatcher.result).toEqual({ exitCode: 0, message: '', report: [] })
   expect(dispatcher.prompts).toEqual(['email', 'password', 'confirm'])
   expect(dispatcher.seen).toEqual([{ tenantName, role: 'dispatcher' }])
@@ -132,13 +156,15 @@ it('signs in from the prompt, confirms the Tenant and the role, signs out, and w
   expect(JSON.stringify(dispatcher.result)).not.toContain(password)
   expect(JSON.stringify(dispatcher.result)).not.toContain(sessionMail)
   expect(JSON.stringify(dispatcher.result)).not.toContain(tenantName)
+  expect(JSON.stringify(dispatcher.result)).not.toContain(airportCode)
+  expect(JSON.stringify(dispatcher.result)).not.toContain('North Field')
   expect(dispatcher.staged.snapshot().part1).toEqual([])
   expect(dispatcher.requests.some(request => request.expectedTenantId !== undefined)).toBe(false)
 
   const admin = await run([
     { status: 200, headers: {}, body: null },
     session('admin'),
-  ])
+  ], ready)
   expect(admin.result.exitCode).toBe(0)
   expect(admin.seen).toEqual([{ tenantName, role: 'admin' }])
 })
@@ -457,12 +483,11 @@ it('reads archived Locations, plans each create, and sends no write', async () =
       },
     }),
     locations: [
+      foundAirport(),
       catalogueLocation({
         id: archivedId,
-        name: 'North Field',
+        name: 'Old Pier',
         address: null,
-        kind: 'airport',
-        iata: 'NTH',
         archivedAt: '2026-03-04T05:06:07.000Z',
         email: sessionMail,
       }),
@@ -490,6 +515,7 @@ it('reads archived Locations, plans each create, and sends no write', async () =
   expect(JSON.stringify(ran.result.report)).not.toContain(placeAddress)
   expect(JSON.stringify(ran.result.report)).not.toContain(placeZone)
   expect(JSON.stringify(ran.result.report)).not.toContain('North Field')
+  expect(JSON.stringify(ran.result.report)).not.toContain('Old Pier')
   expect(JSON.stringify(ran.result.report)).not.toContain(sessionMail)
   expect(JSON.stringify(ran.result)).not.toContain('NTH')
   expect(ran.staged.snapshot().part2).toBe(ran.part2)
@@ -499,7 +525,7 @@ it('adopts an unmapped Location with the same normalised name and address', asyn
   const ran = await checkLocations({
     part2: plannedPart2({
       locationPlan: {
-        airportIata: null,
+        airportIata: airportCode,
         locations: [
           { name: adoptedName, kind: 'hotel', address: adoptedAddress, priceZone: placeZone },
           { name: placeName, kind: 'address', address: placeAddress, priceZone: placeZone },
@@ -507,6 +533,7 @@ it('adopts an unmapped Location with the same normalised name and address', asyn
       },
     }),
     locations: [
+      foundAirport(),
       catalogueLocation({
         id: archivedId,
         name: 'dakovo inn',
@@ -547,10 +574,11 @@ it('drops the creates when sign-out fails', async () => {
     signOutStatus: 500,
     part2: plannedPart2({
       locationPlan: {
-        airportIata: null,
+        airportIata: airportCode,
         locations: [{ name: placeName, kind: 'hotel', address: placeAddress, priceZone: placeZone }],
       },
     }),
+    locations: [foundAirport()],
   })
   expect(ran.result.exitCode).toBe(1)
   expect(ran.result.report).toEqual([{
@@ -568,11 +596,12 @@ it('adopts an archived Location when it is the only identical one', async () => 
   const ran = await checkLocations({
     part2: plannedPart2({
       locationPlan: {
-        airportIata: null,
+        airportIata: airportCode,
         locations: [{ name: placeName, kind: 'hotel', address: placeAddress, priceZone: placeZone }],
       },
     }),
     locations: [
+      foundAirport(),
       catalogueLocation({
         id: archivedId,
         name: 'harbour house',
@@ -607,11 +636,12 @@ it('stops when the same name has other details, and does not adopt', async () =>
   const ran = await checkLocations({
     part2: plannedPart2({
       locationPlan: {
-        airportIata: null,
+        airportIata: airportCode,
         locations: [{ name: placeName, kind: 'hotel', address: placeAddress, priceZone: placeZone }],
       },
     }),
     locations: [
+      foundAirport(),
       catalogueLocation({ id: liveId, name: placeName, address: placeAddress }),
       catalogueLocation({ id: heldId, name: placeName, address: 'Other Lane 9', archivedAt: '2026-03-04T05:06:07.000Z' }),
     ],
@@ -637,11 +667,12 @@ it('skips a mapped Location the Tenant holds, archived ones included', async () 
       target: { tenantId, server },
       map: [{ record: 'location', transferproId: archivedId, sourceKey: 'harbour house\nquay lane 4' }],
       locationPlan: {
-        airportIata: null,
+        airportIata: airportCode,
         locations: [{ name: placeName, kind: 'hotel', address: placeAddress, priceZone: placeZone }],
       },
     }),
     locations: [
+      foundAirport(),
       catalogueLocation({
         id: archivedId,
         name: 'Some Other Spelling',
@@ -667,11 +698,11 @@ it('stops when a later map row for the same place is missing', async () => {
         { record: 'location', transferproId: missingId, sourceKey: 'harbour house\nquay lane 4' },
       ],
       locationPlan: {
-        airportIata: null,
+        airportIata: airportCode,
         locations: [{ name: placeName, kind: 'hotel', address: placeAddress, priceZone: placeZone }],
       },
     }),
-    locations: [catalogueLocation({ id: heldId, name: 'Kept', address: null })],
+    locations: [foundAirport(), catalogueLocation({ id: heldId, name: 'Kept', address: null })],
   })
   expect(ran.result.report).toEqual([{
     class: 'stop',
@@ -696,11 +727,11 @@ it('stops when a mapped Location is gone, including one the plan no longer names
         { record: 'client', transferproId: heldId, sourceKey: 'not-a-location' },
       ],
       locationPlan: {
-        airportIata: null,
+        airportIata: airportCode,
         locations: [{ name: placeName, kind: 'hotel', address: placeAddress, priceZone: placeZone }],
       },
     }),
-    locations: [],
+    locations: [foundAirport()],
   })
 
   expect(ran.result.exitCode).toBe(1)
@@ -758,8 +789,9 @@ it('stops when a non-empty map names another Tenant or server, and does not read
     part2: plannedPart2({
       target: null,
       map: [{ record: 'location', transferproId: heldId, sourceKey: 'harbour house\nquay lane 4' }],
+      locationPlan: { airportIata: airportCode, locations: [] },
     }),
-    locations: [catalogueLocation({ id: heldId, name: 'Kept', address: null })],
+    locations: [foundAirport(), catalogueLocation({ id: heldId, name: 'Kept', address: null })],
   })
   expect(unnamed.result).toMatchObject({ exitCode: 0, report: [] })
   expect(paths(unnamed.requests)).toContain('GET /api/locations?includeArchived=true')
@@ -768,7 +800,9 @@ it('stops when a non-empty map names another Tenant or server, and does not read
     part2: plannedPart2({
       target: { tenantId: otherId, server: 'https://other.example.test' },
       map: [],
+      locationPlan: { airportIata: airportCode, locations: [] },
     }),
+    locations: [foundAirport()],
   })
   expect(emptyMap.result).toMatchObject({ exitCode: 0, report: [] })
   expect(paths(emptyMap.requests)).toContain('GET /api/locations?includeArchived=true')
@@ -799,6 +833,94 @@ it('stops when the airport is missing and does not create one', async () => {
   expect(JSON.stringify(missing.result.report)).not.toContain(placeName)
 })
 
+it('stops when the airport code is empty or missing', async () => {
+  // List mode stores a missing code as null. A blank code is the same stop.
+  for (const airportIata of [null, '', '   ']) {
+    const ran = await checkLocations({
+      part2: plannedPart2({
+        locationPlan: {
+          airportIata,
+          locations: [{ name: placeName, kind: 'hotel', address: placeAddress, priceZone: placeZone }],
+        },
+      }),
+      locations: [foundAirport()],
+    })
+    expect(ran.result.exitCode).toBe(1)
+    expect(ran.result.report).toEqual([{
+      class: 'stop',
+      reason: 'airport-not-found',
+      record: 'location',
+    }])
+    expect(ran.mode.plannedWrites).toEqual([])
+    expect(officeWrites(ran.requests)).toEqual([])
+    expect(reportScreen(ran.result.report)).toBe('The airport is not in the Tenant.\n')
+    expect(JSON.stringify(ran.result)).not.toContain(airportCode)
+    expect(JSON.stringify(ran.result)).not.toContain('North Field')
+    expect(JSON.stringify(ran.result)).not.toContain(placeName)
+    expect(JSON.stringify(ran.result)).not.toContain(placeAddress)
+    expect(JSON.stringify(ran.result)).not.toContain(placeZone)
+  }
+})
+
+it('stops when the airport is archived, and still finds a live one with the same code', async () => {
+  const plan = {
+    airportIata: airportCode,
+    locations: [{ name: placeName, kind: 'hotel' as const, address: placeAddress, priceZone: placeZone }],
+  }
+  const archived = catalogueLocation({
+    id: archivedId,
+    name: 'North Field',
+    address: null,
+    kind: 'airport',
+    iata: airportCode,
+    archivedAt: '2026-03-04T05:06:07.000Z',
+  })
+  const archivedOnly = await checkLocations({
+    part2: plannedPart2({ locationPlan: plan }),
+    locations: [archived],
+  })
+  expect(archivedOnly.result.exitCode).toBe(1)
+  expect(archivedOnly.result.report).toEqual([{
+    class: 'stop',
+    reason: 'airport-archived',
+    record: 'location',
+  }])
+  expect(archivedOnly.mode.plannedWrites).toEqual([])
+  expect(officeWrites(archivedOnly.requests)).toEqual([])
+  expect(reportScreen(archivedOnly.result.report)).toBe('The airport is archived.\n')
+  expect(JSON.stringify(archivedOnly.result)).not.toContain(airportCode)
+  expect(JSON.stringify(archivedOnly.result)).not.toContain('North Field')
+  expect(JSON.stringify(archivedOnly.result)).not.toContain(placeName)
+  expect(JSON.stringify(archivedOnly.result)).not.toContain(placeAddress)
+  expect(JSON.stringify(archivedOnly.result)).not.toContain(placeZone)
+
+  const live = await checkLocations({
+    part2: plannedPart2({ locationPlan: plan }),
+    locations: [
+      archived,
+      catalogueLocation({
+        id: liveId,
+        name: 'North Field',
+        address: null,
+        kind: 'airport',
+        iata: airportCode,
+      }),
+    ],
+  })
+  expect(live.result.exitCode).toBe(0)
+  expect(live.result.report).toEqual([])
+  expect(live.mode.plannedWrites).toEqual([{
+    method: 'POST',
+    path: '/api/locations',
+    expectedTenantId: tenantId,
+    body: { name: placeName, kind: 'hotel', address: placeAddress },
+  }])
+  expect(officeWrites(live.requests)).toEqual([])
+  expect(JSON.stringify(live.result)).not.toContain(airportCode)
+  expect(JSON.stringify(live.result)).not.toContain('North Field')
+  expect(JSON.stringify(live.result)).not.toContain(placeName)
+})
+
 it('stops on a route limit, and does not cut or skip the record', async () => {
   const longName = `Quay-${'x'.repeat(LOCATION_NAME_MAX_LENGTH)}`
   const longAddress = `Lane-${'y'.repeat(LOCATION_ADDRESS_MAX_LENGTH)}`
@@ -809,7 +931,7 @@ it('stops on a route limit, and does not cut or skip the record', async () => {
       target: { tenantId, server },
       map: [{ record: 'location', transferproId: heldId, sourceKey: longKey }],
       locationPlan: {
-        airportIata: null,
+        airportIata: airportCode,
         locations: [
           { name: longName, kind: 'hotel', address: null, priceZone: placeZone },
           { name: 'Pier', kind: 'address', address: longAddress, priceZone: placeZone },
@@ -818,6 +940,7 @@ it('stops on a route limit, and does not cut or skip the record', async () => {
       },
     }),
     locations: [
+      foundAirport(),
       catalogueLocation({ id: heldId, name: 'Kept', address: null }),
     ],
   })

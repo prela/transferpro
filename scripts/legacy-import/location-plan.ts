@@ -1,3 +1,4 @@
+import type { LocationKind } from '../../shared/index'
 import type { LocationPlan, PlannedLocation, SourceMapping, StagingTarget, TransportRequest } from './ports'
 import type { ReportLine } from './report'
 import { z } from 'zod'
@@ -29,6 +30,7 @@ const transferproId = z.uuid()
 export interface HeldLocation {
   readonly id: string
   readonly name: string
+  readonly kind: LocationKind
   readonly address: string | null
   readonly iata: string | null
   readonly archivedAt: string | null
@@ -64,6 +66,8 @@ export function stagingTargetStop(input: {
  * Compare the resolved Locations with the Tenant's list and the map.
  * Archived rows count: a mapped id the office has archived is still held,
  * and an identical archived Location is adopted rather than created again.
+ * The airport is the exception: an archived airport is a stop, and a
+ * missing code is a stop. A live airport with the same code is found.
  * When several rows are identical, the one that is not archived is the one
  * named, so the live card is the one the import keeps.
  */
@@ -136,15 +140,30 @@ function sourceKey(name: string, address: string | null): string {
   return `${normaliseLegacyText(name)}\n${normaliseLegacyText(address ?? '')}`
 }
 
+/**
+ * Fail closed (ADR-0066). A missing or blank code cannot name the
+ * airport, so the import stops instead of skipping the lookup.
+ * An archived Location of kind airport is its own stop: the office
+ * restores that card or enters the airport again. Any other Location
+ * with the same code is still found, including a live airport when an
+ * archived one is also on the list. The line carries no code and no name.
+ */
 function airportStop(plan: LocationPlan, locations: readonly HeldLocation[]): ReportLine | undefined {
-  const code = plan.airportIata?.trim() ?? ''
+  const code = plan.airportIata?.trim().toUpperCase() ?? ''
   if (code === '')
-    return undefined
-  const upper = code.toUpperCase()
-  const found = locations.some(location => location.iata !== null && location.iata.toUpperCase() === upper)
+    return airportLine('airport-not-found')
+  const matches = locations.filter(location => location.iata !== null && location.iata.toUpperCase() === code)
+  // An archived airport is not the card the import maps onto.
+  const found = matches.some(location => !(location.kind === 'airport' && location.archivedAt !== null))
   if (found)
     return undefined
-  return parseReportLine({ class: 'stop', reason: 'airport-not-found', record: 'location' })
+  if (matches.some(location => location.kind === 'airport'))
+    return airportLine('airport-archived')
+  return airportLine('airport-not-found')
+}
+
+function airportLine(reason: 'airport-not-found' | 'airport-archived'): ReportLine {
+  return parseReportLine({ class: 'stop', reason, record: 'location' })
 }
 
 function holds(locations: readonly HeldLocation[], id: string): boolean {
