@@ -109,6 +109,13 @@ it('refuses an unknown flag, a repeated flag, a bad tenant, a bad server, and a 
   expect(() => parseLegacyImportArgs(['list', '--tenant', 'not-a-uuid'])).toThrow('The tenant id is not valid.')
   expect(() => parseLegacyImportArgs(['list', '--server', 'import.example.test'])).toThrow('The server address is not valid.')
   expect(() => parseLegacyImportArgs(['list', '--server', 'http://import.example.test'])).toThrow('The server address must be HTTPS, or localhost.')
+  expect(() => parseLegacyImportArgs(['list', '--server', 'https://user:slice615-server-secret@import.example.test'])).toThrow('The server address must not include a password.')
+  try {
+    parseLegacyImportArgs(['list', '--server', 'https://user:slice615-server-secret@import.example.test'])
+  }
+  catch (error) {
+    expect((error as Error).message).not.toContain('slice615-server-secret')
+  }
   expect(parseLegacyImportArgs(['list', '--server', 'http://localhost:3000']).server).toBe('http://localhost:3000')
   expect(parseLegacyImportArgs(['list', '--server', 'https://import.example.test']).server).toBe('https://import.example.test')
   expect(() => parseLegacyImportArgs(['list', '--record', LEGACY_IMPORT_WORK_DIRECTORY])).toThrow('The record directory must be outside the checkout.')
@@ -123,7 +130,7 @@ it('refuses an unknown flag, a repeated flag, a bad tenant, a bad server, and a 
 })
 
 it('answers not built yet for every mode that has no ticket yet and does not touch a port', async () => {
-  for (const mode of ['check', 'import', 'invent', 'add', 'close'] as const) {
+  for (const mode of ['import', 'invent', 'add', 'close'] as const) {
     const result = await runLegacyImport(argv(mode), commandPorts())
     expect(result, mode).toEqual({ exitCode: 1, message: 'not built yet', report: [] })
   }
@@ -153,7 +160,7 @@ it('the command entry runs with no env file and does not repeat a secret', () =>
   })
   expect(ran.status).toBe(1)
   expect(ran.stdout).toBe('')
-  expect(ran.stderr).toBe('not built yet\n')
+  expect(ran.stderr).toBe('Check needs a tenant id and a server.\n')
 
   const listed = spawnSync(process.execPath, [
     '--import',
@@ -182,6 +189,25 @@ it('the command entry runs with no env file and does not repeat a secret', () =>
   expect(refused.stdout).toBe('')
   expect(refused.stderr).toContain('Password must not be passed as an argument.')
   expect(refused.stderr).not.toContain(secret)
+
+  const piped = spawnSync(process.execPath, [
+    '--import',
+    './scripts/register-ts.mjs',
+    './scripts/legacy-import/main.ts',
+    'check',
+    '--tenant',
+    tenantId,
+    '--server',
+    'http://127.0.0.1:9',
+  ], {
+    encoding: 'utf8',
+    timeout: 5_000,
+    env: { PATH: process.env.PATH ?? '', LEGACY_IMPORT_PASSWORD: secret },
+  })
+  expect(piped.status).toBe(1)
+  expect(piped.stdout).toBe('')
+  expect(piped.stderr).toBe('Email and password are read from the terminal.\n')
+  expect(piped.stderr).not.toContain(secret)
 }, 20_000)
 
 it('prints a built mode report into the record directory and exits 1 on a stop', () => {
@@ -208,11 +234,11 @@ it('prints a built mode report into the record directory and exits 1 on a stop',
   expect(clear.reports).toEqual([{ lines: [reportLine], recordDirectory: record }])
 })
 
-it('the command ports throw until their tickets land', async () => {
+it('the export source and the staging store throw until their tickets land', async () => {
   const ports = commandPorts()
   await expect(ports.transport.send({ method: 'GET', path: '/api/session' })).rejects.toBeInstanceOf(LegacyImportPortError)
   await expect(ports.exportSource.read()).rejects.toBeInstanceOf(LegacyImportPortError)
   await expect(ports.staging.readPart1()).rejects.toBeInstanceOf(LegacyImportPortError)
-  await expect(ports.terminal.promptPassword()).rejects.toBeInstanceOf(LegacyImportPortError)
-  expect(() => ports.terminal.printReport({ lines: [], recordDirectory: undefined })).toThrow(LegacyImportPortError)
+  expect(ports.terminal.promptPassword).toBeTypeOf('function')
+  ports.terminal.printReport({ lines: [], recordDirectory: undefined })
 })

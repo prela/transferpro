@@ -1,9 +1,12 @@
+import type { LegacyImportArgs } from './args'
 import type { LegacyImportPorts } from './ports'
+import { createHttpTransport } from './http-transport'
+import { createTerminal } from './terminal'
 
 /**
- * The real adapters are not in this ticket. Calling one is a bug: a mode
- * that is not built yet must return before it touches a port, and a later
- * ticket replaces the adapter it owns.
+ * Transport and terminal are the real adapters. The export source and the
+ * staging store stay closed until their tickets. A mode that is not built
+ * yet returns before it touches a port.
  */
 export class LegacyImportPortError extends Error {
   constructor() {
@@ -17,13 +20,12 @@ async function notBuilt(): Promise<never> {
   throw new LegacyImportPortError()
 }
 
-function notBuiltReport(): never {
-  throw new LegacyImportPortError()
-}
-
-export function commandPorts(): LegacyImportPorts {
+export function commandPorts(args?: LegacyImportArgs): LegacyImportPorts {
+  const transport = args?.server !== undefined && args.tenantId !== undefined
+    ? createHttpTransport({ server: args.server, tenantId: args.tenantId })
+    : { send: notBuilt }
   return {
-    transport: { send: notBuilt },
+    transport,
     exportSource: { read: notBuilt },
     staging: {
       readPart1: notBuilt,
@@ -31,13 +33,6 @@ export function commandPorts(): LegacyImportPorts {
       readPart2: notBuilt,
       writePart2: notBuilt,
     },
-    terminal: {
-      promptEmail: notBuilt,
-      promptPassword: notBuilt,
-      promptPassphrase: notBuilt,
-      promptPassphraseAgain: notBuilt,
-      confirm: notBuilt,
-      printReport: notBuiltReport,
-    },
+    terminal: createTerminal(),
   }
 }
