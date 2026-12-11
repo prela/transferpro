@@ -69,6 +69,15 @@ it('the fast, RLS, and archive suites already name this folder', () => {
   expect(readFileSync('.github/workflows/ci.yml', 'utf8')).toContain('vitest.backup.config.ts')
 })
 
+// The archive files share scripts/legacy-import/.work and delete it when
+// the file ends. Two files at once make one see a leftover directory and
+// fail in a few milliseconds. Its cleanup then removes the GnuPG home
+// while gpg-agent still holds the worker's pipe, so vitest never exits.
+it('the archive suite runs one file at a time', () => {
+  const archive = readFileSync('vitest.backup.config.ts', 'utf8')
+  expect(archive).toContain('fileParallelism: false')
+})
+
 async function legacyImportBan(filePath: string, source: string) {
   const [result] = await eslint.lintText(source, { filePath })
   return (result?.messages ?? []).filter(message => message.ruleId === 'transferpro/no-legacy-import-import')
