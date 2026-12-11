@@ -4,10 +4,12 @@ import { createHttpTransport } from './http-transport'
 import { createTerminal } from './terminal'
 
 /**
- * Transport and terminal are the real adapters. The export source and the
- * staging store stay closed until their tickets. A mode that is not built
- * yet returns before it touches a port. The terminal serves sign-in and
- * the archive passphrase.
+ * Transport and terminal are the real adapters. List, check, and import
+ * receive the archive's staging store from the operator command, which
+ * opens it for the run and closes it afterwards. This function still
+ * refuses the store, so a caller that skips the operator command cannot
+ * touch the archive by accident. The terminal serves sign-in and the
+ * archive passphrase.
  */
 export class LegacyImportPortError extends Error {
   constructor() {

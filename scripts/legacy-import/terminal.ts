@@ -137,6 +137,8 @@ function screenLine(line: ReportLine): string {
     return 'The staging set was written for another target.'
   if (line.reason === 'record-adopted')
     return 'A record was adopted.'
+  if (line.reason === 'same-name-after-import')
+    return 'A record with the same name was not created or adopted by this run.'
   if (line.reason === 'retry-after-too-long')
     return withStatus('The server asked for a wait longer than 60 seconds.', line)
   if (line.reason === 'request-failed')

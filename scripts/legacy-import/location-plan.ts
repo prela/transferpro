@@ -84,11 +84,11 @@ export function planLocations(input: {
   if (airport !== undefined)
     lines.push(airport)
 
-  const plannedKeys = new Set(input.plan.locations.map(location => sourceKey(location.name, location.address)))
+  const plannedKeys = new Set(input.plan.locations.map(location => locationSourceKey(location.name, location.address)))
 
   for (const planned of input.plan.locations) {
     const checked = checkedBody(planned)
-    const key = sourceKey(planned.name, planned.address)
+    const key = locationSourceKey(planned.name, planned.address)
     // Every row for this key. A later row whose id the Tenant does not
     // hold is still a stop; the first row must not hide it.
     const mapped = input.map.filter(entry => entry.record === 'location' && entry.sourceKey === key)
@@ -136,7 +136,12 @@ export function planLocations(input: {
   return { lines, plannedWrites: stopped ? [] : pending }
 }
 
-function sourceKey(name: string, address: string | null): string {
+/**
+ * The map key for a Location. The import writes this same key, so a later
+ * run recognises a record the previous run created. The two halves are
+ * normalised, and normalisation removes newlines, so they cannot merge.
+ */
+export function locationSourceKey(name: string, address: string | null): string {
   return `${normaliseLegacyText(name)}\n${normaliseLegacyText(address ?? '')}`
 }
 
@@ -174,9 +179,20 @@ function sameName(location: HeldLocation, planned: PlannedLocation): boolean {
   return normaliseLegacyText(location.name) === normaliseLegacyText(planned.name)
 }
 
-function samePlace(location: HeldLocation, planned: PlannedLocation): boolean {
-  return sameName(location, planned)
+/**
+ * The import's identity (ADR-0066). Kind is not part of it. The lost-answer
+ * lookup and the check use this same comparison.
+ */
+export function sameNormalisedPlace(
+  location: { readonly name: string, readonly address: string | null },
+  planned: { readonly name: string, readonly address: string | null },
+): boolean {
+  return normaliseLegacyText(location.name) === normaliseLegacyText(planned.name)
     && normaliseLegacyText(location.address ?? '') === normaliseLegacyText(planned.address ?? '')
+}
+
+function samePlace(location: HeldLocation, planned: PlannedLocation): boolean {
+  return sameNormalisedPlace(location, planned)
 }
 
 /** The live card wins. An archived card is still adopted when it is the only one. */

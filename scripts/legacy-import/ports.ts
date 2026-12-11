@@ -3,8 +3,9 @@ import type { RecordType, ReportLine } from './report'
 
 /**
  * The four ports a mode runs through (ADR-0066). Tests use the in-memory
- * fakes. The transport and the terminal have real adapters. The export
- * source and the staging store do not yet. Nothing here opens a
+ * fakes. The transport and the terminal have real adapters. The operator
+ * command opens the archive as the staging store for list, check, and
+ * import, and reads the export from that archive. Nothing here opens a
  * connection or reads an env file.
  */
 
