@@ -50,7 +50,7 @@ export function writeLocationReviewRows(fingerprint: string, rows: readonly Loca
     : [emptyReviewRow(fingerprint)]
   const lines = [
     locationReviewColumns.join(','),
-    ...body.map(row => locationReviewColumns.map(column => csvField(cell(row, column))).join(',')),
+    ...body.map(row => locationReviewColumns.map(column => reviewCsvField(cell(row, column))).join(',')),
   ]
   return new TextEncoder().encode(`\uFEFF${lines.join('\r\n')}\r\n`)
 }
@@ -150,7 +150,8 @@ function rowFrom(record: readonly string[], index: ReadonlyMap<string, number>):
   }
 }
 
-function csvField(value: string): string {
+/** A cell a spreadsheet will not treat as a formula. Shared with the business-partner list. */
+export function reviewCsvField(value: string): string {
   // A spreadsheet treats a leading = + - @ tab or CR as a formula.
   // The quote is added before the normal quoting, so the cell stays text.
   const text = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value

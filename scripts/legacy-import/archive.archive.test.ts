@@ -216,6 +216,29 @@ it('keeps part 1 and the report outside the archive, with only the four provenan
         airportIata: null,
         locations: [{ name: 'Cedar House', kind: 'hotel', address: '1 Lane', priceZone: 'Zone South' }],
       },
+      clientPartnerPlan: {
+        clients: [{
+          rowId: 1,
+          name: 'North Agency',
+          kind: 'agency',
+          billing: {
+            legalName: 'North Agency',
+            country: 'HR',
+            oib: '12345678903',
+            vatId: null,
+            address: '1 Lane, 10000, South Town',
+            guestNameOnInvoice: false,
+          },
+          note: 'Rok plaćanja: 14',
+        }],
+        partners: [{
+          rowId: 1,
+          name: 'North Agency',
+          phone: '+385 21 555',
+          email: 'ops@north.test',
+          note: 'Rok plaćanja: 14',
+        }],
+      },
     }
     const opened = await withArchive({
       archivePath: archive,
@@ -261,6 +284,7 @@ it('keeps part 1 and the report outside the archive, with only the four provenan
         expect(stored.hostContacts).toEqual(part2.hostContacts)
         expect(stored.businessPartnerContacts).toEqual(part2.businessPartnerContacts)
         expect(stored.locationPlan).toEqual(part2.locationPlan)
+        expect(stored.clientPartnerPlan).toEqual(part2.clientPartnerPlan)
         expect(stored.reviewLists.map(list => ({
           name: list.name,
           text: Buffer.from(list.bytes).toString('utf8'),

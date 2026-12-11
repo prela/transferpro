@@ -1,7 +1,7 @@
 import type { LegacyExportResult } from './export-model'
 import type { LegacyImportPorts, Part2, ProvenanceRecord, StagingStore, Terminal, Transport, TransportRequest, TransportResponse } from './ports'
 import type { ReportLine } from './report'
-import { emptyLocationPlan } from './ports'
+import { emptyClientPartnerPlan, emptyLocationPlan } from './ports'
 
 /**
  * In-memory ports for a mode test. Nothing is written to disk, and nothing
@@ -17,6 +17,7 @@ export function emptyPart2(): Part2 {
     reviewLists: [],
     exportBytes: null,
     locationPlan: emptyLocationPlan(),
+    clientPartnerPlan: emptyClientPartnerPlan(),
   }
 }
 
