@@ -137,7 +137,7 @@ it('refuses an unknown flag, a repeated flag, a bad tenant, a bad server, and a 
 })
 
 it('answers not built yet for every mode that has no ticket yet and does not touch a port', async () => {
-  for (const mode of ['import', 'invent'] as const) {
+  for (const mode of ['invent'] as const) {
     const result = await runLegacyImport(argv(mode), commandPorts())
     expect(result, mode).toEqual({ exitCode: 1, message: 'not built yet', report: [] })
   }

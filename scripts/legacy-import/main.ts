@@ -1,10 +1,9 @@
 import process from 'node:process'
 import { LegacyImportArchiveError } from './archive-error'
-import { LegacyImportArgsError, parseLegacyImportArgs } from './args'
-import { commandPorts } from './command-ports'
+import { LegacyImportArgsError } from './args'
 import { HttpTransportError } from './http-transport'
+import { runOperatorCommand } from './operator-command'
 import { CheckConfigError, DemoTenantIdError, LegacyImportInterrupted, OperatorPromptError } from './operator-error'
-import { runLegacyImport } from './run'
 
 /**
  * Operator command for the one-time legacy import (ADR-0066, ADR-0067).
@@ -23,7 +22,7 @@ process.umask(0o077)
 
 const argv = process.argv.slice(2)
 
-runLegacyImport(argv, commandPorts(parsedArgs(argv))).then((result) => {
+runOperatorCommand(argv).then((result) => {
   if (result.message.length > 0)
     process.stderr.write(`${result.message}\n`)
   process.exitCode = result.exitCode
@@ -31,15 +30,6 @@ runLegacyImport(argv, commandPorts(parsedArgs(argv))).then((result) => {
   process.stderr.write(`${operatorMessage(error)}\n`)
   process.exitCode = 1
 })
-
-function parsedArgs(argv: readonly string[]) {
-  try {
-    return parseLegacyImportArgs(argv)
-  }
-  catch {
-    return undefined
-  }
-}
 
 function operatorMessage(error: unknown): string {
   if (error instanceof LegacyImportArgsError

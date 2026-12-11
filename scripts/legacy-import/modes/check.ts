@@ -1,5 +1,6 @@
-import type { LegacyImportMode, ModeResult } from '../mode'
-import type { LegacyImportPorts, TransportResponse } from '../ports'
+import type { HeldLocation, LocationCheckPlan } from '../location-plan'
+import type { LegacyImportMode, ModeInput, ModeResult } from '../mode'
+import type { LegacyImportPorts, Part2, TransportResponse } from '../ports'
 import type { ReportLine } from '../report'
 import process from 'node:process'
 import { z } from 'zod'
@@ -36,7 +37,37 @@ const sessionFields = z.object({
 
 const requestIdPattern = /^\w[\w.-]{0,127}$/
 
-export const runCheck: LegacyImportMode = async ({ args, ports }) => {
+/**
+ * The check, still signed in. Import writes through `send` before the
+ * sign-out below, so the plan that is written is the plan just read.
+ * Check itself returns that plan and writes nothing.
+ */
+export interface SignedCheck {
+  readonly tenantId: string
+  readonly server: string
+  readonly part2: Part2
+  readonly locations: readonly HeldLocation[]
+  readonly plan: LocationCheckPlan
+  readonly send: (
+    method: 'GET' | 'POST',
+    path: string,
+    body?: unknown,
+    expectedTenantId?: string,
+  ) => Promise<TransportResponse>
+}
+
+export const runCheck: LegacyImportMode = input => withSignedCheck(input, async (checked) => {
+  return {
+    built: true,
+    report: checked.plan.lines,
+    plannedWrites: checked.plan.plannedWrites,
+  }
+})
+
+export async function withSignedCheck(
+  { args, ports }: ModeInput,
+  afterPlan: (checked: SignedCheck) => Promise<ModeResult>,
+): Promise<ModeResult> {
   if (args.tenantId === undefined || args.server === undefined)
     throw new CheckConfigError()
   const tenantId = args.tenantId
@@ -95,23 +126,29 @@ export const runCheck: LegacyImportMode = async ({ args, ports }) => {
   return result
 
   async function signedRun(): Promise<ModeResult> {
-    function send(method: 'GET' | 'POST', path: string, body?: unknown) {
-      return ports.transport.send({
+    /**
+     * One office request. `expectedTenantId` is set on a write. A read
+     * omits it. The signal lets an interrupt abort the request in flight
+     * so the sign-out is not stuck behind it.
+     */
+    function send(method: 'GET' | 'POST', path: string, body?: unknown, expectedTenantId?: string) {
+      return untilAbort(ports.transport.send({
         method,
         path,
         ...(body === undefined ? {} : { body }),
+        ...(expectedTenantId === undefined ? {} : { expectedTenantId }),
         signal: abort.signal,
-      })
+      }), abort.signal)
     }
 
     const email = await untilAbort(ports.terminal.promptEmail(), abort.signal)
     const password = await untilAbort(ports.terminal.promptPassword(), abort.signal)
     signInSent = true
-    const signed = await untilAbort(send('POST', SIGN_IN, { email, password }), abort.signal)
+    const signed = await send('POST', SIGN_IN, { email, password })
     if (signed.status !== 200)
       return stopped(requestFailed(signed))
 
-    const session = await untilAbort(send('GET', SESSION), abort.signal)
+    const session = await send('GET', SESSION)
     if (session.status === 409)
       return stopped(sessionStop('no-active-tenant', session))
     if (session.status !== 200)
@@ -141,27 +178,29 @@ export const runCheck: LegacyImportMode = async ({ args, ports }) => {
 
     // Archived rows are part of "what the Tenant holds" (ADR-0066).
     failureRecord = 'location'
-    const listed = await untilAbort(send('GET', LOCATIONS), abort.signal)
+    const listed = await send('GET', LOCATIONS)
     if (listed.status !== 200)
       return { built: true, report: [requestFailed(listed, 'location')], plannedWrites: [] }
     const catalogue = officeLocationListSchema.safeParse(listed.body)
     if (!catalogue.success)
       return { built: true, report: [requestFailed(listed, 'location')], plannedWrites: [] }
 
+    const locations = catalogue.data.locations.map(location => ({
+      id: location.id,
+      name: location.name,
+      kind: location.kind,
+      address: location.address,
+      iata: location.iata,
+      archivedAt: location.archivedAt,
+    }))
     const planned = planLocations({
       tenantId,
       plan: part2.locationPlan,
       map: part2.map,
-      locations: catalogue.data.locations.map(location => ({
-        id: location.id,
-        name: location.name,
-        kind: location.kind,
-        address: location.address,
-        iata: location.iata,
-        archivedAt: location.archivedAt,
-      })),
+      locations,
     })
-    return { built: true, report: planned.lines, plannedWrites: planned.plannedWrites }
+    // Import writes from this same session. Check returns the plan.
+    return afterPlan({ tenantId, server, part2, locations, plan: planned, send })
   }
 }
 
