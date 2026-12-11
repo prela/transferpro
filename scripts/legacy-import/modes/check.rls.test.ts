@@ -6,6 +6,7 @@ import { createApp, createError, toWebHandler } from 'h3'
 import pg from 'pg'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import authRoute from '../../../server/api/auth/[...all]'
+import locationsRoute from '../../../server/api/locations.get'
 import sessionRoute from '../../../server/api/session.get'
 import { closeTenantRuntime, createTenant, DEMO_TENANT_ID } from '../../../server/modules/tenancy'
 import { fakePorts } from '../fakes'
@@ -42,6 +43,8 @@ app.use((event) => {
   const path = event.path.split('?')[0] ?? ''
   if (path === '/api/session')
     return sessionRoute(event)
+  if (path === '/api/locations')
+    return locationsRoute(event)
   if (path.startsWith('/api/auth'))
     return authRoute(event)
   throw createError({ statusCode: 404 })
@@ -206,8 +209,10 @@ it('a Dispatcher passes and nothing is written', async () => {
   expect(ran.paths).toEqual([
     'POST /api/auth/sign-in/email',
     'GET /api/session',
+    'GET /api/locations?includeArchived=true',
     'POST /api/auth/sign-out',
   ])
+  expect(ran.paths.filter(path => path.startsWith('POST') && !path.includes('/api/auth/'))).toEqual([])
   expect(ran.before).toEqual(ran.after)
   expect(ran.screen.join('\n')).not.toContain(password)
 })

@@ -3,15 +3,17 @@ import type { LegacyImportPorts, TransportResponse } from '../ports'
 import type { ReportLine } from '../report'
 import process from 'node:process'
 import { z } from 'zod'
+import { officeLocationListSchema } from '../../../shared/index'
 import { readDemoTenantId } from '../demo-tenant'
 import { HttpTransportError } from '../http-transport'
+import { planLocations, stagingTargetStop } from '../location-plan'
 import { CheckConfigError, LegacyImportInterrupted } from '../operator-error'
 import { parseReportLine } from '../report'
 
 /**
- * The first part of check mode (ADR-0066). Sign in, prove the session is
- * the target Tenant and the role is Admin or Dispatcher, then sign out.
- * Nothing is written. The plan is a later ticket.
+ * Check mode (ADR-0066). Sign in, prove the session is the target Tenant
+ * and the role is Admin or Dispatcher, read the Tenant's Locations
+ * (archived ones included), and plan the creates. Nothing is written.
  *
  * The password exists only as the prompt's return value and as the
  * sign-in body. It is not stored after that request returns.
@@ -19,6 +21,8 @@ import { parseReportLine } from '../report'
  * sign-in request has been sent. A failed sign-in still signs out: the
  * route answers 401 when there is no session.
  */
+
+const LOCATIONS = '/api/locations?includeArchived=true'
 
 const SIGN_IN = '/api/auth/sign-in/email'
 const SESSION = '/api/session'
@@ -35,6 +39,8 @@ const requestIdPattern = /^\w[\w.-]{0,127}$/
 export const runCheck: LegacyImportMode = async ({ args, ports }) => {
   if (args.tenantId === undefined || args.server === undefined)
     throw new CheckConfigError()
+  const tenantId = args.tenantId
+  const server = args.server
 
   const abort = new AbortController()
   const onSigint = () => abort.abort()
@@ -42,6 +48,7 @@ export const runCheck: LegacyImportMode = async ({ args, ports }) => {
 
   let signInSent = false
   let interrupted = false
+  let failureRecord: 'session' | 'location' = 'session'
   let result: ModeResult = { built: true, report: [] }
 
   try {
@@ -52,10 +59,10 @@ export const runCheck: LegacyImportMode = async ({ args, ports }) => {
       interrupted = true
     }
     else if (error instanceof HttpTransportError && error.reason === 'retry-after-too-long') {
-      result = stopped(failureLine('retry-after-too-long', error.status, error.requestId))
+      result = stopped(failureLine('retry-after-too-long', error.status, error.requestId, failureRecord))
     }
     else if (error instanceof HttpTransportError && error.reason === 'network') {
-      result = stopped(failureLine('request-failed', undefined, undefined))
+      result = stopped(failureLine('request-failed', undefined, undefined, failureRecord))
     }
     else {
       throw error
@@ -67,8 +74,19 @@ export const runCheck: LegacyImportMode = async ({ args, ports }) => {
     // refused sign-in and an interrupt while the request is still open.
     if (signInSent) {
       const extra = await signOut(ports)
-      if (!interrupted && extra)
-        result = { built: true, report: [...result.report, extra] }
+      if (!interrupted && extra) {
+        const report = [...result.report, extra]
+        // A failed sign-out is a stop. The creates are not a plan the
+        // import may send.
+        const plannedWrites = result.plannedWrites === undefined || report.some(line => line.class === 'stop')
+          ? []
+          : result.plannedWrites
+        result = {
+          built: true,
+          report,
+          ...(result.plannedWrites === undefined ? {} : { plannedWrites }),
+        }
+      }
     }
   }
 
@@ -102,11 +120,11 @@ export const runCheck: LegacyImportMode = async ({ args, ports }) => {
     const parsed = sessionFields.safeParse(session.body)
     if (!parsed.success)
       return stopped(requestFailed(session))
-    if (parsed.data.tenantId !== args.tenantId)
+    if (parsed.data.tenantId !== tenantId)
       return stopped(sessionStop('active-tenant-mismatch', session))
     if (parsed.data.role !== 'admin' && parsed.data.role !== 'dispatcher')
       return stopped(sessionStop('role-refused', session))
-    if (args.tenantId === await readDemoTenantId())
+    if (tenantId === await readDemoTenantId())
       return stopped(sessionStop('demo-tenant', session))
 
     const confirmed = await untilAbort(ports.terminal.confirm({
@@ -115,7 +133,34 @@ export const runCheck: LegacyImportMode = async ({ args, ports }) => {
     }), abort.signal)
     if (!confirmed)
       return stopped(sessionStop('confirmation-refused', session))
-    return { built: true, report: [] }
+
+    const part2 = await ports.staging.readPart2()
+    const foreign = stagingTargetStop({ map: part2.map, target: part2.target, run: { tenantId, server } })
+    if (foreign !== undefined)
+      return { built: true, report: [foreign], plannedWrites: [] }
+
+    // Archived rows are part of "what the Tenant holds" (ADR-0066).
+    failureRecord = 'location'
+    const listed = await untilAbort(send('GET', LOCATIONS), abort.signal)
+    if (listed.status !== 200)
+      return { built: true, report: [requestFailed(listed, 'location')], plannedWrites: [] }
+    const catalogue = officeLocationListSchema.safeParse(listed.body)
+    if (!catalogue.success)
+      return { built: true, report: [requestFailed(listed, 'location')], plannedWrites: [] }
+
+    const planned = planLocations({
+      tenantId,
+      plan: part2.locationPlan,
+      map: part2.map,
+      locations: catalogue.data.locations.map(location => ({
+        id: location.id,
+        name: location.name,
+        address: location.address,
+        iata: location.iata,
+        archivedAt: location.archivedAt,
+      })),
+    })
+    return { built: true, report: planned.lines, plannedWrites: planned.plannedWrites }
   }
 }
 
@@ -132,8 +177,8 @@ async function signOut(ports: LegacyImportPorts): Promise<ReportLine | undefined
   }
   catch (error) {
     if (error instanceof HttpTransportError && error.reason === 'retry-after-too-long')
-      return failureLine('retry-after-too-long', error.status, error.requestId)
-    return failureLine('request-failed', undefined, undefined)
+      return failureLine('retry-after-too-long', error.status, error.requestId, 'session')
+    return failureLine('request-failed', undefined, undefined, 'session')
   }
 }
 
@@ -163,17 +208,22 @@ function sessionStop(reason: 'no-active-tenant' | 'active-tenant-mismatch' | 'ro
   })
 }
 
-function requestFailed(response: TransportResponse): ReportLine {
-  return failureLine('request-failed', response.status, readRequestId(response))
+function requestFailed(response: TransportResponse, record: 'session' | 'location' = 'session'): ReportLine {
+  return failureLine('request-failed', response.status, readRequestId(response), record)
 }
 
-function failureLine(reason: 'request-failed' | 'retry-after-too-long', status: number | undefined, requestId: string | undefined): ReportLine {
+function failureLine(
+  reason: 'request-failed' | 'retry-after-too-long',
+  status: number | undefined,
+  requestId: string | undefined,
+  record: 'session' | 'location',
+): ReportLine {
   const validStatus = status !== undefined && status >= 100 && status <= 599 ? status : undefined
   const validId = requestId !== undefined && requestIdPattern.test(requestId) ? requestId : undefined
   return parseReportLine({
     class: 'stop',
     reason,
-    record: 'session',
+    record,
     ...(validStatus === undefined ? {} : { status: validStatus }),
     ...(validId === undefined ? {} : { requestId: validId }),
   })
