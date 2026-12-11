@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import { LegacyImportArgsError, parseLegacyImportArgs } from './args'
@@ -13,6 +15,7 @@ import { runList } from './modes/list'
 import { legacyImportModes } from './registry'
 import { parseReportLine } from './report'
 import { finishMode, runLegacyImport } from './run'
+import { printReport, REPORT_FILE_NAME } from './terminal'
 
 import { LEGACY_IMPORT_WORK_DIRECTORY } from './work-directory'
 
@@ -113,6 +116,10 @@ it('refuses an unknown flag, a repeated flag, a bad tenant, a bad server, and a 
   expect(parseLegacyImportArgs(['list', '--server', 'https://import.example.test']).server).toBe('https://import.example.test')
   expect(() => parseLegacyImportArgs(['list', '--record', LEGACY_IMPORT_WORK_DIRECTORY])).toThrow('The record directory must be outside the checkout.')
   expect(() => parseLegacyImportArgs(['list', '--record', '.'])).toThrow('The record directory must be outside the checkout.')
+  expect(() => parseLegacyImportArgs(['add', '--archive', LEGACY_IMPORT_WORK_DIRECTORY, '--file', record])).toThrow('The archive path must be outside the checkout.')
+  expect(() => parseLegacyImportArgs(['invent', '--rehearsal-archive', '.'])).toThrow('The archive path must be outside the checkout.')
+  expect(() => parseLegacyImportArgs(['add'])).toThrow('Add needs an archive and a file.')
+  expect(() => parseLegacyImportArgs(['close'])).toThrow('Close needs an archive.')
 
   try {
     parseLegacyImportArgs(['list', '--tenant', 'not-a-uuid'])
@@ -123,7 +130,7 @@ it('refuses an unknown flag, a repeated flag, a bad tenant, a bad server, and a 
 })
 
 it('answers not built yet for every mode that has no ticket yet and does not touch a port', async () => {
-  for (const mode of ['check', 'import', 'invent', 'add', 'close'] as const) {
+  for (const mode of ['check', 'import', 'invent'] as const) {
     const result = await runLegacyImport(argv(mode), commandPorts())
     expect(result, mode).toEqual({ exitCode: 1, message: 'not built yet', report: [] })
   }
@@ -208,11 +215,46 @@ it('prints a built mode report into the record directory and exits 1 on a stop',
   expect(clear.reports).toEqual([{ lines: [reportLine], recordDirectory: record }])
 })
 
-it('the command ports throw until their tickets land', async () => {
+it('the sign-in ports throw until their tickets land', async () => {
   const ports = commandPorts()
   await expect(ports.transport.send({ method: 'GET', path: '/api/session' })).rejects.toBeInstanceOf(LegacyImportPortError)
   await expect(ports.exportSource.read()).rejects.toBeInstanceOf(LegacyImportPortError)
   await expect(ports.staging.readPart1()).rejects.toBeInstanceOf(LegacyImportPortError)
+  await expect(ports.terminal.promptEmail()).rejects.toBeInstanceOf(LegacyImportPortError)
   await expect(ports.terminal.promptPassword()).rejects.toBeInstanceOf(LegacyImportPortError)
-  expect(() => ports.terminal.printReport({ lines: [], recordDirectory: undefined })).toThrow(LegacyImportPortError)
+  await expect(ports.terminal.confirm({ tenantName: 'North', role: 'dispatcher' })).rejects.toBeInstanceOf(LegacyImportPortError)
+})
+
+it('prints the fixed sentence when the plain original remains', () => {
+  const terminal = fakeTerminal({})
+  const finished = finishMode(
+    { built: true, report: [], notice: 'plain-original-remains' },
+    undefined,
+    { ...commandPorts(), terminal: terminal.terminal },
+  )
+  expect(finished).toEqual({
+    exitCode: 0,
+    message: 'The plain original is still there.',
+    report: [],
+  })
+  expect(finished.message).not.toContain('/')
+})
+
+it('writes the report in the operator directory and refuses one inside the checkout', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'legacy-import-report-'))
+  try {
+    const line = parseReportLine({
+      class: 'stop',
+      reason: 'passphrase-rejected',
+      record: 'archive',
+    })
+    printReport({ lines: [line], recordDirectory: directory })
+    const written = JSON.parse(readFileSync(join(directory, REPORT_FILE_NAME), 'utf8')) as unknown
+    expect(written).toEqual([line])
+    expect(statSync(join(directory, REPORT_FILE_NAME)).mode & 0o777).toBe(0o600)
+    expect(() => printReport({ lines: [], recordDirectory: '.' })).toThrow('The record directory must be outside the checkout.')
+  }
+  finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 })

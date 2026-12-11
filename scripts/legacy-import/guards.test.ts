@@ -42,6 +42,14 @@ it('no file in the folder loads an env file or reads process.env', () => {
   }
 })
 
+it('the archive asks GnuPG through the passphrase file descriptor', () => {
+  const source = readFileSync('scripts/legacy-import/archive.ts', 'utf8')
+  expect(source).toContain('--passphrase-fd')
+  expect(source).toContain('--no-symkey-cache')
+  expect(source).not.toMatch(/--passphrase(?!-fd)/)
+  expect(source).not.toContain('BACKUP_GPG_PASSPHRASE')
+})
+
 it('git ignores the work directory and not the command', () => {
   const ignored = spawnSync('git', ['check-ignore', '-q', `${LEGACY_IMPORT_WORK_DIRECTORY}/plain.csv`])
   expect(ignored.status).toBe(0)

@@ -12,9 +12,18 @@ export interface ModeInput {
   readonly ports: LegacyImportPorts
 }
 
+/**
+ * A fixed sentence for the operator. It never carries a path or a value
+ * from the export. `plain-original-remains` is add's proof that it did
+ * not delete the file. `no-work-directory` is close when there is nothing
+ * left over to finish.
+ */
+export type OperatorNotice = 'plain-original-remains' | 'no-work-directory'
+
 export interface ModeResult {
   readonly built: boolean
   readonly report: readonly ReportLine[]
+  readonly notice?: OperatorNotice
 }
 
 export type LegacyImportMode = (input: ModeInput) => Promise<ModeResult>

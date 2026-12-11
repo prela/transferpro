@@ -1,9 +1,11 @@
 import type { LegacyImportPorts } from './ports'
+import { printReport, promptPassphrase, promptPassphraseAgain } from './terminal'
 
 /**
- * The real adapters are not in this ticket. Calling one is a bug: a mode
- * that is not built yet must return before it touches a port, and a later
- * ticket replaces the adapter it owns.
+ * Transport, the export reader, and the sign-in prompts stay unbuilt until
+ * their tickets. The archive ticket owns the passphrase prompt and the
+ * report file. List, check, and import open the archive through `withArchive`
+ * when their ticket wires them; the staging port here is still that later wire.
  */
 export class LegacyImportPortError extends Error {
   constructor() {
@@ -14,10 +16,6 @@ export class LegacyImportPortError extends Error {
 
 /** A promise, so a caller that awaits the port gets the refusal. */
 async function notBuilt(): Promise<never> {
-  throw new LegacyImportPortError()
-}
-
-function notBuiltReport(): never {
   throw new LegacyImportPortError()
 }
 
@@ -34,10 +32,10 @@ export function commandPorts(): LegacyImportPorts {
     terminal: {
       promptEmail: notBuilt,
       promptPassword: notBuilt,
-      promptPassphrase: notBuilt,
-      promptPassphraseAgain: notBuilt,
+      promptPassphrase,
+      promptPassphraseAgain,
       confirm: notBuilt,
-      printReport: notBuiltReport,
+      printReport,
     },
   }
 }
