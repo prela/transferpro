@@ -1,22 +1,26 @@
 import type { Terminal } from './ports'
 import type { ReportLine } from './report'
-import { statSync, writeFileSync } from 'node:fs'
+import { chmodSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { createInterface } from 'node:readline'
+import { isInsideCheckout, LegacyImportArgsError } from './args'
 import { LegacyImportInterrupted, OperatorPromptError } from './operator-error'
+import { promptForPassphrase } from './passphrase-prompt'
 
 /**
  * The real terminal. The email is echoed. The password and the passphrase
- * are not. Neither is read from the environment or from a file: a pipe is
- * refused, because the ticket asks for the prompt.
+ * are not. The password is not read from the environment or from a file:
+ * a pipe is refused, because sign-in asks for the prompt. The passphrase
+ * is the archive prompt. When there is no terminal it reads one line from
+ * stdin, and a second line when add is creating the archive.
  *
  * The screen shows a fixed sentence per report line. The file is the same
  * lines as JSON. A Tenant name is printed only for the confirmation, and
  * it is not written into the file.
  */
 
-const REPORT_FILE = 'legacy-import-report.json'
+export const REPORT_FILE_NAME = 'legacy-import-report.json'
 
 export interface TerminalIo {
   readonly readLine: (prompt: string) => Promise<string>
@@ -31,6 +35,21 @@ export function createTerminal(io?: TerminalIo): Terminal {
   const prompt = io?.write ?? (text => process.stderr.write(text))
   const reportOut = io?.writeReport ?? io?.write ?? (text => process.stdout.write(text))
 
+  /**
+   * A supplied reader is the test. The real command uses the archive
+   * prompt, which keeps a pipe as one line per question.
+   */
+  function readPassphrase(label: string): Promise<string> {
+    if (io?.readSecret) {
+      return io.readSecret(label).then((passphrase) => {
+        if (passphrase.length === 0)
+          throw new OperatorPromptError('A passphrase is required.')
+        return passphrase
+      })
+    }
+    return promptForPassphrase(label)
+  }
+
   return {
     async promptEmail() {
       const email = (await readLine('Email: ')).trim()
@@ -44,17 +63,11 @@ export function createTerminal(io?: TerminalIo): Terminal {
         throw new OperatorPromptError('Password is required.')
       return password
     },
-    async promptPassphrase() {
-      const passphrase = await readSecret('Passphrase: ')
-      if (passphrase.length === 0)
-        throw new OperatorPromptError('A passphrase is required.')
-      return passphrase
+    promptPassphrase() {
+      return readPassphrase('Passphrase: ')
     },
-    async promptPassphraseAgain() {
-      const passphrase = await readSecret('Passphrase again: ')
-      if (passphrase.length === 0)
-        throw new OperatorPromptError('A passphrase is required.')
-      return passphrase
+    promptPassphraseAgain() {
+      return readPassphrase('Passphrase again: ')
     },
     async confirm(input) {
       prompt(`Tenant: ${input.tenantName}\nRole: ${input.role}\n`)
@@ -67,12 +80,18 @@ export function createTerminal(io?: TerminalIo): Terminal {
         reportOut(text)
       if (report.recordDirectory === undefined)
         return
+      // Argument parsing already refuses this. The direct call is the same
+      // rule for a caller that did not go through the parser.
+      if (isInsideCheckout(report.recordDirectory))
+        throw new LegacyImportArgsError('The record directory must be outside the checkout.')
       // The operator names the directory. Creating it would make a path
       // they did not prepare, so a missing directory is a stop.
       try {
         if (!statSync(report.recordDirectory).isDirectory())
           throw new OperatorPromptError('The report could not be written.')
-        writeFileSync(join(report.recordDirectory, REPORT_FILE), `${JSON.stringify(report.lines, null, 2)}\n`, { mode: 0o600 })
+        const target = join(report.recordDirectory, REPORT_FILE_NAME)
+        writeFileSync(target, `${JSON.stringify(report.lines, null, 2)}\n`, { mode: 0o600 })
+        chmodSync(target, 0o600)
       }
       catch (error) {
         if (error instanceof OperatorPromptError)

@@ -1,4 +1,5 @@
 import process from 'node:process'
+import { LegacyImportArchiveError } from './archive-error'
 import { LegacyImportArgsError, parseLegacyImportArgs } from './args'
 import { commandPorts } from './command-ports'
 import { HttpTransportError } from './http-transport'
@@ -12,9 +13,14 @@ import { runLegacyImport } from './run'
  * app's database URLs. The password and the passphrase are prompts inside
  * a mode, never arguments and never read here.
  *
+ * umask 077 is the archive rule: a file created during the run is already
+ * private if the process is killed before an explicit chmod.
+ *
  * A thrown message is printed only when it is one of the fixed sentences.
  * Any other error stays the generic line, so a response body cannot leak.
  */
+process.umask(0o077)
+
 const argv = process.argv.slice(2)
 
 runLegacyImport(argv, commandPorts(parsedArgs(argv))).then((result) => {
@@ -37,6 +43,7 @@ function parsedArgs(argv: readonly string[]) {
 
 function operatorMessage(error: unknown): string {
   if (error instanceof LegacyImportArgsError
+    || error instanceof LegacyImportArchiveError
     || error instanceof CheckConfigError
     || error instanceof OperatorPromptError
     || error instanceof LegacyImportInterrupted

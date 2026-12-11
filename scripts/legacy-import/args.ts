@@ -1,6 +1,7 @@
 import { resolve, sep } from 'node:path'
 import process from 'node:process'
 import { z } from 'zod'
+import { legacyImportCheckoutRoot } from './work-directory'
 
 /**
  * Arguments for `pnpm legacy:import`. The password and the passphrase are
@@ -120,6 +121,16 @@ export function parseLegacyImportArgs(argv: readonly string[]): LegacyImportArgs
     throw new LegacyImportArgsError('The server address must be HTTPS, or localhost.')
   if (parsed.data.recordDirectory !== undefined && isInsideCheckout(parsed.data.recordDirectory))
     throw new LegacyImportArgsError('The record directory must be outside the checkout.')
+  // The archive is the one encrypted copy (ADR-0067). A path inside the
+  // checkout would put that copy where a commit could take it.
+  if (parsed.data.archive !== undefined && isInsideCheckout(parsed.data.archive))
+    throw new LegacyImportArgsError('The archive path must be outside the checkout.')
+  if (parsed.data.rehearsalArchive !== undefined && isInsideCheckout(parsed.data.rehearsalArchive))
+    throw new LegacyImportArgsError('The archive path must be outside the checkout.')
+  if (parsed.data.mode === 'add' && (parsed.data.archive === undefined || parsed.data.file === undefined))
+    throw new LegacyImportArgsError('Add needs an archive and a file.')
+  if (parsed.data.mode === 'close' && parsed.data.archive === undefined)
+    throw new LegacyImportArgsError('Close needs an archive.')
 
   return parsed.data
 }
@@ -168,12 +179,14 @@ function serverIsAllowed(server: string): boolean {
 }
 
 /**
- * True when the directory is the checkout or a path inside it.
- * An absolute path outside the checkout is kept. `..` is resolved first,
- * so a path that climbs out and back in is still inside.
+ * True when the path is the checkout or a path inside it.
+ * The path is resolved from the working directory, because that is what
+ * a relative argument means. It is compared with the checkout that holds
+ * this script, not with the working directory itself. `..` is resolved
+ * first, so a path that climbs out and back in is still inside.
  */
-function isInsideCheckout(directory: string): boolean {
-  const root = resolve(process.cwd())
-  const target = resolve(process.cwd(), directory)
+export function isInsideCheckout(path: string): boolean {
+  const root = legacyImportCheckoutRoot()
+  const target = resolve(process.cwd(), path)
   return target === root || target.startsWith(`${root}${sep}`)
 }

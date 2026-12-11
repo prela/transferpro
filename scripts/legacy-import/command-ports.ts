@@ -6,7 +6,8 @@ import { createTerminal } from './terminal'
 /**
  * Transport and terminal are the real adapters. The export source and the
  * staging store stay closed until their tickets. A mode that is not built
- * yet returns before it touches a port.
+ * yet returns before it touches a port. The terminal serves sign-in and
+ * the archive passphrase.
  */
 export class LegacyImportPortError extends Error {
   constructor() {

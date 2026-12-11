@@ -1,4 +1,4 @@
-import type { ModeResult } from './mode'
+import type { ModeResult, OperatorNotice } from './mode'
 import type { LegacyImportPorts } from './ports'
 import type { ReportLine } from './report'
 import { parseLegacyImportArgs } from './args'
@@ -39,5 +39,19 @@ export function finishMode(
     return { exitCode: 1, message: 'not built yet', report: result.report }
   ports.terminal.printReport({ lines: result.report, recordDirectory })
   const stopped = result.report.some(line => line.class === 'stop')
-  return { exitCode: stopped ? 1 : 0, message: '', report: result.report }
+  return {
+    exitCode: stopped ? 1 : 0,
+    message: result.notice === undefined ? '' : operatorNotice(result.notice),
+    report: result.report,
+  }
+}
+
+/**
+ * Fixed sentences. A path or a value from the export is not an argument,
+ * so it cannot be printed here.
+ */
+function operatorNotice(notice: OperatorNotice): string {
+  if (notice === 'plain-original-remains')
+    return 'The plain original is still there.'
+  return 'There is no work directory to close.'
 }
