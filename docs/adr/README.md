@@ -83,3 +83,4 @@ Status: `proposed` → `accepted` (or `rejected`); later `deprecated` or `supers
 | ADR-0065 | Accept by phone names the Driver the office called | accepted |
 | ADR-0066 | One-time import of a Tenant's legacy catalogue | accepted |
 | ADR-0067 | The legacy export and the import's staging data outside the database | accepted |
+| ADR-0068 | People in a Tenant in v1, and releasing the Rides of a driver who leaves | accepted |
