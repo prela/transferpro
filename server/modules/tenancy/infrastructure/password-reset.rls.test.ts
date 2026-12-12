@@ -367,7 +367,7 @@ it('sends a reset when the email has a pending invitation to an active tenant an
     organizationId: org,
     email: 'Slice664-Pending@Example.com',
     status: 'pending',
-    current: true,
+    unexpired: true,
     inviterId: id,
   })
 
@@ -419,7 +419,7 @@ it('refuses a reset unless a current invitation is to an active tenant, and answ
   const acceptedEmail = 'slice664-accepted@example.com'
   const suspendedInviteEmail = 'slice664-suspended-invite@example.com'
   const mixedEmail = 'slice664-mixed@example.com'
-  const heldEmail = 'slice664-held@example.com'
+  const deactivatedMemberEmail = 'slice664-deactivated-member@example.com'
   const superInviteEmail = 'slice664-super-invite@example.com'
 
   const active = await createOrganization('slice664-refuse-active')
@@ -427,26 +427,26 @@ it('refuses a reset unless a current invitation is to an active tenant, and answ
   await suspendOrganization(suspended)
 
   const revokedId = await accountWithoutMembership(revokedEmail)
-  await insertInvitation({ organizationId: active, email: revokedEmail, status: 'canceled', current: true, inviterId: revokedId })
+  await insertInvitation({ organizationId: active, email: revokedEmail, status: 'canceled', unexpired: true, inviterId: revokedId })
 
   const expiredId = await accountWithoutMembership(expiredEmail)
-  await insertInvitation({ organizationId: active, email: expiredEmail, status: 'pending', current: false, inviterId: expiredId })
+  await insertInvitation({ organizationId: active, email: expiredEmail, status: 'pending', unexpired: false, inviterId: expiredId })
 
   const acceptedId = await accountWithoutMembership(acceptedEmail)
-  await insertInvitation({ organizationId: active, email: acceptedEmail, status: 'accepted', current: true, inviterId: acceptedId })
+  await insertInvitation({ organizationId: active, email: acceptedEmail, status: 'accepted', unexpired: true, inviterId: acceptedId })
 
   const suspendedId = await accountWithoutMembership(suspendedInviteEmail)
-  await insertInvitation({ organizationId: suspended, email: suspendedInviteEmail, status: 'pending', current: true, inviterId: suspendedId })
+  await insertInvitation({ organizationId: suspended, email: suspendedInviteEmail, status: 'pending', unexpired: true, inviterId: suspendedId })
 
   const mixedId = await accountWithoutMembership(mixedEmail)
-  await insertInvitation({ organizationId: active, email: mixedEmail, status: 'canceled', current: true, inviterId: mixedId })
-  await insertInvitation({ organizationId: active, email: 'Slice664-Mixed@Example.com', status: 'pending', current: true, inviterId: mixedId })
+  await insertInvitation({ organizationId: active, email: mixedEmail, status: 'canceled', unexpired: true, inviterId: mixedId })
+  await insertInvitation({ organizationId: active, email: 'Slice664-Mixed@Example.com', status: 'pending', unexpired: true, inviterId: mixedId })
 
-  const heldId = await accountWithoutMembership(heldEmail)
-  const heldOrg = await createOrganization('slice664-held')
-  await addMember(heldOrg, heldId, 'driver')
-  await suspendOrganization(heldOrg)
-  await insertInvitation({ organizationId: active, email: heldEmail, status: 'pending', current: true, inviterId: heldId })
+  const deactivatedMemberId = await accountWithoutMembership(deactivatedMemberEmail)
+  const deactivatedOrg = await createOrganization('slice664-deactivated-member')
+  await addMember(deactivatedOrg, deactivatedMemberId, 'driver')
+  await suspendOrganization(deactivatedOrg)
+  await insertInvitation({ organizationId: active, email: deactivatedMemberEmail, status: 'pending', unexpired: true, inviterId: deactivatedMemberId })
 
   await forget(superInviteEmail)
   await createSuperadmin({
@@ -458,7 +458,7 @@ it('refuses a reset unless a current invitation is to an active tenant, and answ
   const superId = await handle.userIdByEmail(superInviteEmail)
   expect(superId).toBeTruthy()
   userIds.push(superId!)
-  await insertInvitation({ organizationId: active, email: superInviteEmail, status: 'pending', current: true, inviterId: superId! })
+  await insertInvitation({ organizationId: active, email: superInviteEmail, status: 'pending', unexpired: true, inviterId: superId! })
 
   const refused = [revokedEmail, expiredEmail, acceptedEmail, suspendedInviteEmail, superInviteEmail]
   const refusedIds = new Map<string, string>()
@@ -483,13 +483,13 @@ it('refuses a reset unless a current invitation is to an active tenant, and answ
   await waitFor(() => resets.filter(mail => mail.to === mixedEmail).length === mixedBefore + 1)
   expect(mixed).toEqual(known)
 
-  const heldBefore = resets.filter(mail => mail.to === heldEmail).length
-  const held = await answered(handle, heldEmail)
-  await waitFor(() => resets.filter(mail => mail.to === heldEmail).length === heldBefore + 1)
-  expect(held).toEqual(known)
+  const deactivatedBefore = resets.filter(mail => mail.to === deactivatedMemberEmail).length
+  const deactivatedMember = await answered(handle, deactivatedMemberEmail)
+  await waitFor(() => resets.filter(mail => mail.to === deactivatedMemberEmail).length === deactivatedBefore + 1)
+  expect(deactivatedMember).toEqual(known)
 
   const text = JSON.stringify(logs.lines())
-  for (const email of [...refused, mixedEmail, heldEmail])
+  for (const email of [...refused, mixedEmail, deactivatedMemberEmail])
     expect(text).not.toContain(email)
   expect(text).not.toContain('reset-password#')
 })
@@ -644,13 +644,14 @@ async function insertInvitation(input: {
   organizationId: string
   email: string
   status: 'pending' | 'accepted' | 'canceled'
-  current: boolean
+  /** False stores an expiry one minute ago. Status is separate. */
+  unexpired: boolean
   inviterId: string
 }): Promise<void> {
   await handle.authPool.query(
     `insert into auth.invitation (id, organization_id, email, role, status, expires_at, created_at, inviter_id)
      values ($1, $2, $3, 'dispatcher', $4, case when $5 then now() + interval '7 days' else now() - interval '1 minute' end, now(), $6)`,
-    [crypto.randomUUID(), input.organizationId, input.email, input.status, input.current, input.inviterId],
+    [crypto.randomUUID(), input.organizationId, input.email, input.status, input.unexpired, input.inviterId],
   )
 }
 

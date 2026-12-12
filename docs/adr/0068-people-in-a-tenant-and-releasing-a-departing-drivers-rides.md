@@ -2,7 +2,7 @@
 
 Status: accepted; partially superseded by ADR-0069
 
-The owner accepted this on 12 December 2026, in the decisions on #600. It supersedes no ADR. ADR-0011, ADR-0013, ADR-0041, ADR-0047, ADR-0056, and ADR-0066 stand. ADR-0042 stands except the eligibility sentence, which ADR-0069 supersedes. It changes the Driver entry in `GLOSSARY.md`.
+The owner accepted this on 12 December 2026, in the decisions on #600. It supersedes no ADR. ADR-0011, ADR-0013, ADR-0041, ADR-0042, ADR-0047, ADR-0056, and ADR-0066 stand. It changes the Driver entry in `GLOSSARY.md`.
 
 ## Context
 
@@ -67,4 +67,4 @@ On a role change, the dialog does not show the outcome of each mail. A mail that
 
 Until the release ships, the office instructions say: first reassign the Rides, then remove the link and the email on the Driver.
 
-ADR-0069 records the follow-up: a person with a pending, unexpired invitation to an active Tenant can reset their password. That ADR supersedes the eligibility sentence of ADR-0042 and the sentence above that such a person is invited on another address.
+A follow-up ticket lets a person with a pending, unexpired invitation to an active Tenant reset their password. It needs its own ADR, which supersedes one sentence of ADR-0042.
