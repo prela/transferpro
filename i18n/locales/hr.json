@@ -157,6 +157,8 @@
     "changeRole": "Promijeni ulogu",
     "newRole": "Nova uloga",
     "confirmChangeRole": "Nova uloga vrijedi odmah. {name} gubi pristup prethodne uloge.",
+    "futureRidesUnassigned": "Buduće vožnje ovog člana vraćaju se u nedodijeljeno.",
+    "releasedRides": "{count} vožnja vraćena je u nedodijeljeno. | {count} vožnje vraćene su u nedodijeljeno. | {count} vožnji vraćeno je u nedodijeljeno.",
     "remove": "Ukloni",
     "confirmRemove": "Jeste li sigurni da želite ukloniti ovog člana? Odmah će izgubiti pristup.",
     "confirmRemoveButton": "Da, ukloni",

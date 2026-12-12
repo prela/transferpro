@@ -410,6 +410,67 @@ export async function correctDriver(
 }
 
 /**
+ * Lock every Driver linked to this member, including an archived one.
+ * The caller releases that Driver's Rides while the row stays locked,
+ * then this clears the member link. Removal also clears the email in
+ * the same update: a linked Driver must have an address, so the two
+ * columns change together. A member with no Driver returns 0 and the
+ * caller is not called. One entry per field that changed, the field
+ * name only, in Driver field order. The caller has already required
+ * an admin. The partial unique index is one Driver per member; a
+ * second row, if one were ever present, is released the same way.
+ */
+export async function unlinkDepartingDriver(
+  transaction: TenantTransaction,
+  actorUserId: string,
+  memberUserId: string,
+  clearEmail: boolean,
+  releaseRides: (driverId: string) => Promise<number>,
+): Promise<number> {
+  const selected = driverRows.parse(await hideDatabaseError(() => transaction.execute(sql`
+    select ${driverColumns}
+    from app.drivers
+    where member_user_id = ${memberUserId}
+    order by id
+    for update
+  `), 'Driver read failed'))
+
+  let released = 0
+  for (const row of selected.rows) {
+    const driver = toDriver(row)
+    released += await releaseRides(driver.id)
+    const emailCleared = clearEmail && driver.email !== null
+    const next = driverSchema.parse({
+      ...driver,
+      memberUserId: null,
+      email: emailCleared ? null : driver.email,
+    })
+    const updated = z.object({
+      rows: z.array(z.object({ id: z.uuid() })),
+    }).parse(await writeDriver(transaction, sql`
+      update app.drivers
+      set member_user_id = null,
+          email = ${next.email}
+      where id = ${driver.id}
+        and member_user_id is not null
+      returning id
+    `))
+    if (!updated.rows[0])
+      throw new Error('Driver write failed')
+
+    for (const field of changedFields(driver, next)) {
+      await appendAuditEntry(transaction, {
+        action: 'driver.field_changed',
+        actorUserId,
+        subjectUserId: null,
+        data: { driverId: driver.id, field },
+      })
+    }
+  }
+  return released
+}
+
+/**
  * One address from the auth role. A missing account, or an address this
  * schema refuses, is a bad request. A thrown reader is replaced: its message
  * can carry the address.
