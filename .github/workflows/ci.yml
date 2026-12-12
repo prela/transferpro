@@ -169,8 +169,14 @@ jobs:
   # not cancel the others: every spec still executes, and the merge job can
   # see every blob. The denominator matches the matrix length.
   # The image bakes the browsers and their OS packages. Its tag is the
-  # @playwright/test version in the lockfile (v1.63.0). A step checks the
+  # @playwright/test version in the lockfile (v1.65.2). A step checks the
   # image marker against the installed package.
+  # Chromium 153, the browser in Playwright 1.63, segfaults at address
+  # 0x1b0 when a trace reads a response body on a service worker that has
+  # already stopped. The production worker intercepts same-origin GET, and
+  # retain-on-failure still records those bodies. Chromium 158, in
+  # Playwright 1.65, returns when that worker version is gone. Stay on
+  # 1.65.2 or newer (issue #651).
   e2e:
     needs: [fast, e2e-build]
     runs-on: ubuntu-latest
@@ -180,7 +186,7 @@ jobs:
       run:
         shell: bash
     container:
-      image: mcr.microsoft.com/playwright:v1.63.0-noble
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
       # The image's default user is root, which is what this job needs for
       # apt. --ipc=host gives Chromium a normal /dev/shm. The container
       # default is 64MB and Chromium crashes on it.
