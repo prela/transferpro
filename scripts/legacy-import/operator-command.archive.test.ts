@@ -12,6 +12,7 @@ import { PART1_FILE_NAME, withArchive } from './archive'
 import { writeCsvPack } from './csv-export'
 import { bookerColumns, bookingColumns, businessPartnerColumns } from './export-shape'
 import { emptyPart2, fakeTerminal, fakeTransport } from './fakes'
+import { inventedAirportsFile } from './invented-airports'
 import { runOperatorCommand } from './operator-command'
 import { createTerminal, REPORT_FILE_NAME } from './terminal'
 import { legacyImportWorkDirectory } from './work-directory'
@@ -53,7 +54,7 @@ it('list, check, and import use the archive and close it', async () => {
     expect(existsSync(legacyImportWorkDirectory())).toBe(false)
 
     const listed = await runOperatorCommand(
-      ['list', '--archive', archive],
+      ['list', '--archive', archive, '--airports', inventedAirportsFile],
       { terminal: fakeTerminal({ passphrase }).terminal, ...closedTransport() },
     )
     expect(listed.exitCode).toBe(1)
@@ -149,7 +150,7 @@ it('invent writes the rehearsal set and a later run leaves the real archive unch
       throw new Error('invent sent a request')
     })
     const invented = await runOperatorCommand(
-      ['invent', '--archive', real, '--rehearsal-archive', rehearsal],
+      ['invent', '--archive', real, '--rehearsal-archive', rehearsal, '--airports', inventedAirportsFile],
       { terminal: scripted([realPass, rehearsalPass, rehearsalPass]), transport: transport.transport },
     )
     expect(invented).toEqual({ exitCode: 0, message: '', report: [] })
@@ -168,7 +169,7 @@ it('invent writes the rehearsal set and a later run leaves the real archive unch
     expect(bundle.includes('ada-621')).toBe(false)
 
     const listed = await runOperatorCommand(
-      ['list', '--archive', rehearsal],
+      ['list', '--archive', rehearsal, '--airports', inventedAirportsFile],
       { terminal: scripted([rehearsalPass]), transport: transport.transport },
     )
     expect(listed.exitCode).toBe(0)
@@ -199,7 +200,7 @@ it('a wrong passphrase changes nothing and does not create the rehearsal archive
     })
     const before = readFileSync(real)
     const refused = await runOperatorCommand(
-      ['invent', '--archive', real, '--rehearsal-archive', rehearsal],
+      ['invent', '--archive', real, '--rehearsal-archive', rehearsal, '--airports', inventedAirportsFile],
       { terminal: scripted(['wrong-passphrase-621']), ...closedTransport() },
     )
     expect(refused.report).toEqual([{ class: 'stop', reason: 'passphrase-rejected', record: 'archive' }])
@@ -208,7 +209,7 @@ it('a wrong passphrase changes nothing and does not create the rehearsal archive
     expect(existsSync(legacyImportWorkDirectory())).toBe(false)
 
     const mismatched = await runOperatorCommand(
-      ['invent', '--archive', real, '--rehearsal-archive', rehearsal],
+      ['invent', '--archive', real, '--rehearsal-archive', rehearsal, '--airports', inventedAirportsFile],
       { terminal: scripted([realPass, rehearsalPass, 'other-passphrase-621']), ...closedTransport() },
     )
     expect(mismatched.report).toEqual([{ class: 'stop', reason: 'passphrase-rejected', record: 'archive' }])
@@ -244,7 +245,7 @@ it('invent keeps the rehearsal target and replaces only the export', async () =>
     })
     const before = readFileSync(real)
     const invented = await runOperatorCommand(
-      ['invent', '--archive', real, '--rehearsal-archive', rehearsal],
+      ['invent', '--archive', real, '--rehearsal-archive', rehearsal, '--airports', inventedAirportsFile],
       { terminal: scripted([realPass, rehearsalPass]), ...closedTransport() },
     )
     expect(invented.exitCode).toBe(0)

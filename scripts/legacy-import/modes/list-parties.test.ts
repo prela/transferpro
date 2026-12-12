@@ -7,6 +7,7 @@ import { BILLING_ADDRESS_MAX_LENGTH, CLIENT_NAME_MAX_LENGTH, CLIENT_NOTE_MAX_LEN
 import { BUSINESS_PARTNER_REVIEW_LIST, readBusinessPartnerReviewRows, writeBusinessPartnerReviewRows } from '../business-partner-review-list'
 import { BUSINESS_PARTNER_RULES_VERSION } from '../business-partner-rules'
 import { emptyPart2, fakeExportSource, fakePorts, fakeStagingStore, fakeTerminal, fakeTransport } from '../fakes'
+import { inventedAirportsFile } from '../invented-airports'
 import { emptyClientPartnerPlan } from '../ports'
 import { runLegacyImport } from '../run'
 
@@ -115,7 +116,7 @@ async function listed(
   const staging = fakeStagingStore({
     part2: { ...emptyPart2(), exportBytes, ...part2 },
   })
-  const result = await runLegacyImport(['list'], fakePorts({
+  const result = await runLegacyImport(['list', '--airports', inventedAirportsFile], fakePorts({
     transport: transport.transport,
     exportSource: fakeExportSource({ ok: true, export: { bookers: [], bookings, businessPartners } }),
     staging: staging.store,

@@ -1,4 +1,5 @@
 import type { LegacyImportMode } from '../mode'
+import { readAirportConfig } from '../airport-config'
 import { inventLegacyExport } from '../invent-export'
 
 /**
@@ -7,11 +8,12 @@ import { inventLegacyExport } from '../invent-export'
  * The export source is the real archive. The staging store is the
  * rehearsal's own set. A match with the source writes nothing.
  */
-export const runInvent: LegacyImportMode = async ({ ports }) => {
+export const runInvent: LegacyImportMode = async ({ args, ports }) => {
+  const airports = readAirportConfig(args.airports)
   const read = await ports.exportSource.read()
   if (!read.ok)
     return { built: true, report: read.lines }
-  const invented = inventLegacyExport(read.export)
+  const invented = inventLegacyExport(read.export, airports)
   if (!invented.ok)
     return { built: true, report: invented.lines }
   const part2 = await ports.staging.readPart2()

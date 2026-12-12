@@ -3,6 +3,7 @@ import type { LegacyExport } from './export-model'
 import type { LegacyImportPorts, StagingStore } from './ports'
 import type { LegacyImportRun } from './run'
 import { existsSync } from 'node:fs'
+import { readAirportConfig } from './airport-config'
 import {
   leftoverWorkDirectory,
   leftoverWorkDirectoryStop,
@@ -66,6 +67,11 @@ async function runInsideArchive(
   if (leftoverWorkDirectory())
     return finishMode({ built: true, report: [leftoverWorkDirectoryStop()] }, args.recordDirectory, ports)
 
+  // List is the mode that applies the spellings. Fail before the passphrase
+  // so a bad file is not answered with a prompt.
+  if (args.mode === 'list')
+    readAirportConfig(args.airports)
+
   const passphrase = await ports.terminal.promptPassphrase()
   if (passphrase.length === 0)
     return finishMode({ built: true, report: [passphraseRejectedStop()] }, args.recordDirectory, ports)
@@ -120,6 +126,8 @@ async function runInventOperator(
   if (leftoverWorkDirectory())
     return finishMode({ built: true, report: [leftoverWorkDirectoryStop()] }, args.recordDirectory, ports)
 
+  const airports = readAirportConfig(args.airports)
+
   const realPassphrase = await ports.terminal.promptPassphrase()
   if (realPassphrase.length === 0)
     return finishMode({ built: true, report: [passphraseRejectedStop()] }, args.recordDirectory, ports)
@@ -140,7 +148,7 @@ async function runInventOperator(
   const parsed = await readStoredExport(opened.value)
   if (!parsed.ok)
     return finishMode({ built: true, report: parsed.lines }, args.recordDirectory, ports)
-  const invented = inventLegacyExport(parsed.export)
+  const invented = inventLegacyExport(parsed.export, airports)
   if (!invented.ok)
     return finishMode({ built: true, report: invented.lines }, args.recordDirectory, ports)
 
