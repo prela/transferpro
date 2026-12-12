@@ -63,6 +63,23 @@ const callerRow = z.object({ role: z.string() })
 const adminCountRow = z.object({ admin_count: z.coerce.number().int() })
 
 /**
+ * The next locked auth transaction throws this once, after the caller is
+ * re-read as an admin and before the member write. RLS tests use it to
+ * prove a release that already committed is left in place (ADR-0068).
+ * Production never sets it.
+ */
+let nextAuthStepFailure: Error | null = null
+
+export function failNextLockedAdminStep(error: Error = new Error('auth step failed')): void {
+  nextAuthStepFailure = error
+}
+
+/** Drops an armed auth-step failure. Tests call it so a failed case cannot leak. */
+export function clearLockedAdminStepFailure(): void {
+  nextAuthStepFailure = null
+}
+
+/**
  * Change a member's role. Admin of `organizationId` only.
  * An admin cannot change their own role; another admin must do it.
  * The last admin cannot be demoted to dispatcher or driver.
@@ -211,6 +228,13 @@ async function inLockedAdminTransaction(
         )).rows[0])
         if (!caller.success || caller.data.role !== 'admin')
           throw new MemberAccessError(STATUS_CODE[403])
+        // Consumed after the re-read, so a 403 above does not swallow a
+        // failure the test armed for a later admin call. The write in
+        // `work` does not run. The release, on the app pool, already committed.
+        const authStepFailure = nextAuthStepFailure
+        nextAuthStepFailure = null
+        if (authStepFailure)
+          throw authStepFailure
         await work(client, transaction)
       })
     }

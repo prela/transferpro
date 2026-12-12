@@ -33,6 +33,28 @@ export const changeMemberRoleBodySchema = z.object({
 export type ChangeMemberRoleBody = z.infer<typeof changeMemberRoleBodySchema>
 
 /**
+ * DELETE /api/members/:userId. `removed` is the existing flag.
+ * `released` is how many future Rides went back to unassigned, including zero.
+ */
+export const memberRemovedResultSchema = z.object({
+  removed: z.literal(true),
+  released: z.number().int().nonnegative(),
+})
+
+export type MemberRemovedResult = z.infer<typeof memberRemovedResultSchema>
+
+/**
+ * PATCH /api/members/:userId/role. `changed` is the existing flag.
+ * `released` is how many future Rides went back to unassigned, including zero.
+ */
+export const memberRoleChangedResultSchema = z.object({
+  changed: z.literal(true),
+  released: z.number().int().nonnegative(),
+})
+
+export type MemberRoleChangedResult = z.infer<typeof memberRoleChangedResultSchema>
+
+/**
  * Fixed error messages. No member email, session token, or user id in logs.
  */
 export const memberErrorKey = z.enum([

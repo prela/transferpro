@@ -31,6 +31,11 @@
  * payment is cash. A Ride with no Driver sends nothing.
  * The office can change only the Vehicle, clear the Ride, or reassign it.
  * Each of those mails a work order after the Ride is saved.
+ * Removing a member whose role is driver, or changing that role to admin
+ * or dispatcher, first releases that Driver's future assigned and accepted
+ * Rides in one app transaction (ADR-0068). The member change then runs in
+ * the existing auth transaction. Removal records no work order. A role
+ * change records no longer yours for each released Ride.
  * The office can hand a Ride to a Partner from `unassigned`, `assigned`,
  * or `accepted`. That clears a Driver and mails them no longer yours.
  * A Partner is not mailed. The office can change that Partner, take the
@@ -93,6 +98,7 @@ export { closeMailOutboxQueue, mailOutboxQueue, mailOutboxStore, startMailOutbox
 export { markNoShow, MarkNoShowInputError, NoShowTooEarlyError, RideNotNoShowError } from './infrastructure/no-show'
 export { readOfficeHome } from './infrastructure/office-home-access'
 export { recordPartnerConfirmation, RideNotAwaitingPartnerConfirmationError } from './infrastructure/partner-confirmation'
+export { lockDepartingRides, releaseDepartingDriver } from './infrastructure/release-departing-driver'
 export { changeVehicle, clearRide, reassignRide, RideNotOpenError, RideSameDriverError, RideVehicleUnchangedError } from './infrastructure/ride-change'
 export { exportRides } from './infrastructure/ride-export'
 export { listClientRideHistory, listPartnerRideHistory } from './infrastructure/ride-history'

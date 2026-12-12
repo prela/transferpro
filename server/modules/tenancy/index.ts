@@ -16,7 +16,7 @@ export type { HoldingRideInput, HoldingRideQuery } from './infrastructure/holdin
 export { InvitationAccessError } from './infrastructure/invitation'
 export { invitationEmail, mailerForApp, ResendTransportError } from './infrastructure/mailer'
 export type { ArrivalMovedNotice, FlightWillNotArriveNotice, InvitationMail, Mailer, PasswordChangedMail, PasswordResetMail } from './infrastructure/mailer'
-export { MemberAccessError } from './infrastructure/member-management'
+export { clearLockedAdminStepFailure, failNextLockedAdminStep, MemberAccessError } from './infrastructure/member-management'
 export { loadSuggestionBias, setOperatingArea } from './infrastructure/operating-area'
 export type { SetOperatingAreaInput, SuggestionBias } from './infrastructure/operating-area'
 export { OperatingAreaError, parseOperatingAreaArgs } from './infrastructure/operating-area-args'

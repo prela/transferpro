@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
 import type { Member } from '../../shared'
-import { memberListSchema } from '../../shared'
+import { memberListSchema, memberRemovedResultSchema, memberRoleChangedResultSchema } from '../../shared'
 
 const props = defineProps<{
   isAdmin: boolean
@@ -24,6 +24,8 @@ const nextRole = ref<Member['role'] | undefined>()
 const changingRole = ref(false)
 // True only after this dialog's change failed.
 const roleError = ref(false)
+// Set from the action. Zero stays hidden: the dialog already said future Rides go back.
+const releasedCount = ref(0)
 
 /** Office control: 28px on the desktop, 44px on the phone. ADR-0038. */
 const controlClass = 'h-7 min-h-7 max-lg:h-11 max-lg:min-h-11 max-lg:text-base'
@@ -71,6 +73,13 @@ const confirmingRoleMember = computed(() =>
   members.value.find(member => member.userId === confirmingRoleId.value),
 )
 
+// The sentence is only for a change that leaves driver. The same role cannot be saved.
+const leavesDriver = computed(() =>
+  confirmingRoleMember.value?.role === 'driver'
+  && nextRole.value !== undefined
+  && nextRole.value !== 'driver',
+)
+
 // X and Cancel write false. Esc and the overlay do too, except while a removal is in flight.
 const removeOpen = computed({
   get: () => confirmingRemove.value !== null,
@@ -103,12 +112,14 @@ async function confirmRole() {
     return
 
   operationError.value = null
+  releasedCount.value = 0
   changingRole.value = true
   try {
-    await $fetch(`/api/members/${userId}/role`, {
+    const changed = memberRoleChangedResultSchema.parse(await $fetch(`/api/members/${userId}/role`, {
       method: 'PATCH',
       body: { role },
-    })
+    }))
+    releasedCount.value = changed.released
     roleError.value = false
     confirmingRoleId.value = null
     notifyAuditChanged()
@@ -125,11 +136,13 @@ async function confirmRole() {
 
 async function removeMember(userId: string) {
   operationError.value = null
+  releasedCount.value = 0
   removing.value = true
   try {
-    await $fetch(`/api/members/${userId}`, {
+    const removed = memberRemovedResultSchema.parse(await $fetch(`/api/members/${userId}`, {
       method: 'DELETE',
-    })
+    }))
+    releasedCount.value = removed.released
     removeError.value = false
     confirmingRemove.value = null
     notifyAuditChanged()
@@ -214,6 +227,14 @@ onMounted(() => {
         class="mb-4"
         :description="t(operationError)"
       />
+      <UAlert
+        v-if="releasedCount > 0"
+        color="success"
+        variant="subtle"
+        role="status"
+        class="mb-4"
+        :description="t('members.releasedRides', { count: releasedCount }, releasedCount)"
+      />
       <UTable
         v-if="members.length > 0"
         :data="members"
@@ -273,6 +294,12 @@ onMounted(() => {
           </p>
           <p class="mb-4">
             {{ t('members.confirmChangeRole', { name: confirmingRoleMember?.name ?? '' }) }}
+          </p>
+          <p
+            v-if="leavesDriver"
+            class="mb-4"
+          >
+            {{ t('members.futureRidesUnassigned') }}
           </p>
           <UFormField
             :label="t('members.newRole')"
@@ -335,6 +362,12 @@ onMounted(() => {
           {{ confirmingMember.name }}
         </p>
         <p>{{ t('members.confirmRemove') }}</p>
+        <p
+          v-if="confirmingMember?.role === 'driver'"
+          class="mt-4"
+        >
+          {{ t('members.futureRidesUnassigned') }}
+        </p>
         <UAlert
           v-if="removeError && operationError"
           color="error"

@@ -157,6 +157,8 @@
     "changeRole": "Change role",
     "newRole": "New role",
     "confirmChangeRole": "The new role applies at once. {name} loses the access of the previous role.",
+    "futureRidesUnassigned": "This member's future rides go back to unassigned.",
+    "releasedRides": "{count} ride went back to unassigned. | {count} rides went back to unassigned.",
     "remove": "Remove",
     "confirmRemove": "Are you sure you want to remove this member? They will lose access immediately.",
     "confirmRemoveButton": "Yes, remove",
