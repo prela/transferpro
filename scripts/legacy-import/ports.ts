@@ -79,6 +79,48 @@ export function emptyLocationPlan(): LocationPlan {
 }
 
 /**
+ * Billing the list mode would write for a Client of kind agency or hotel.
+ * The country is HR, the VAT id is empty, and the guest-name flag is off.
+ * There is no contact person: the sheet names none (ADR-0066).
+ */
+export interface PlannedClientBilling {
+  readonly legalName: string
+  readonly country: 'HR'
+  readonly oib: string
+  readonly vatId: null
+  readonly address: string
+  readonly guestNameOnInvoice: false
+}
+
+/** A Client the business-partner rules would create. `rowId` is the review-list sequence. */
+export interface PlannedClient {
+  readonly rowId: number
+  readonly name: string
+  readonly kind: 'agency' | 'hotel' | 'individual'
+  readonly billing: PlannedClientBilling | null
+  readonly note: string | null
+}
+
+/** A Partner the same row would create. Phone and email stay in part 2, off the review list. */
+export interface PlannedPartner {
+  readonly rowId: number
+  readonly name: string
+  readonly phone: string | null
+  readonly email: string | null
+  readonly note: string | null
+}
+
+/** The resolved Clients and Partners. Empty until list mode has a set with no stop. */
+export interface ClientPartnerPlan {
+  readonly clients: readonly PlannedClient[]
+  readonly partners: readonly PlannedPartner[]
+}
+
+export function emptyClientPartnerPlan(): ClientPartnerPlan {
+  return { clients: [], partners: [] }
+}
+
+/**
  * Part 1. No personal data and no source key. The raw price zone is the
  * export's zone label, which the price-list grill still has to decide.
  */
@@ -141,6 +183,8 @@ export interface Part2 {
   readonly exportBytes: Uint8Array | null
   /** Filled by list mode. Empty until that mode has a set with no stop. */
   readonly locationPlan: LocationPlan
+  /** Filled by list mode from the business-partner rules. Empty until that set has no stop. */
+  readonly clientPartnerPlan: ClientPartnerPlan
 }
 
 export interface StagingStore {

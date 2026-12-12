@@ -1,5 +1,5 @@
 import type { Writable } from 'node:stream'
-import type { Part2, PlannedLocation, ProvenanceRecord, StagingStore } from './ports'
+import type { ClientPartnerPlan, Part2, PlannedClient, PlannedLocation, PlannedPartner, ProvenanceRecord, StagingStore } from './ports'
 import type { ReportLine } from './report'
 import { Buffer } from 'node:buffer'
 import { spawn } from 'node:child_process'
@@ -8,11 +8,13 @@ import { chmod, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/
 import { basename, dirname, join, relative, sep } from 'node:path'
 import process from 'node:process'
 import { z } from 'zod'
+import { CLIENT_KINDS } from '../../shared/index'
 import { archiveMessages, LegacyImportArchiveError } from './archive-error'
 import { isInsideCheckout, LegacyImportArgsError } from './args'
 import { csvFileName, csvPackSidecars } from './csv-export'
 import { EXPORT_ROW_COUNTS_FILE } from './export-row-counts'
 import { legacySheetNames } from './export-shape'
+import { emptyClientPartnerPlan } from './ports'
 import { parseReportLine, recordTypes } from './report'
 import { legacyImportWorkDirectory } from './work-directory'
 
@@ -385,6 +387,33 @@ const part2FileSchema = z.strictObject({
       priceZone: z.string(),
     })),
   }),
+  /**
+   * Absent on an archive written before the business-partner list.
+   * Those runs had no Client or Partner plan, so a missing key is an empty one.
+   */
+  clientPartnerPlan: z.strictObject({
+    clients: z.array(z.strictObject({
+      rowId: z.number().int().positive(),
+      name: z.string(),
+      kind: z.enum(CLIENT_KINDS),
+      billing: z.strictObject({
+        legalName: z.string(),
+        country: z.literal('HR'),
+        oib: z.string(),
+        vatId: z.null(),
+        address: z.string(),
+        guestNameOnInvoice: z.literal(false),
+      }).nullable(),
+      note: z.string().nullable(),
+    })),
+    partners: z.array(z.strictObject({
+      rowId: z.number().int().positive(),
+      name: z.string(),
+      phone: z.string().nullable(),
+      email: z.string().nullable(),
+      note: z.string().nullable(),
+    })),
+  }).optional(),
   reviewLists: z.array(z.strictObject({
     name: z.string(),
   })),
@@ -486,6 +515,9 @@ async function readPart2(contentDir: string): Promise<Part2> {
       airportIata: parsed.data.locationPlan.airportIata,
       locations: parsed.data.locationPlan.locations.map(locationRecord),
     },
+    clientPartnerPlan: parsed.data.clientPartnerPlan === undefined
+      ? emptyClientPartnerPlan()
+      : clientPartnerRecord(parsed.data.clientPartnerPlan),
   }
 }
 
@@ -525,6 +557,7 @@ async function writePart2(
       airportIata: part2.locationPlan.airportIata,
       locations: part2.locationPlan.locations.map(locationRecord),
     },
+    clientPartnerPlan: clientPartnerRecord(part2.clientPartnerPlan),
     reviewLists: part2.reviewLists.map(list => ({ name: list.name })),
     hasExport: part2.exportBytes !== null,
   }
@@ -577,6 +610,42 @@ async function writeCsvSidecars(contentDir: string, exportBytes: Uint8Array | nu
   }
 }
 
+function clientPartnerRecord(plan: ClientPartnerPlan): ClientPartnerPlan {
+  return {
+    clients: plan.clients.map(clientRecord),
+    partners: plan.partners.map(partnerRecord),
+  }
+}
+
+function clientRecord(client: PlannedClient): PlannedClient {
+  return {
+    rowId: client.rowId,
+    name: client.name,
+    kind: client.kind,
+    billing: client.billing === null
+      ? null
+      : {
+          legalName: client.billing.legalName,
+          country: client.billing.country,
+          oib: client.billing.oib,
+          vatId: null,
+          address: client.billing.address,
+          guestNameOnInvoice: false,
+        },
+    note: client.note,
+  }
+}
+
+function partnerRecord(partner: PlannedPartner): PlannedPartner {
+  return {
+    rowId: partner.rowId,
+    name: partner.name,
+    phone: partner.phone,
+    email: partner.email,
+    note: partner.note,
+  }
+}
+
 function locationRecord(location: PlannedLocation): PlannedLocation {
   return {
     name: location.name,
@@ -595,6 +664,7 @@ function blankPart2(): Part2 {
     reviewLists: [],
     exportBytes: null,
     locationPlan: { airportIata: null, locations: [] },
+    clientPartnerPlan: emptyClientPartnerPlan(),
   }
 }
 
