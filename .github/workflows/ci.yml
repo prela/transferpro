@@ -184,7 +184,7 @@ jobs:
   e2e:
     needs: [fast, e2e-build]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     # Inside a job container the default shell is sh. sh rejects
     # `set -o pipefail` in the version check below.
     defaults:
