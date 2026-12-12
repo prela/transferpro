@@ -1,0 +1,12 @@
+# Operations
+
+Documents for running Transferpro outside the app.
+
+## Index
+
+| Document | What it covers |
+| --- | --- |
+| [Preview deploy](preview.md) | Preview environment, migrations, and mail |
+| [Backup and restore](backup-restore.md) | Daily encrypted backup and a restore into a different database |
+| [Error tracking](error-tracking.md) | Where unhandled errors are sent |
+| [Legacy import](legacy-import.md) | The operator's runbook for the one-time import of a Tenant's legacy catalogue |
