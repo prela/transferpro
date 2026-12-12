@@ -23,9 +23,11 @@ concurrency:
 permissions:
   contents: read
 
+# Job limits are about 3x the observed time.
 jobs:
   fast:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -47,6 +49,7 @@ jobs:
   slow:
     needs: fast
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         # docker.io is required. An unqualified name makes the runner call
@@ -115,6 +118,7 @@ jobs:
   # for the shards. A shard downloads that artifact and does not run nuxi build.
   e2e-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -180,6 +184,7 @@ jobs:
   e2e:
     needs: [fast, e2e-build]
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     # Inside a job container the default shell is sh. sh rejects
     # `set -o pipefail` in the version check below.
     defaults:
@@ -299,6 +304,7 @@ jobs:
     needs: e2e
     if: ${{ !cancelled() && needs.e2e.result != 'skipped' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
 
