@@ -30,6 +30,12 @@ export interface LegacyImportArgs {
   /** Add encrypts this file into the archive and does not delete it. */
   readonly file?: string
   readonly recordDirectory?: string
+  /**
+   * List and invent read this file. It stays outside the checkout.
+   * Check and import do not take it: they use the IATA code that list
+   * stored on the Location plan.
+   */
+  readonly airports?: string
 }
 
 export class LegacyImportArgsError extends Error {
@@ -40,12 +46,12 @@ export class LegacyImportArgsError extends Error {
 }
 
 const USAGE = [
-  'pnpm legacy:import <list|check|import|invent|add|close> [--tenant <id>] [--server <url>] [--archive <path>] [--rehearsal-archive <path>] [--file <path>] [--record <directory>]',
+  'pnpm legacy:import <list|check|import|invent|add|close> [--tenant <id>] [--server <url>] [--archive <path>] [--rehearsal-archive <path>] [--file <path>] [--record <directory>] [--airports <path>]',
   'The password and the passphrase are read from the prompt. They are never arguments.',
   'The server is HTTPS, or localhost. The record directory is outside the checkout.',
 ].join('\n')
 
-const FLAGS = ['tenant', 'server', 'archive', 'rehearsal-archive', 'file', 'record'] as const
+const FLAGS = ['tenant', 'server', 'archive', 'rehearsal-archive', 'file', 'record', 'airports'] as const
 
 const argsSchema = z.object({
   mode: z.enum(LEGACY_IMPORT_MODES),
@@ -55,6 +61,7 @@ const argsSchema = z.object({
   rehearsalArchive: z.string().min(1).optional(),
   file: z.string().min(1).optional(),
   recordDirectory: z.string().min(1).optional(),
+  airports: z.string().min(1).optional(),
 })
 
 /**
@@ -111,6 +118,7 @@ export function parseLegacyImportArgs(argv: readonly string[]): LegacyImportArgs
     rehearsalArchive: values.get('rehearsal-archive'),
     file: values.get('file'),
     recordDirectory: values.get('record'),
+    airports: values.get('airports'),
   })
   if (!parsed.success)
     throw new LegacyImportArgsError(invalidArgumentMessage(parsed.error.issues[0]?.path[0]))
@@ -143,6 +151,18 @@ export function parseLegacyImportArgs(argv: readonly string[]): LegacyImportArgs
     throw new LegacyImportArgsError('Only invent opens a rehearsal archive.')
   }
 
+  // The spellings are configuration, not a constant in this repo. Check
+  // and import use the IATA code that list stored on the Location plan.
+  if (parsed.data.mode === 'list' || parsed.data.mode === 'invent') {
+    if (parsed.data.airports === undefined)
+      throw new LegacyImportArgsError('List and invent need an airports file.')
+    if (isInsideCheckout(parsed.data.airports))
+      throw new LegacyImportArgsError('The airports file must be outside the checkout.')
+  }
+  else if (parsed.data.airports !== undefined) {
+    throw new LegacyImportArgsError('Only list and invent read an airports file.')
+  }
+
   return parsed.data
 }
 
@@ -168,6 +188,8 @@ function invalidArgumentMessage(path: PropertyKey | undefined): string {
     return 'The file path is not valid.'
   if (path === 'recordDirectory')
     return 'The record directory is not valid.'
+  if (path === 'airports')
+    return 'The airports file is not valid.'
   return `Usage: ${USAGE}`
 }
 

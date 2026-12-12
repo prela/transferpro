@@ -8,6 +8,7 @@ import { csvPackSidecars, readCsvPack } from '../csv-export'
 import { EXPORT_ROW_COUNTS_FILE } from '../export-row-counts'
 import { bookerColumns, bookingColumns, businessPartnerColumns } from '../export-shape'
 import { emptyPart2, fakeExportSource, fakePorts, fakeStagingStore, fakeTerminal, fakeTransport } from '../fakes'
+import { inventedAirportsFile, writeAirportsFile } from '../invented-airports'
 import { normaliseLegacyText } from '../normalise'
 import { exportShapeStop } from '../report'
 import { runLegacyImport } from '../run'
@@ -55,8 +56,30 @@ function inventArgs(): string[] {
     archive,
     '--rehearsal-archive',
     rehearsal,
+    '--airports',
+    inventedAirportsFile,
   ]
 }
+
+it('invents a place the airports file does not name', async () => {
+  const file = writeAirportsFile({ iata: 'WST', spellings: ['West Strip'] })
+  const args = inventArgs()
+  args[args.indexOf('--airports') + 1] = file
+  const staging = fakeStagingStore()
+  const result = await runLegacyImport(args, fakePorts({
+    transport: fakeTransport(() => {
+      throw new Error('invent sent a request')
+    }).transport,
+    exportSource: fakeExportSource({ ok: true, export: sourceExport() }),
+    staging: staging.store,
+    terminal: fakeTerminal({}).terminal,
+  }))
+  expect(result).toEqual({ exitCode: 0, message: '', report: [] })
+  const read = readBack(staging.snapshot().part2.exportBytes)
+  expect(read.bookings[0]?.destination).not.toBe('North Field')
+  expect(read.bookings[1]?.destination).not.toBe('north field')
+  expect(read.bookings[0]?.destination).toBe(read.bookings[1]?.destination)
+})
 
 it('writes an invented export the CSV adapter can read, and does not sign in', async () => {
   const transport = fakeTransport(() => {

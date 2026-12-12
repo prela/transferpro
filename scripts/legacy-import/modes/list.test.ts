@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { LOCATION_ADDRESS_MAX_LENGTH, LOCATION_NAME_MAX_LENGTH } from '../../../shared/index'
 import { emptyPart2, fakeExportSource, fakePorts, fakeStagingStore, fakeTerminal, fakeTransport } from '../fakes'
-import { AIRPORT_IATA, LOCATION_RULES_VERSION } from '../location-rules'
+import { inventedAirport, inventedAirportsFile, writeAirportsFile } from '../invented-airports'
+import { LOCATION_RULES_VERSION } from '../location-rules'
 import { exportShapeStop } from '../report'
 import { readLocationReviewRows, writeLocationReviewRows } from '../review-list'
 import { runLegacyImport } from '../run'
@@ -74,13 +75,18 @@ function booking(input: {
   }
 }
 
-async function listed(bookings: readonly BookingRow[], part2: Partial<Part2> = {}) {
+async function listed(
+  bookings: readonly BookingRow[],
+  part2: Partial<Part2> = {},
+  airports: { readonly iata: string, readonly spellings: readonly string[] } = inventedAirport,
+) {
   const transport = fakeTransport(() => ({ status: 500, headers: {}, body: null }))
   const terminal = fakeTerminal({ password: 'prompt-secret' })
   const staging = fakeStagingStore({
     part2: { ...emptyPart2(), exportBytes, ...part2 },
   })
-  const result = await runLegacyImport(['list'], fakePorts({
+  const airportsFile = airports === inventedAirport ? inventedAirportsFile : writeAirportsFile(airports)
+  const result = await runLegacyImport(['list', '--airports', airportsFile], fakePorts({
     transport: transport.transport,
     exportSource: fakeExportSource({ ok: true, export: { bookers: [], bookings, businessPartners: [] } }),
     staging: staging.store,
@@ -130,7 +136,7 @@ it('sends no request and asks for no secret', async () => {
   expect(run.result.exitCode).toBe(0)
   expect(run.result.report).toEqual([])
   const plan = run.staging.snapshot().part2.locationPlan
-  expect(plan.airportIata).toBe(AIRPORT_IATA)
+  expect(plan.airportIata).toBe('NTH')
   expect(plan.locations).toEqual([
     { name: 'Cedar House', kind: 'hotel', address: '1 Lane', priceZone: 'South Town' },
   ])
@@ -192,7 +198,7 @@ it('uses hotel when an accommodation is present and address otherwise, and never
   expect(run.staging.snapshot().part2.locationPlan.locations).toEqual([
     { name: '1 Lane', kind: 'address', address: '1 Lane', priceZone: 'South Town' },
   ])
-  expect(run.staging.snapshot().part2.locationPlan.airportIata).toBe(AIRPORT_IATA)
+  expect(run.staging.snapshot().part2.locationPlan.airportIata).toBe('NTH')
 })
 
 it('keeps the most frequent raw price zone beside the location and not in its text', async () => {
@@ -344,6 +350,51 @@ it('lists pairs that differ only by a number for information and keeps them apar
   ])
 })
 
+it('reports a list written by the previous rules as stale and leaves the file', async () => {
+  const bookings = [
+    booking({ date: '2026-01-01', origin: 'North Town', destination: 'South Town', accommodation: 'Cedar House', address: '1 Lane' }),
+  ]
+  const first = await listed(bookings)
+  const original = listFile(first.staging.snapshot().part2)
+  // location-rules-2 hashed the export and that version, and nothing else.
+  const previous = createHash('sha256').update(exportBytes).update('\nlocation-rules-2').digest('hex')
+  const stale = withCells(original, () => null, previous)
+  const refused = await listed(bookings, { reviewLists: [{ name: 'locations.csv', bytes: stale }] })
+  expect(refused.result).toMatchObject({ exitCode: 1, report: [{ class: 'stop', reason: 'review-list-mismatch', record: 'review-list' }] })
+  expect(listFile(refused.staging.snapshot().part2)).toEqual(stale)
+  expect(refused.staging.snapshot().part2.locationPlan.locations).toEqual([])
+})
+
+it('reports a list written for another airport list as stale and leaves the file', async () => {
+  const bookings = [
+    booking({ date: '2026-01-01', origin: 'North Town', destination: 'South Town', accommodation: 'Cedar House', address: '1 Lane' }),
+  ]
+  const first = await listed(bookings)
+  const returned = listFile(first.staging.snapshot().part2)
+  const refused = await listed(
+    bookings,
+    { reviewLists: [{ name: 'locations.csv', bytes: returned }] },
+    { iata: 'WST', spellings: ['West Strip'] },
+  )
+  expect(refused.result.report).toEqual([
+    { class: 'stop', reason: 'review-list-mismatch', record: 'review-list' },
+  ])
+  expect(listFile(refused.staging.snapshot().part2)).toEqual(returned)
+})
+
+it('treats only the spellings in the airports file as the airport', async () => {
+  const run = await listed([
+    booking({ date: '2026-01-01', origin: 'North Field', destination: 'South Town', accommodation: 'North Field', address: 'Airport Road' }),
+  ], {}, { iata: 'WST', spellings: ['West Strip'] })
+  expect(run.staging.snapshot().part2.locationPlan).toEqual({
+    airportIata: null,
+    locations: [
+      { name: 'North Field', kind: 'hotel', address: 'Airport Road', priceZone: 'South Town' },
+    ],
+  })
+  expect(run.transport.requests).toEqual([])
+})
+
 it('stops on a stale list and on an invalid verdict, and does not replace the file', async () => {
   const bookings = [
     booking({ date: '2026-01-01', origin: 'North Town', destination: 'South Town', accommodation: 'Cedar House', address: '1 Lane' }),
@@ -389,13 +440,26 @@ it('stops when a resolved name or address is over the route limit, without repea
   expect(JSON.stringify(addressed.result.report)).not.toContain(longAddress)
 })
 
-it('carries a fingerprint of the export bytes and the rules version', async () => {
-  const run = await listed([
+it('carries a fingerprint of the export bytes, the rules version, and the airport list', async () => {
+  const bookings = [
     booking({ date: '2026-01-01', origin: 'North Town', destination: 'South Town', accommodation: 'Cedar House', address: '1 Lane' }),
-  ])
-  const expected = createHash('sha256').update(exportBytes).update(`\n${LOCATION_RULES_VERSION}`).digest('hex')
+  ]
+  const run = await listed(bookings)
+  // 'North Field' normalises to this spelling. The hash is the spec's, not a call back into the rules.
+  const expected = createHash('sha256').update(exportBytes).update(`\n${LOCATION_RULES_VERSION}\nNTH\nnorth field`).digest('hex')
   const table = readLocationReviewRows(listFile(run.staging.snapshot().part2))
   expect(table?.fingerprint).toBe(expected)
+
+  const reversed = { iata: 'NTH', spellings: ['West Strip', 'North Field'] as const }
+  const forward = { iata: 'NTH', spellings: ['North Field', 'West Strip'] as const }
+  const left = await listed(bookings, {}, reversed)
+  const right = await listed(bookings, {}, forward)
+  const shared = createHash('sha256').update(exportBytes).update(`\n${LOCATION_RULES_VERSION}\nNTH\nnorth field\nwest strip`).digest('hex')
+  expect(readLocationReviewRows(listFile(left.staging.snapshot().part2))?.fingerprint).toBe(shared)
+  expect(readLocationReviewRows(listFile(right.staging.snapshot().part2))?.fingerprint).toBe(shared)
+
+  const sameLabel = await listed(bookings, {}, { iata: 'nth', spellings: ['North-Field', 'NORTH FIELD'] })
+  expect(readLocationReviewRows(listFile(sameLabel.staging.snapshot().part2))?.fingerprint).toBe(expected)
 
   const other = await listed([
     booking({ date: '2026-01-01', origin: 'North Town', destination: 'South Town', accommodation: 'Cedar House', address: '1 Lane' }),
@@ -438,7 +502,7 @@ it('does not write a list when the export shape is a stop', async () => {
   const transport = fakeTransport(() => ({ status: 500, headers: {}, body: null }))
   const staging = fakeStagingStore({ part2: { ...emptyPart2(), exportBytes } })
   const before = staging.snapshot()
-  const result = await runLegacyImport(['list'], fakePorts({
+  const result = await runLegacyImport(['list', '--airports', inventedAirportsFile], fakePorts({
     transport: transport.transport,
     exportSource: fakeExportSource({ ok: false, lines: [exportShapeStop({ fault: 'invalid' })] }),
     staging: staging.store,

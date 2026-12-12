@@ -11,7 +11,8 @@ The password and the passphrase are prompts. They are never an argument, an envi
 ```sh
 pnpm legacy:import <list|check|import|invent|add|close> \
   [--tenant <id>] [--server <url>] [--archive <path>] \
-  [--rehearsal-archive <path>] [--file <path>] [--record <directory>]
+  [--rehearsal-archive <path>] [--file <path>] [--record <directory>] \
+  [--airports <path>]
 ```
 
 `<id>` is the target Tenant's id. `<url>` is HTTPS, or HTTP on localhost only, and it carries no user and no password. `<archive>`, `<rehearsal-archive>`, and `<record>` are outside the checkout. The archive is also outside any cloud drive.
@@ -65,15 +66,15 @@ Pass the archive the broken run opened. With no leftover, the command prints `Th
 `list` produces the review lists. It does not sign in and it sends no request.
 
 ```sh
-pnpm legacy:import list --archive <archive> --record <record-directory>
+pnpm legacy:import list --archive <archive> --record <record-directory> --airports <path>
 ```
 
-It reads the export the archive holds and writes `locations.csv` and `business-partners.csv` into the archive. It reads verdicts from those same two files. A list that no longer matches the export and the rules it was made from is a stop, and that file is left unchanged.
+It reads the export the archive holds and writes `locations.csv` and `business-partners.csv` into the archive. It reads verdicts from those same two files. A list that no longer matches the export and the rules it was made from is a stop, and that file is left unchanged. The rules include the airports file, so a list written before that file was set, or for a different file, is the same stop.
 
 `invent` builds the invented export. It does not sign in and it sends no request.
 
 ```sh
-pnpm legacy:import invent --archive <archive> --rehearsal-archive <rehearsal-archive> --record <record-directory>
+pnpm legacy:import invent --archive <archive> --rehearsal-archive <rehearsal-archive> --record <record-directory> --airports <path>
 ```
 
 The two paths are different archives, both outside the checkout. The command reads the real archive and changes nothing in it. It writes the invented export into the rehearsal archive. The rehearsal passphrase is asked once when that archive exists, and twice when this command creates it. A real value of a free-text or identifying column in the output is a stop, and the rehearsal archive is not written.
@@ -96,7 +97,7 @@ The write order is Locations, then Partners, then Clients. A Location or a Partn
 
 ADR-0066 imports Locations and records from the business-partner sheet. `check` signs in and reads the Tenant's Locations, Partners (archived included), and Clients. `import` creates Locations, then Partners, then Clients, and only when the check has no stop. A Partner is one request. A Client is the create, then the billing details, then the Client note. `list` writes the business-partner review list and resolves its verdicts. A blank verdict on a row that has a booking is a Client of kind agency on that list, and `import` creates that Client.
 
-ADR-0067: the export enters the archive through `add`, and the script reads it. As built, `add` stores the file under its base name. `list` and `invent` read the export held in part 2, and a missing export stops them with reason `export-shape`. `invent` is what writes that export, into the rehearsal archive. `check` and `import` read the Location plan and the Client and Partner plan `list` stored in part 2. They do not read the export. A plan with no airport code stops them with reason `airport-not-found`. The review lists stay in part 2 under `locations.csv` and `business-partners.csv`. `list` reads the verdicts from those files. There is no command that copies a file out of the archive, and `add` does not replace those two files.
+ADR-0067: the export enters the archive through `add`, and the script reads it. As built, `add` stores the file under its base name. `list` and `invent` read the export held in part 2, and a missing export stops them with reason `export-shape`. `invent` is what writes that export, into the rehearsal archive. `check` and `import` read the Location plan and the Client and Partner plan `list` stored in part 2. They do not read the export. A plan with no airport code stops them with reason `airport-not-found`. The review lists stay in part 2 under `locations.csv` and `business-partners.csv`. `list` reads the verdicts from those files. There is no command that copies a file out of the archive, and `add` does not replace those two files. `list` and `invent` also read the airports file named by `--airports`. That file is not in the archive.
 
 ## Review lists
 
@@ -118,25 +119,39 @@ A review list is a CSV. The script reads the row id and the verdict columns. Eve
 
 An invalid verdict stops the check with the row id and the reason.
 
+## The airports file
+
+`list` and `invent` read `--airports`. Check and import do not: they use the IATA code `list` stored on the Location plan. The file is JSON, outside the checkout, and it is not committed. It names the one airport the office entered, and every spelling of that airport in the export:
+
+```json
+{
+  "iata": "<the three-letter code on that Location>",
+  "spellings": ["<one spelling>", "<another spelling>"]
+}
+```
+
+The code is the one on the airport Location. A spelling is a label the export uses for that airport, in the origin, the destination, the accommodation, or the address. The rules match a spelling after the same normalisation as a Location name, so case and punctuation do not need a second line. One airport, the one ADR-0066 looks up by its code. A second airport is a new decision.
+
 ## Before the import
 
 1. The pilot Tenant exists on production. Its slug is not `demo`. It has a first Admin. The rehearsal Tenant is a Tenant of its own on preview, and it is not the demo Tenant.
 2. The Admin invites the operator as Dispatcher. The operator's account is a Member of the target Tenant only, on preview and on production.
 3. The office enters the airport by hand, with its IATA code. The script never creates a Location of kind `airport`. A missing airport stops the import.
-4. The owner confirms which computer holds the archive, and confirms that its disk is encrypted, by reading the setting.
-5. Agree the encryption tool with the pilot Tenant before a review list is sent. A list goes as an encrypted file. The passphrase goes by another channel, and the list comes back the same way.
-6. Put the export file into the archive with `add`. The command prints `The plain original is still there.`
-7. Delete every other copy of the export, the plain original included. Each deletion waits for the owner's confirmation, and each is recorded with its date.
-8. The owner reads the production proxy's limits. Requests go one at a time. A retry runs only on 429, 502, 503, and 504, at most three times, and honours `Retry-After` up to 60 seconds. A longer wait is a stop.
-9. Run `list` on the archive whose part 2 holds the export, and put the verdicts into `locations.csv` and `business-partners.csv`. `list` reads those files on the next run.
-10. Tell the office to enter no Location, Client, or Partner while the import runs. The office's working instructions stay outside this repo.
+4. Write the airports file, outside the checkout, from that code and the export's spellings of that airport. `invent` and `list` both take that same file. It is not committed.
+5. The owner confirms which computer holds the archive, and confirms that its disk is encrypted, by reading the setting.
+6. Agree the encryption tool with the pilot Tenant before a review list is sent. A list goes as an encrypted file. The passphrase goes by another channel, and the list comes back the same way.
+7. Put the export file into the archive with `add`. The command prints `The plain original is still there.`
+8. Delete every other copy of the export, the plain original included. Each deletion waits for the owner's confirmation, and each is recorded with its date.
+9. The owner reads the production proxy's limits. Requests go one at a time. A retry runs only on 429, 502, 503, and 504, at most three times, and honours `Retry-After` up to 60 seconds. A longer wait is a stop.
+10. Run `list` on the archive whose part 2 holds the export, with the airports file, and put the verdicts into `locations.csv` and `business-partners.csv`. `list` reads those files on the next run.
+11. Tell the office to enter no Location, Client, or Partner while the import runs. The office's working instructions stay outside this repo.
 
 ## Rehearsal on preview
 
 The writes are rehearsed on preview, in the rehearsal Tenant, with the invented export. No real row reaches a server before the check against production and the import itself. No test Transfer is created in the pilot Tenant on production. The office practises on preview with invented bookings, typed by hand. `invent` reads the export held in the real archive's part 2. After `add` alone that export is missing, and `invent` stops with `export-shape`.
 
-1. `invent`, with the real archive and the rehearsal archive. It reads the export held in the real archive's part 2 and writes the invented export into the rehearsal archive.
-2. `list` on the rehearsal archive. Then `check`, then `import`, with that same archive, the rehearsal Tenant's id, and the preview server. `list` takes no `--tenant` and no `--server`. `import` needs `--record`.
+1. `invent`, with the real archive, the rehearsal archive, and the airports file. It reads the export held in the real archive's part 2 and writes the invented export into the rehearsal archive. A spelling in the airports file is carried over when it is an origin or a destination. Every other place name is invented.
+2. `list` on the rehearsal archive, with that same airports file. Then `check`, then `import`, with that same archive, the rehearsal Tenant's id, and the preview server. `list` takes no `--tenant` and no `--server`. `check` and `import` take no `--airports`. `import` needs `--record`.
 3. Interrupt one `import` after it has created a Location, or after a Client's create and before its billing details. The script signs out and closes the archive. If `scripts/legacy-import/.work` remains, run `close` on the rehearsal archive, then run the same `import` again. The second run skips what the first created. A Client is not created again: only the billing details or the Client note that is still missing is written. Nothing is doubled.
 4. Read the report. Keep the rehearsal's part 1 and report in the rehearsal's record directory. The rehearsal's archive is never the real archive.
 
@@ -185,6 +200,7 @@ These deletions happen only on the owner's explicit confirmation. Record each on
 
 - Every copy of the export other than the one archive, including the plain original `add` left in place.
 - Every copy of a review list that travelled, as soon as the verdicts are in the archive.
+- The airports file. It holds the export's spellings of the airport. It is not committed.
 - Part 2 itself, by the deadline above.
 
 Deleting a file does not remove its content from the disk. The encrypted disk is what covers that. After part 2 is deleted, the script no longer knows which records it created, and a later import of another file is a new decision.

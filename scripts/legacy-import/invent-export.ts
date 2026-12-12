@@ -1,9 +1,9 @@
+import type { AirportConfig } from './airport-config'
 import type { BookerRow, BookingRow, BusinessPartnerRow, LegacyExport } from './export-model'
 import type { ExportColumn } from './export-shape'
 import type { ReportLine } from './report'
 import { readCsvPack, writeCsvPack } from './csv-export'
 import { bookerColumns, bookingColumns, businessPartnerColumns } from './export-shape'
-import { AIRPORT_SPELLINGS } from './location-rules'
 import { normaliseLegacyText } from './normalise'
 import { exportShapeStop, parseReportLine } from './report'
 
@@ -15,8 +15,9 @@ import { exportShapeStop, parseReportLine } from './report'
  *
  * Carried over, unchanged: the headers (the CSV writer emits the reviewed
  * ones), a column whose cells are a fixed set of codes, and a fixed value
- * the location rules depend on. That value is an airport spelling, and
- * only in the origin and the destination. Numbers and dates are invented.
+ * the location rules depend on. That value is an airport spelling from the
+ * operator's list, and only in the origin and the destination. Numbers and
+ * dates are invented.
  * A clock stays `HH:MM` and is invented too, so the cell quirk survives.
  *
  * Free text and identifying cells are compared with the source. A match,
@@ -39,8 +40,6 @@ const NUMBER_TRIES = 10_000
 const DATE_TRIES = 10_000
 const CLOCK_MINUTES = 24 * 60
 const CLOCK = /^\d{2}:\d{2}$/
-
-const airportNormalised = new Set(AIRPORT_SPELLINGS.map(normaliseLegacyText))
 
 type CellValue = string | number | null
 type CellRow = Record<string, CellValue>
@@ -69,14 +68,17 @@ export type InventedExport
   = | { readonly ok: true, readonly pack: Uint8Array }
     | { readonly ok: false, readonly lines: readonly ReportLine[] }
 
-export function inventLegacyExport(source: LegacyExport): InventedExport {
-  const state = collect(source)
+export function inventLegacyExport(source: LegacyExport, airports: AirportConfig): InventedExport {
+  // The same normalised set the location rules match on, so a spelling the
+  // rehearsal keeps is still the airport when list runs on this export.
+  const labels = new Set(airports.spellings.map(normaliseLegacyText))
+  const state = collect(source, labels)
   const invented: LegacyExport = {
-    bookers: inventSheet<BookerRow>(bookerColumns, source.bookers, state),
-    bookings: inventSheet<BookingRow>(bookingColumns, source.bookings, state),
-    businessPartners: inventSheet<BusinessPartnerRow>(businessPartnerColumns, source.businessPartners, state),
+    bookers: inventSheet<BookerRow>(bookerColumns, source.bookers, state, labels),
+    bookings: inventSheet<BookingRow>(bookingColumns, source.bookings, state, labels),
+    businessPartners: inventSheet<BusinessPartnerRow>(businessPartnerColumns, source.businessPartners, state, labels),
   }
-  if (leaked(invented, state))
+  if (leaked(invented, state, labels))
     return { ok: false, lines: [matchedStop()] }
   const pack = writeCsvPack(invented)
   const read = readCsvPack(pack)
@@ -99,7 +101,7 @@ const sheetColumns = [
   { key: 'businessPartners', columns: businessPartnerColumns },
 ] as const
 
-function collect(source: LegacyExport): InventState {
+function collect(source: LegacyExport, labels: ReadonlySet<string>): InventState {
   const forbidden = new Set<string>()
   const sourceNumbers = new Set<number>()
   const sourceDates = new Set<string>()
@@ -113,7 +115,7 @@ function collect(source: LegacyExport): InventState {
       sourceDates.add(value)
     if (roleOf(column) === 'clock' && CLOCK.test(value))
       sourceClocks.add(value)
-    if (!identifying(column, value))
+    if (!identifying(column, value, labels))
       return
     for (const piece of pieces(column, value)) {
       if (piece.length > 0)
@@ -148,11 +150,12 @@ function inventSheet<Row extends CellRow>(
   columns: readonly ExportColumn[],
   rows: readonly Row[],
   state: InventState,
+  labels: ReadonlySet<string>,
 ): Row[] {
   return rows.map((row) => {
     const next = { ...row }
     for (const column of columns)
-      next[column.property as keyof Row] = inventValue(column, cellOf(row, column.property), state) as Row[keyof Row]
+      next[column.property as keyof Row] = inventValue(column, cellOf(row, column.property), state, labels) as Row[keyof Row]
     return next
   })
 }
@@ -169,12 +172,12 @@ function visit(
   }
 }
 
-function leaked(invented: LegacyExport, state: InventState): boolean {
+function leaked(invented: LegacyExport, state: InventState, labels: ReadonlySet<string>): boolean {
   if (state.failed)
     return true
   let match = false
   visit(invented, (column, value) => {
-    if (typeof value !== 'string' || !identifying(column, value))
+    if (typeof value !== 'string' || !identifying(column, value, labels))
       return
     for (const piece of pieces(column, value)) {
       if (piece.length > 0 && blocked(piece, state))
@@ -200,18 +203,18 @@ function roleOf(column: ExportColumn): Role {
   return 'text'
 }
 
-function carriedPlace(column: ExportColumn, value: string): boolean {
+function carriedPlace(column: ExportColumn, value: string, labels: ReadonlySet<string>): boolean {
   if (column.property !== 'origin' && column.property !== 'destination')
     return false
-  return airportNormalised.has(normaliseLegacyText(value))
+  return labels.has(normaliseLegacyText(value))
 }
 
-function identifying(column: ExportColumn, value: string): boolean {
+function identifying(column: ExportColumn, value: string, labels: ReadonlySet<string>): boolean {
   if (roleOf(column) === 'clock' && CLOCK.test(value))
     return false
   if (roleOf(column) !== 'text')
     return false
-  return !carriedPlace(column, value)
+  return !carriedPlace(column, value, labels)
 }
 
 /**
@@ -226,7 +229,7 @@ function pieces(column: ExportColumn, value: string): readonly string[] {
   return [value]
 }
 
-function inventValue(column: ExportColumn, value: CellValue, state: InventState): CellValue {
+function inventValue(column: ExportColumn, value: CellValue, state: InventState, labels: ReadonlySet<string>): CellValue {
   if (value === null || state.failed)
     return value
   const role = roleOf(column)
@@ -242,7 +245,7 @@ function inventValue(column: ExportColumn, value: CellValue, state: InventState)
     return value
   if (role === 'clock' && CLOCK.test(value))
     return inventClock(value, state)
-  if (carriedPlace(column, value))
+  if (carriedPlace(column, value, labels))
     return value
   return inventProse(column, value, state)
 }

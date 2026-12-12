@@ -1,3 +1,4 @@
+import type { AirportConfig } from './airport-config'
 import type { BookingRow } from './export-model'
 import type { LocationPlan, PlannedLocation } from './ports'
 import type { ReportLine } from './report'
@@ -10,13 +11,15 @@ import { parseReportLine } from './report'
 import { readLocationReviewRows, writeLocationReviewRows } from './review-list'
 
 /**
- * Location rules (ADR-0066). Pure: the same bookings and the same verdicts
- * always produce the same set. Nothing here reads a port.
+ * Location rules (ADR-0066). Pure: the same bookings, the same verdicts,
+ * and the same airport list always produce the same set. Nothing here
+ * reads a port or a file. The caller passes the operator's airport list.
  *
- * Airport spellings are a closed list of fixed labels the rules depend on
- * (ADR-0067). They are invented. The pilot's own spellings are not a row
- * of the export and are not copied here. Replace the list and bump
- * {@link LOCATION_RULES_VERSION} before the import.
+ * That list names the one airport the office entered, by its IATA code,
+ * and every spelling the export uses for it. Those spellings stay in the
+ * operator's file. They are not copied into this module. The fingerprint
+ * covers the export, {@link LOCATION_RULES_VERSION}, and that list, so a
+ * review list from location-rules-2, or from a different list, is stale.
  *
  * A pair might be one place when the normalised addresses are equal and
  * the names are not. One name with several addresses is the verdict group.
@@ -31,16 +34,37 @@ import { readLocationReviewRows, writeLocationReviewRows } from './review-list'
  * the address.
  */
 
-export const LOCATION_RULES_VERSION = 'location-rules-2'
+export const LOCATION_RULES_VERSION = 'location-rules-3'
 
-export const AIRPORT_IATA = 'NTH'
+/**
+ * One airport's labels, already checked. `labels` are the normalised
+ * spellings. An empty string is never a label: the file reader refuses it.
+ */
+interface AirportMatch {
+  readonly iata: string
+  readonly labels: ReadonlySet<string>
+}
 
-export const AIRPORT_SPELLINGS = ['North Field'] as const
+/**
+ * The export, the rules version, and the airport list. Spellings are
+ * normalised and sorted, so the order in the file does not change the
+ * fingerprint. A list written at location-rules-2 hashed only the export
+ * and that version, and does not match.
+ */
+export function locationRulesFingerprint(exportBytes: Uint8Array, airports: AirportConfig): string {
+  return createHash('sha256').update(exportBytes).update(`\n${rulesIdentity(airports)}`).digest('hex')
+}
 
-const airportNormalised = new Set(AIRPORT_SPELLINGS.map(normaliseLegacyText))
+function rulesIdentity(airports: AirportConfig): string {
+  const labels = [...new Set(airports.spellings.map(normaliseLegacyText))].filter(label => label !== '').sort(compareText)
+  return `${LOCATION_RULES_VERSION}\n${airports.iata}\n${labels.join('\n')}`
+}
 
-export function locationRulesFingerprint(exportBytes: Uint8Array): string {
-  return createHash('sha256').update(exportBytes).update(`\n${LOCATION_RULES_VERSION}`).digest('hex')
+function airportMatch(airports: AirportConfig): AirportMatch {
+  return {
+    iata: airports.iata,
+    labels: new Set(airports.spellings.map(normaliseLegacyText)),
+  }
 }
 
 export interface LocationRulesOutcome {
@@ -97,16 +121,18 @@ export function resolveLocationRules(input: {
   readonly bookings: readonly BookingRow[]
   readonly exportBytes: Uint8Array
   readonly returned: Uint8Array | null
+  readonly airports: AirportConfig
 }): LocationRulesOutcome {
-  const fingerprint = locationRulesFingerprint(input.exportBytes)
-  const { drafts, sawAirport } = placesFrom(input.bookings)
+  const match = airportMatch(input.airports)
+  const fingerprint = locationRulesFingerprint(input.exportBytes, input.airports)
+  const { drafts, sawAirport } = placesFrom(input.bookings, match)
   const questions = questionsFrom(drafts)
-  const read = readVerdicts(input.returned, fingerprint, questions)
+  const read = readVerdicts(input.returned, fingerprint, questions, match)
   if (!read.ok)
     return { lines: read.lines, listBytes: null, plan: emptyLocationPlan() }
 
   const listBytes = writeLocationReviewRows(fingerprint, questions.map(question => reviewRow(question, fingerprint, read.verdicts.get(question.rowId))))
-  const applied = applyVerdicts(drafts, questions, read.verdicts)
+  const applied = applyVerdicts(drafts, questions, read.verdicts, match)
   if (!applied.ok)
     return { lines: applied.lines, listBytes: null, plan: emptyLocationPlan() }
 
@@ -125,20 +151,20 @@ export function resolveLocationRules(input: {
   return {
     lines: reports,
     listBytes,
-    plan: toPlan(unique, sawAirport),
+    plan: toPlan(unique, sawAirport, match),
   }
 }
 
-function placesFrom(bookings: readonly BookingRow[]): { readonly drafts: readonly Draft[], readonly sawAirport: boolean } {
+function placesFrom(bookings: readonly BookingRow[], match: AirportMatch): { readonly drafts: readonly Draft[], readonly sawAirport: boolean } {
   let sawAirport = false
   const hits = new Map<string, SpellingTally[]>()
   for (const booking of bookings) {
-    if (endpointIsAirport(booking))
+    if (endpointIsAirport(booking, match))
       sawAirport = true
-    const place = placeOf(booking)
+    const place = placeOf(booking, match)
     if (place === null)
       continue
-    const hit: Hit = { ...place, date: booking.bookingDate, zone: zoneOf(booking) }
+    const hit: Hit = { ...place, date: booking.bookingDate, zone: zoneOf(booking, match) }
     const bucket = hits.get(placeKey(place.name, place.address)) ?? []
     const spelling = spellingKey(hit)
     const existing = bucket.find(entry => spellingKey(entry.hit) === spelling)
@@ -246,6 +272,7 @@ function readVerdicts(
   returned: Uint8Array | null,
   fingerprint: string,
   questions: readonly Question[],
+  match: AirportMatch,
 ): { readonly ok: true, readonly verdicts: ReadonlyMap<number, CellVerdict> } | { readonly ok: false, readonly lines: readonly ReportLine[] } {
   if (returned === null)
     return { ok: true, verdicts: new Map() }
@@ -257,7 +284,7 @@ function readVerdicts(
   const verdicts = new Map<number, CellVerdict>()
   const invalid: number[] = []
   for (const row of table.rows) {
-    const parsed = parseCell(row)
+    const parsed = parseCell(row, match)
     if (parsed === null) {
       invalid.push(0)
       continue
@@ -310,6 +337,7 @@ function applyVerdicts(
   drafts: readonly Draft[],
   questions: readonly Question[],
   verdicts: ReadonlyMap<number, CellVerdict>,
+  match: AirportMatch,
 ): { readonly ok: true, readonly drafts: readonly Draft[] } | { readonly ok: false, readonly lines: readonly ReportLine[] } {
   const touched = new Map<string, number>()
   const overlap: number[] = []
@@ -333,7 +361,7 @@ function applyVerdicts(
     const cell = verdicts.get(question.rowId)
     if (cell?.kind !== 'merge')
       continue
-    if (isAirportLabel(cell.name))
+    if (isAirportLabel(match, cell.name))
       return { ok: false, lines: [verdictInvalid(question.rowId)] }
     const left = current.get(question.leftKey)
     const right = current.get(question.rightKey)
@@ -349,7 +377,7 @@ function applyVerdicts(
     if (first === undefined || first.kind === 'empty')
       continue
     if (first.kind === 'one') {
-      if (isAirportLabel(first.name))
+      if (isAirportLabel(match, first.name))
         return { ok: false, lines: [verdictInvalid(first.rowId)] }
       const found = members.map(member => current.get(member.memberKey))
       if (found.includes(undefined))
@@ -362,7 +390,7 @@ function applyVerdicts(
     for (const member of members) {
       const cell = verdicts.get(member.rowId)
       const draft = current.get(member.memberKey)
-      if (cell?.kind !== 'different' || draft === undefined || isAirportLabel(cell.name))
+      if (cell?.kind !== 'different' || draft === undefined || isAirportLabel(match, cell.name))
         return { ok: false, lines: [verdictInvalid(member.rowId)] }
       current.delete(member.memberKey)
       current = putDraft(current, { ...draft, name: cell.name })
@@ -423,7 +451,7 @@ function keptSeparate(questions: readonly Question[], verdicts: ReadonlyMap<numb
   }))
 }
 
-function toPlan(drafts: readonly Draft[], sawAirport: boolean): LocationPlan {
+function toPlan(drafts: readonly Draft[], sawAirport: boolean, match: AirportMatch): LocationPlan {
   const locations: PlannedLocation[] = [...drafts]
     .sort((a, b) => compareText(draftKey(a), draftKey(b)))
     .map(draft => ({
@@ -432,7 +460,7 @@ function toPlan(drafts: readonly Draft[], sawAirport: boolean): LocationPlan {
       address: draft.address,
       priceZone: pickZone(draft.zones),
     }))
-  return { airportIata: sawAirport ? AIRPORT_IATA : null, locations }
+  return { airportIata: sawAirport ? match.iata : null, locations }
 }
 
 function reviewRow(question: Question, fingerprint: string, verdict: CellVerdict | undefined): LocationReviewRow {
@@ -452,7 +480,7 @@ function reviewRow(question: Question, fingerprint: string, verdict: CellVerdict
   }
 }
 
-function parseCell(row: LocationReviewRow): CellVerdict | null {
+function parseCell(row: LocationReviewRow, match: AirportMatch): CellVerdict | null {
   if (!/^[1-9]\d*$/.test(row.rowId))
     return null
   const rowId = Number(row.rowId)
@@ -463,9 +491,9 @@ function parseCell(row: LocationReviewRow): CellVerdict | null {
   const address = addressText === '' ? null : addressText
   if (verdict === '' && name === '' && addressText === '' && placeName === '')
     return { rowId, kind: 'empty', name: '', address: null }
-  if ((verdict === 'merge' || verdict === 'one') && name !== '' && placeName === '' && !isAirportLabel(name))
+  if ((verdict === 'merge' || verdict === 'one') && name !== '' && placeName === '' && !isAirportLabel(match, name))
     return { rowId, kind: verdict, name, address }
-  if (verdict === 'different' && placeName !== '' && name === '' && addressText === '' && !isAirportLabel(placeName))
+  if (verdict === 'different' && placeName !== '' && name === '' && addressText === '' && !isAirportLabel(match, placeName))
     return { rowId, kind: 'different', name: placeName, address: null }
   return { rowId, kind: 'invalid', name: '', address: null }
 }
@@ -569,19 +597,19 @@ function sameAddress(left: Draft, right: Draft): boolean {
   return normaliseLegacyText(left.address ?? '') === normaliseLegacyText(right.address ?? '')
 }
 
-function endpointIsAirport(booking: BookingRow): boolean {
-  return isAirportLabel(booking.origin) || isAirportLabel(booking.destination) || isAirportLabel(booking.accommodation) || isAirportLabel(booking.address)
+function endpointIsAirport(booking: BookingRow, match: AirportMatch): boolean {
+  return isAirportLabel(match, booking.origin) || isAirportLabel(match, booking.destination) || isAirportLabel(match, booking.accommodation) || isAirportLabel(match, booking.address)
 }
 
-function placeOf(booking: BookingRow): { readonly name: string, readonly address: string | null, readonly kind: 'hotel' | 'address' } | null {
+function placeOf(booking: BookingRow, match: AirportMatch): { readonly name: string, readonly address: string | null, readonly kind: 'hotel' | 'address' } | null {
   const accommodation = blank(booking.accommodation)
   const address = blank(booking.address)
   if (accommodation !== null) {
-    if (isAirportLabel(accommodation))
+    if (isAirportLabel(match, accommodation))
       return null
     return { name: accommodation, address, kind: 'hotel' }
   }
-  if (address !== null && !isAirportLabel(address))
+  if (address !== null && !isAirportLabel(match, address))
     return { name: address, address, kind: 'address' }
   return null
 }
@@ -591,11 +619,11 @@ function placeOf(booking: BookingRow): { readonly name: string, readonly address
  * destination: that is the end where the stay is. Two airport ends have
  * no zone. The raw text is kept, not the normalised form.
  */
-function zoneOf(booking: BookingRow): string {
+function zoneOf(booking: BookingRow, match: AirportMatch): string {
   const origin = blank(booking.origin) ?? ''
   const destination = blank(booking.destination) ?? ''
-  const originAirport = isAirportLabel(origin)
-  const destinationAirport = isAirportLabel(destination)
+  const originAirport = isAirportLabel(match, origin)
+  const destinationAirport = isAirportLabel(match, destination)
   if (originAirport === destinationAirport)
     return destinationAirport ? '' : destination
   return originAirport ? destination : origin
@@ -628,9 +656,9 @@ function pickZone(zones: readonly ZoneObs[]): string {
   return winner
 }
 
-function isAirportLabel(value: string | null): boolean {
+function isAirportLabel(match: AirportMatch, value: string | null): boolean {
   const text = blank(value)
-  return text !== null && airportNormalised.has(normaliseLegacyText(text))
+  return text !== null && match.labels.has(normaliseLegacyText(text))
 }
 
 function blank(value: string | null): string | null {

@@ -1,11 +1,12 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import { LegacyImportArgsError, parseLegacyImportArgs } from './args'
 import { commandPorts, LegacyImportPortError } from './command-ports'
 import { fakeTerminal } from './fakes'
+import { inventedAirportsFile } from './invented-airports'
 import { runAdd } from './modes/add'
 import { runCheck } from './modes/check'
 import { runClose } from './modes/close'
@@ -23,6 +24,7 @@ const tenantId = '11111111-1111-4111-8111-111111111111'
 const server = 'https://import.example.test'
 const archive = join(resolve('..'), 'legacy-import-archive.gpg')
 const record = join(resolve('..'), 'legacy-import-record')
+const airports = join(resolve('..'), 'airports.json')
 
 it('parses the mode, the tenant, the server, the archive, and the record directory', () => {
   expect(parseLegacyImportArgs([
@@ -57,7 +59,10 @@ it('parses the mode, the tenant, the server, the archive, and the record directo
     recordDirectory: record,
   })
 
-  expect(parseLegacyImportArgs(['list'])).toEqual({ mode: 'list' })
+  expect(parseLegacyImportArgs(['list', '--airports', airports])).toEqual({ mode: 'list', airports })
+  expect(() => parseLegacyImportArgs(['list'])).toThrow('List and invent need an airports file.')
+  expect(() => parseLegacyImportArgs(['check', '--airports', airports])).toThrow('Only list and invent read an airports file.')
+  expect(() => parseLegacyImportArgs(['list', '--airports', '.'])).toThrow('The airports file must be outside the checkout.')
 
   const file = join(resolve('..'), 'plain.csv')
   const rehearsal = join(resolve('..'), 'rehearsal-archive.gpg')
@@ -66,11 +71,13 @@ it('parses the mode, the tenant, the server, the archive, and the record directo
     archive,
     file,
   })
-  expect(parseLegacyImportArgs(['invent', '--archive', archive, '--rehearsal-archive', rehearsal])).toEqual({
+  expect(parseLegacyImportArgs(['invent', '--archive', archive, '--rehearsal-archive', rehearsal, '--airports', airports])).toEqual({
     mode: 'invent',
     archive,
     rehearsalArchive: rehearsal,
+    airports,
   })
+  expect(() => parseLegacyImportArgs(['invent', '--archive', archive, '--rehearsal-archive', rehearsal])).toThrow('List and invent need an airports file.')
 })
 
 it('refuses a password or a passphrase without repeating the value', () => {
@@ -115,8 +122,8 @@ it('refuses an unknown flag, a repeated flag, a bad tenant, a bad server, and a 
   catch (error) {
     expect((error as Error).message).not.toContain('slice615-server-secret')
   }
-  expect(parseLegacyImportArgs(['list', '--server', 'http://localhost:3000']).server).toBe('http://localhost:3000')
-  expect(parseLegacyImportArgs(['list', '--server', 'https://import.example.test']).server).toBe('https://import.example.test')
+  expect(parseLegacyImportArgs(['list', '--server', 'http://localhost:3000', '--airports', airports]).server).toBe('http://localhost:3000')
+  expect(parseLegacyImportArgs(['list', '--server', 'https://import.example.test', '--airports', airports]).server).toBe('https://import.example.test')
   expect(() => parseLegacyImportArgs(['list', '--record', LEGACY_IMPORT_WORK_DIRECTORY])).toThrow('The record directory must be outside the checkout.')
   expect(() => parseLegacyImportArgs(['list', '--record', '.'])).toThrow('The record directory must be outside the checkout.')
   expect(() => parseLegacyImportArgs(['add', '--archive', LEGACY_IMPORT_WORK_DIRECTORY, '--file', record])).toThrow('The archive path must be outside the checkout.')
@@ -146,6 +153,8 @@ it('invent is built and reads the export instead of answering not built yet', as
     archive,
     '--rehearsal-archive',
     rehearsal,
+    '--airports',
+    inventedAirportsFile,
   ], commandPorts())).rejects.toBeInstanceOf(LegacyImportPortError)
 })
 
@@ -186,7 +195,32 @@ it('the command entry runs with no env file and does not repeat a secret', () =>
   })
   expect(listed.status).toBe(1)
   expect(listed.stdout).toBe('')
-  expect(listed.stderr).toBe('The legacy import could not run.\n')
+  expect(listed.stderr).toBe('List and invent need an airports file.\n')
+
+  const spelling = 'West Strip Secret'
+  const airportsDirectory = mkdtempSync(join(tmpdir(), 'legacy-import-642-entry-'))
+  const airportsFile = join(airportsDirectory, 'airports.json')
+  writeFileSync(airportsFile, JSON.stringify({ iata: 'NO', spellings: [spelling] }))
+  try {
+    const invalid = spawnSync(process.execPath, [
+      '--import',
+      './scripts/register-ts.mjs',
+      './scripts/legacy-import/main.ts',
+      'list',
+      '--airports',
+      airportsFile,
+    ], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH ?? '' },
+    })
+    expect(invalid.status).toBe(1)
+    expect(invalid.stdout).toBe('')
+    expect(invalid.stderr).toBe('The airports file is not valid.\n')
+    expect(invalid.stderr).not.toContain(spelling)
+  }
+  finally {
+    rmSync(airportsDirectory, { recursive: true, force: true })
+  }
 
   const refused = spawnSync(process.execPath, [
     '--import',

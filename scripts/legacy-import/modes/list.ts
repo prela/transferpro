@@ -1,5 +1,6 @@
 import type { LegacyImportMode } from '../mode'
 import type { ReviewListFile } from '../ports'
+import { readAirportConfig } from '../airport-config'
 import { BUSINESS_PARTNER_REVIEW_LIST } from '../business-partner-review-list'
 import { resolveBusinessPartnerRules } from '../business-partner-rules'
 import { resolveLocationRules } from '../location-rules'
@@ -12,7 +13,10 @@ import { LOCATION_REVIEW_LIST } from '../review-list'
  * list is still written when its own verdicts are usable. Location lines
  * come first because the import writes Locations before Clients and Partners.
  */
-export const runList: LegacyImportMode = async ({ ports }) => {
+export const runList: LegacyImportMode = async ({ args, ports }) => {
+  // Before the archive's export. A bad file is a fixed sentence, and the
+  // spelling never reaches a report line.
+  const airports = readAirportConfig(args.airports)
   const read = await ports.exportSource.read()
   if (!read.ok)
     return { built: true, report: read.lines }
@@ -23,6 +27,7 @@ export const runList: LegacyImportMode = async ({ ports }) => {
     bookings: read.export.bookings,
     exportBytes,
     returned: bytesOf(part2.reviewLists, LOCATION_REVIEW_LIST),
+    airports,
   })
   const businessPartnerOutcome = resolveBusinessPartnerRules({
     bookings: read.export.bookings,
