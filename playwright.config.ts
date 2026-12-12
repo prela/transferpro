@@ -68,6 +68,11 @@ export default defineConfig({
     : [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL,
+    // Recording stays on for failures. Chromium before 158 crashes the
+    // whole browser when that recording reads a body from the production
+    // service worker after the worker has stopped, and the next test then
+    // fails with a closed browser (issue #651). The CI image is Playwright
+    // 1.65.2, whose Chromium returns instead.
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     locale: 'hr-HR',
