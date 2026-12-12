@@ -137,8 +137,14 @@ function screenLine(line: ReportLine): string {
     return 'A mapped record is not in the Tenant.'
   if (line.reason === 'staging-other-target')
     return 'The staging set was written for another target.'
+  if (line.reason === 'client-without-billing')
+    return 'A Client enters without billing details.'
   if (line.reason === 'record-adopted')
     return 'A record was adopted.'
+  if (line.reason === 'billing-already-present')
+    return 'Billing details were already there.'
+  if (line.reason === 'note-already-present')
+    return 'A Client note was already there.'
   if (line.reason === 'same-name-after-import')
     return 'A record with the same name was not created or adopted by this run.'
   if (line.reason === 'retry-after-too-long')

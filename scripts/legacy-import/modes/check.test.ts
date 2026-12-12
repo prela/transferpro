@@ -46,6 +46,10 @@ function scripted(responses: readonly TransportResponse[], locations: readonly u
       return { status: 200, headers: { 'x-request-id': 'req-out' }, body: null }
     if (request.path.startsWith('/api/locations'))
       return { status: 200, headers: { 'x-request-id': 'req-locations' }, body: { locations } }
+    if (request.path.startsWith('/api/partners'))
+      return { status: 200, headers: { 'x-request-id': 'req-partners' }, body: { partners: [] } }
+    if (request.path.startsWith('/api/clients'))
+      return { status: 200, headers: { 'x-request-id': 'req-clients' }, body: { clients: [] } }
     const response = responses[index]
     index += 1
     return response ?? { status: 500, headers: { 'x-request-id': 'req-missing' }, body: null }
@@ -150,6 +154,8 @@ it('signs in from the prompt, confirms the Tenant and the role, signs out, and w
     'POST /api/auth/sign-in/email',
     'GET /api/session',
     'GET /api/locations?includeArchived=true',
+    'GET /api/partners?includeArchived=true',
+    'GET /api/clients',
     'POST /api/auth/sign-out',
   ])
   expect(dispatcher.requests[0]?.body).toEqual({ email, password: 'from-the-prompt' })
@@ -432,8 +438,14 @@ function plannedPart2(overrides: Partial<Part2> = {}): Part2 {
 async function checkLocations(input: {
   readonly part2?: Part2
   readonly locations?: readonly ReturnType<typeof catalogueLocation>[]
+  readonly partners?: readonly unknown[]
+  readonly clients?: readonly unknown[]
   readonly listStatus?: number
   readonly listBody?: unknown
+  readonly partnerStatus?: number
+  readonly partnerBody?: unknown
+  readonly clientStatus?: number
+  readonly clientBody?: unknown
   readonly signOutStatus?: number
 }) {
   const part2 = input.part2 ?? plannedPart2()
@@ -450,6 +462,20 @@ async function checkLocations(input: {
         status: input.listStatus ?? 200,
         headers: { 'x-request-id': 'req-locations' },
         body: input.listBody ?? { locations: input.locations ?? [] },
+      }
+    }
+    if (request.path.startsWith('/api/partners')) {
+      return {
+        status: input.partnerStatus ?? 200,
+        headers: { 'x-request-id': 'req-partners' },
+        body: input.partnerBody ?? { partners: input.partners ?? [] },
+      }
+    }
+    if (request.method === 'GET' && request.path.split('?')[0] === '/api/clients') {
+      return {
+        status: input.clientStatus ?? 200,
+        headers: { 'x-request-id': 'req-clients' },
+        body: input.clientBody ?? { clients: input.clients ?? [] },
       }
     }
     return { status: 500, headers: { 'x-request-id': 'req-unexpected' }, body: null }
@@ -500,6 +526,8 @@ it('reads archived Locations, plans each create, and sends no write', async () =
     'POST /api/auth/sign-in/email',
     'GET /api/session',
     'GET /api/locations?includeArchived=true',
+    'GET /api/partners?includeArchived=true',
+    'GET /api/clients',
     'POST /api/auth/sign-out',
   ])
   expect(officeWrites(ran.requests)).toEqual([])
@@ -739,6 +767,7 @@ it('stops when a mapped Location is gone, including one the plan no longer names
     { class: 'stop', reason: 'mapped-record-missing', record: 'location', transferproId: missingId },
     { class: 'stop', reason: 'mapped-record-missing', record: 'location', transferproId: orphanId },
     { class: 'stop', reason: 'mapped-record-missing', record: 'location' },
+    { class: 'stop', reason: 'mapped-record-missing', record: 'client', transferproId: heldId },
   ])
   expect(ran.mode.plannedWrites).toEqual([])
   expect(officeWrites(ran.requests)).toEqual([])
@@ -975,4 +1004,291 @@ it('keeps a bad Locations list out of the report', async () => {
   expect(JSON.stringify(ran.result.report)).not.toContain(placeName)
   expect(JSON.stringify(ran.result.report)).not.toContain(sessionMail)
   expect(officeWrites(ran.requests)).toEqual([])
+})
+
+const partnerId = '77777777-7777-4777-8777-777777777777'
+const clientId = '66666666-6666-4666-8666-666666666666'
+const otherClientId = '55555555-5555-4555-8555-555555555555'
+const deskName = 'Cedar Desk'
+const agencyName = 'Cedar Agency'
+const deskPhone = '+385 21 555'
+const deskEmail = 'ops@cedar.test'
+const agencyOib = '12345678903'
+const agencyNote = 'Rok plaćanja: 14'
+const clerkName = 'Nia Clerk'
+
+function cataloguePartner(input: {
+  readonly id: string
+  readonly name: string
+  readonly archivedAt?: string | null
+  readonly phone?: string | null
+}) {
+  return {
+    id: input.id,
+    name: input.name,
+    phone: input.phone ?? null,
+    email: null,
+    note: null,
+    archivedAt: input.archivedAt ?? null,
+  }
+}
+
+function catalogueClient(input: {
+  readonly id: string
+  readonly name: string
+  readonly kind: 'agency' | 'hotel' | 'individual'
+}) {
+  return {
+    id: input.id,
+    name: input.name,
+    kind: input.kind,
+    version: 1,
+    changedAt: '2026-03-04T05:06:07.000Z',
+    changedByName: clerkName,
+  }
+}
+
+const agencyBilling = {
+  legalName: agencyName,
+  country: 'HR' as const,
+  oib: agencyOib,
+  vatId: null,
+  address: '1 Lane, 10000, South Town',
+  guestNameOnInvoice: false as const,
+}
+
+function partyPart2(input: {
+  readonly partners?: Part2['clientPartnerPlan']['partners']
+  readonly clients?: Part2['clientPartnerPlan']['clients']
+  readonly locations?: Part2['locationPlan']['locations']
+}): Part2 {
+  return plannedPart2({
+    locationPlan: { airportIata: airportCode, locations: input.locations ?? [] },
+    clientPartnerPlan: { clients: input.clients ?? [], partners: input.partners ?? [] },
+  })
+}
+
+const deskPartner = {
+  rowId: 1,
+  name: deskName,
+  phone: deskPhone,
+  email: deskEmail,
+  note: agencyNote,
+}
+
+const agencyClient = {
+  rowId: 2,
+  name: agencyName,
+  kind: 'agency' as const,
+  billing: agencyBilling,
+  note: agencyNote,
+}
+
+it('reads archived Partners and Clients, and plans Partners before Clients', async () => {
+  const ran = await checkLocations({
+    part2: partyPart2({
+      locations: [{ name: placeName, kind: 'hotel', address: placeAddress, priceZone: placeZone }],
+      partners: [deskPartner],
+      clients: [agencyClient],
+    }),
+    locations: [foundAirport()],
+    partners: [cataloguePartner({
+      id: partnerId,
+      name: 'Old Desk',
+      archivedAt: '2026-03-04T05:06:07.000Z',
+      phone: deskPhone,
+    })],
+    clients: [catalogueClient({ id: clientId, name: 'Other Agency', kind: 'hotel' })],
+  })
+
+  expect(ran.result.exitCode).toBe(0)
+  expect(ran.result.report).toEqual([])
+  expect(paths(ran.requests)).toEqual([
+    'POST /api/auth/sign-in/email',
+    'GET /api/session',
+    'GET /api/locations?includeArchived=true',
+    'GET /api/partners?includeArchived=true',
+    'GET /api/clients',
+    'POST /api/auth/sign-out',
+  ])
+  expect(officeWrites(ran.requests)).toEqual([])
+  expect(ran.mode.plannedWrites).toEqual([
+    {
+      method: 'POST',
+      path: '/api/locations',
+      expectedTenantId: tenantId,
+      body: { name: placeName, kind: 'hotel', address: placeAddress },
+    },
+    {
+      method: 'POST',
+      path: '/api/partners',
+      expectedTenantId: tenantId,
+      body: { name: deskName, phone: deskPhone, email: deskEmail, note: agencyNote },
+    },
+    {
+      method: 'POST',
+      path: '/api/clients',
+      expectedTenantId: tenantId,
+      body: { name: agencyName, kind: 'agency' },
+    },
+  ])
+  expect(JSON.stringify(ran.result.report)).not.toContain(deskName)
+  expect(JSON.stringify(ran.result.report)).not.toContain(deskPhone)
+  expect(JSON.stringify(ran.result.report)).not.toContain(deskEmail)
+  expect(JSON.stringify(ran.result.report)).not.toContain(agencyOib)
+  expect(JSON.stringify(ran.result.report)).not.toContain(agencyNote)
+  expect(JSON.stringify(ran.result.report)).not.toContain(clerkName)
+})
+
+it('adopts a Client of the same name and kind, and a Partner of the same name', async () => {
+  const ran = await checkLocations({
+    part2: partyPart2({ partners: [deskPartner], clients: [agencyClient] }),
+    locations: [foundAirport()],
+    partners: [cataloguePartner({
+      id: partnerId,
+      name: 'CEDAR DESK',
+      archivedAt: '2026-03-04T05:06:07.000Z',
+      phone: null,
+    })],
+    clients: [catalogueClient({ id: clientId, name: 'cedar agency', kind: 'agency' })],
+  })
+
+  expect(ran.result.exitCode).toBe(0)
+  expect(ran.result.report).toEqual([
+    { class: 'report', reason: 'record-adopted', record: 'partner', transferproId: partnerId },
+    { class: 'report', reason: 'record-adopted', record: 'client', transferproId: clientId },
+  ])
+  expect(ran.mode.plannedWrites).toEqual([])
+  expect(JSON.stringify(ran.result.report)).not.toContain(deskName)
+  expect(JSON.stringify(ran.result.report)).not.toContain(agencyName)
+  expect(JSON.stringify(ran.result.report)).not.toContain(deskPhone)
+})
+
+it('stops when a Client has the same name and another kind', async () => {
+  const ran = await checkLocations({
+    part2: partyPart2({ clients: [agencyClient] }),
+    locations: [foundAirport()],
+    clients: [catalogueClient({ id: otherClientId, name: agencyName, kind: 'individual' })],
+  })
+
+  expect(ran.result.exitCode).toBe(1)
+  expect(ran.result.report).toEqual([{
+    class: 'stop',
+    reason: 'name-conflict',
+    record: 'client',
+    transferproId: otherClientId,
+  }])
+  expect(ran.mode.plannedWrites).toEqual([])
+  expect(JSON.stringify(ran.result.report)).not.toContain(agencyName)
+})
+
+it('reports a Client with no billing details and still plans the create', async () => {
+  const ran = await checkLocations({
+    part2: partyPart2({
+      clients: [{ rowId: 4, name: 'Walk In', kind: 'individual', billing: null, note: null }],
+    }),
+    locations: [foundAirport()],
+  })
+
+  expect(ran.result.exitCode).toBe(0)
+  expect(ran.result.report).toEqual([{
+    class: 'report',
+    reason: 'client-without-billing',
+    record: 'client',
+    rowId: 4,
+  }])
+  expect(ran.mode.plannedWrites).toEqual([{
+    method: 'POST',
+    path: '/api/clients',
+    expectedTenantId: tenantId,
+    body: { name: 'Walk In', kind: 'individual' },
+  }])
+  expect(JSON.stringify(ran.result.report)).not.toContain('Walk In')
+})
+
+it('stops when the Partner list or the Client list cannot be read', async () => {
+  const partnersDown = await checkLocations({
+    part2: partyPart2({}),
+    locations: [foundAirport()],
+    partnerStatus: 503,
+    partnerBody: { message: deskName },
+  })
+  expect(partnersDown.result.report).toEqual([{
+    class: 'stop',
+    reason: 'request-failed',
+    record: 'partner',
+    status: 503,
+    requestId: 'req-partners',
+  }])
+  expect(JSON.stringify(partnersDown.result.report)).not.toContain(deskName)
+  expect(officeWrites(partnersDown.requests)).toEqual([])
+
+  const clientsDown = await checkLocations({
+    part2: partyPart2({}),
+    locations: [foundAirport()],
+    clientStatus: 502,
+    clientBody: { message: agencyName, email: deskEmail },
+  })
+  expect(clientsDown.result.report).toEqual([{
+    class: 'stop',
+    reason: 'request-failed',
+    record: 'client',
+    status: 502,
+    requestId: 'req-clients',
+  }])
+  expect(JSON.stringify(clientsDown.result.report)).not.toContain(agencyName)
+  expect(JSON.stringify(clientsDown.result.report)).not.toContain(deskEmail)
+})
+
+it('stops when a mapped Client is not in the Tenant', async () => {
+  const ran = await checkLocations({
+    part2: plannedPart2({
+      target: { tenantId, server },
+      map: [{ record: 'client', transferproId: clientId, sourceKey: 'cedar agency\nagency' }],
+      locationPlan: { airportIata: airportCode, locations: [] },
+      clientPartnerPlan: { clients: [agencyClient], partners: [] },
+    }),
+    locations: [foundAirport()],
+  })
+
+  expect(ran.result.exitCode).toBe(1)
+  expect(ran.result.report).toEqual([{
+    class: 'stop',
+    reason: 'mapped-record-missing',
+    record: 'client',
+    transferproId: clientId,
+  }])
+  expect(ran.mode.plannedWrites).toEqual([])
+  expect(JSON.stringify(ran.result.report)).not.toContain(agencyName)
+})
+
+it('names the field and the kind of fault when a Client or Partner breaks a route limit', async () => {
+  const longPhone = '1'.repeat(41)
+  const longLegalName = 'A'.repeat(201)
+  const badEmail = 'not-an-email'
+  const ran = await checkLocations({
+    part2: partyPart2({
+      partners: [{ rowId: 1, name: deskName, phone: longPhone, email: badEmail, note: null }],
+      clients: [{
+        rowId: 2,
+        name: agencyName,
+        kind: 'agency',
+        billing: { ...agencyBilling, legalName: longLegalName },
+        note: 'n'.repeat(2001),
+      }],
+    }),
+    locations: [foundAirport()],
+  })
+
+  expect(ran.result.exitCode).toBe(1)
+  expect(ran.result.report).toEqual([
+    { class: 'stop', reason: 'route-limit', record: 'partner', rowId: 1, field: 'phone', fault: 'too-long' },
+    { class: 'stop', reason: 'route-limit', record: 'partner', rowId: 1, field: 'email', fault: 'invalid' },
+    { class: 'stop', reason: 'route-limit', record: 'client', rowId: 2, field: 'note', fault: 'too-long' },
+    { class: 'stop', reason: 'route-limit', record: 'client', rowId: 2, field: 'legalName', fault: 'too-long' },
+  ])
+  expect(ran.mode.plannedWrites).toEqual([])
+  expect(JSON.stringify(ran.result.report)).not.toContain(longPhone)
+  expect(JSON.stringify(ran.result.report)).not.toContain(longLegalName)
+  expect(JSON.stringify(ran.result.report)).not.toContain(badEmail)
 })

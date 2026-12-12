@@ -126,6 +126,10 @@ function scripted(options: {
           locationGets += 1
           return { status: 200, headers: { 'x-request-id': 'req-locations' }, body: { locations: body } }
         }
+        if (request.method === 'GET' && request.path.startsWith('/api/partners'))
+          return { status: 200, headers: { 'x-request-id': 'req-partners' }, body: { partners: [] } }
+        if (request.method === 'GET' && request.path.split('?')[0] === '/api/clients')
+          return { status: 200, headers: { 'x-request-id': 'req-clients' }, body: { clients: [] } }
         if (request.method === 'POST' && request.path === '/api/locations') {
           posts += 1
           if (options.throwOnCreate === true && posts === 1)

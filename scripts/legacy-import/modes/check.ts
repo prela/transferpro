@@ -1,10 +1,12 @@
-import type { HeldLocation, LocationCheckPlan } from '../location-plan'
+import type { HeldClient, HeldPartner } from '../client-partner-plan'
+import type { HeldLocation } from '../location-plan'
 import type { LegacyImportMode, ModeInput, ModeResult } from '../mode'
-import type { LegacyImportPorts, Part2, TransportResponse } from '../ports'
+import type { LegacyImportPorts, Part2, TransportRequest, TransportResponse } from '../ports'
 import type { ReportLine } from '../report'
 import process from 'node:process'
 import { z } from 'zod'
-import { officeLocationListSchema } from '../../../shared/index'
+import { clientListSchema, officeLocationListSchema, partnerListSchema } from '../../../shared/index'
+import { planClientsAndPartners } from '../client-partner-plan'
 import { readDemoTenantId } from '../demo-tenant'
 import { HttpTransportError } from '../http-transport'
 import { planLocations, stagingTargetStop } from '../location-plan'
@@ -13,8 +15,9 @@ import { parseReportLine } from '../report'
 
 /**
  * Check mode (ADR-0066). Sign in, prove the session is the target Tenant
- * and the role is Admin or Dispatcher, read the Tenant's Locations
- * (archived ones included), and plan the creates. Nothing is written.
+ * and the role is Admin or Dispatcher, read the Tenant's Locations and
+ * Partners (archived ones included) and its Clients, and plan the creates.
+ * Nothing is written.
  *
  * The password exists only as the prompt's return value and as the
  * sign-in body. It is not stored after that request returns.
@@ -24,6 +27,8 @@ import { parseReportLine } from '../report'
  */
 
 const LOCATIONS = '/api/locations?includeArchived=true'
+const PARTNERS = '/api/partners?includeArchived=true'
+const CLIENTS = '/api/clients'
 
 const SIGN_IN = '/api/auth/sign-in/email'
 const SESSION = '/api/session'
@@ -47,9 +52,15 @@ export interface SignedCheck {
   readonly server: string
   readonly part2: Part2
   readonly locations: readonly HeldLocation[]
-  readonly plan: LocationCheckPlan
+  readonly partners: readonly HeldPartner[]
+  readonly clients: readonly HeldClient[]
+  readonly plan: {
+    readonly lines: readonly ReportLine[]
+    /** Empty when `lines` contains a stop. Locations, then Partners, then Clients. */
+    readonly plannedWrites: readonly TransportRequest[]
+  }
   readonly send: (
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PUT',
     path: string,
     body?: unknown,
     expectedTenantId?: string,
@@ -79,7 +90,7 @@ export async function withSignedCheck(
 
   let signInSent = false
   let interrupted = false
-  let failureRecord: 'session' | 'location' = 'session'
+  let failureRecord: 'session' | 'location' | 'partner' | 'client' = 'session'
   let result: ModeResult = { built: true, report: [] }
 
   try {
@@ -131,7 +142,7 @@ export async function withSignedCheck(
      * omits it. The signal lets an interrupt abort the request in flight
      * so the sign-out is not stuck behind it.
      */
-    function send(method: 'GET' | 'POST', path: string, body?: unknown, expectedTenantId?: string) {
+    function send(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, expectedTenantId?: string) {
       return untilAbort(ports.transport.send({
         method,
         path,
@@ -193,14 +204,64 @@ export async function withSignedCheck(
       iata: location.iata,
       archivedAt: location.archivedAt,
     }))
-    const planned = planLocations({
+    const locationsPlanned = planLocations({
       tenantId,
       plan: part2.locationPlan,
       map: part2.map,
       locations,
     })
+
+    // Archived Partners are part of "what the Tenant holds" (ADR-0066).
+    failureRecord = 'partner'
+    const partnersListed = await send('GET', PARTNERS)
+    if (partnersListed.status !== 200)
+      return { built: true, report: [requestFailed(partnersListed, 'partner')], plannedWrites: [] }
+    const partnerCatalogue = partnerListSchema.safeParse(partnersListed.body)
+    if (!partnerCatalogue.success)
+      return { built: true, report: [requestFailed(partnersListed, 'partner')], plannedWrites: [] }
+    const partners = partnerCatalogue.data.partners.map(partner => ({
+      id: partner.id,
+      name: partner.name,
+      archivedAt: partner.archivedAt,
+    }))
+
+    failureRecord = 'client'
+    const clientsListed = await send('GET', CLIENTS)
+    if (clientsListed.status !== 200)
+      return { built: true, report: [requestFailed(clientsListed, 'client')], plannedWrites: [] }
+    const clientCatalogue = clientListSchema.safeParse(clientsListed.body)
+    if (!clientCatalogue.success)
+      return { built: true, report: [requestFailed(clientsListed, 'client')], plannedWrites: [] }
+    // The list carries who last changed the card. That name stays off the plan.
+    const clients = clientCatalogue.data.clients.map(client => ({
+      id: client.id,
+      name: client.name,
+      kind: client.kind,
+    }))
+
+    const parties = planClientsAndPartners({
+      tenantId,
+      plan: part2.clientPartnerPlan,
+      map: part2.map,
+      clients,
+      partners,
+    })
+    const lines = [...locationsPlanned.lines, ...parties.lines]
+    const blocked = lines.some(line => line.class === 'stop')
     // Import writes from this same session. Check returns the plan.
-    return afterPlan({ tenantId, server, part2, locations, plan: planned, send })
+    return afterPlan({
+      tenantId,
+      server,
+      part2,
+      locations,
+      partners,
+      clients,
+      plan: {
+        lines,
+        plannedWrites: blocked ? [] : [...locationsPlanned.plannedWrites, ...parties.plannedWrites],
+      },
+      send,
+    })
   }
 }
 
@@ -248,7 +309,7 @@ function sessionStop(reason: 'no-active-tenant' | 'active-tenant-mismatch' | 'ro
   })
 }
 
-function requestFailed(response: TransportResponse, record: 'session' | 'location' = 'session'): ReportLine {
+function requestFailed(response: TransportResponse, record: 'session' | 'location' | 'partner' | 'client' = 'session'): ReportLine {
   return failureLine('request-failed', response.status, readRequestId(response), record)
 }
 
@@ -256,7 +317,7 @@ function failureLine(
   reason: 'request-failed' | 'retry-after-too-long',
   status: number | undefined,
   requestId: string | undefined,
-  record: 'session' | 'location',
+  record: 'session' | 'location' | 'partner' | 'client',
 ): ReportLine {
   const validStatus = status !== undefined && status >= 100 && status <= 599 ? status : undefined
   const validId = requestId !== undefined && requestIdPattern.test(requestId) ? requestId : undefined

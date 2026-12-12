@@ -6,7 +6,9 @@ import { createApp, createError, toWebHandler } from 'h3'
 import pg from 'pg'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import authRoute from '../../../server/api/auth/[...all]'
+import clientsRoute from '../../../server/api/clients.get'
 import locationsRoute from '../../../server/api/locations.get'
+import partnersRoute from '../../../server/api/partners.get'
 import sessionRoute from '../../../server/api/session.get'
 import { closeTenantRuntime, createTenant, DEMO_TENANT_ID } from '../../../server/modules/tenancy'
 import { fakePorts } from '../fakes'
@@ -45,6 +47,10 @@ app.use((event) => {
     return sessionRoute(event)
   if (path === '/api/locations')
     return locationsRoute(event)
+  if (path === '/api/partners')
+    return partnersRoute(event)
+  if (path === '/api/clients')
+    return clientsRoute(event)
   if (path.startsWith('/api/auth'))
     return authRoute(event)
   throw createError({ statusCode: 404 })
@@ -214,6 +220,8 @@ it('a Dispatcher stops when the airport code is missing, and nothing is written'
     'POST /api/auth/sign-in/email',
     'GET /api/session',
     'GET /api/locations?includeArchived=true',
+    'GET /api/partners?includeArchived=true',
+    'GET /api/clients',
     'POST /api/auth/sign-out',
   ])
   expect(ran.paths.filter(path => path.startsWith('POST') && !path.includes('/api/auth/'))).toEqual([])
