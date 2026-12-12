@@ -123,9 +123,13 @@ async function deliverPasswordReset(input: PasswordResetDelivery): Promise<void>
 }
 
 /**
- * At least one membership in an active Tenant, and never a Superadmin.
- * An archived Driver stays a member, so this does not read app.drivers.
- * Active means no row in platform.tenant_account.
+ * A membership in an active Tenant, or a pending unexpired invitation to an
+ * active Tenant for the same email, and never a Superadmin. The email match
+ * ignores case. An archived Driver stays a member, so this does not read
+ * app.drivers. Active means no row in platform.tenant_account. The auth role
+ * may read only organization_id there, so the suspension check names that
+ * column. A reset does not accept the invitation or create a membership
+ * (ADR-0069).
  */
 async function eligibleForReset(pool: pg.Pool, userId: string): Promise<boolean> {
   const grant = await pool.query(
@@ -134,18 +138,34 @@ async function eligibleForReset(pool: pg.Pool, userId: string): Promise<boolean>
   )
   if ((grant.rowCount ?? 0) > 0)
     return false
-  const members = await pool.query(
-    'select organization_id from auth.member where user_id = $1',
+  const result = await pool.query(
+    `select (
+       exists (
+         select 1
+         from auth.member as member
+         where member.user_id = $1
+           and not exists (
+             select suspended.organization_id
+             from platform.tenant_account as suspended
+             where suspended.organization_id = member.organization_id
+           )
+       )
+       or exists (
+         select 1
+         from auth."user" as account
+         inner join auth.invitation as invitation
+           on lower(invitation.email) = lower(account.email)
+         where account.id = $1
+           and invitation.status = 'pending'
+           and invitation.expires_at > now()
+           and not exists (
+             select suspended.organization_id
+             from platform.tenant_account as suspended
+             where suspended.organization_id = invitation.organization_id
+           )
+       )
+     ) as eligible`,
     [userId],
   )
-  const rows = z.array(z.object({ organization_id: z.string() })).parse(members.rows)
-  for (const row of rows) {
-    const suspended = await pool.query(
-      'select organization_id from platform.tenant_account where organization_id = $1',
-      [row.organization_id],
-    )
-    if ((suspended.rowCount ?? 0) === 0)
-      return true
-  }
-  return false
+  return z.object({ eligible: z.boolean() }).parse(result.rows[0]).eligible
 }

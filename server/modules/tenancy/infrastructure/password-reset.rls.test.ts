@@ -354,6 +354,146 @@ it('mails an archived Driver and does not resend an invitation that has no accou
   expect(JSON.stringify(logs.lines())).not.toContain(inviteeEmail)
 })
 
+/**
+ * A former member invited again on the same address has an account and no
+ * membership. The invitation email differs in case. The reset must not
+ * accept the invitation or create a membership.
+ */
+it('sends a reset when the email has a pending invitation to an active tenant and leaves that invitation pending', async () => {
+  const email = 'slice664-pending@example.com'
+  const id = await accountWithoutMembership(email)
+  const org = await createOrganization('slice664-active')
+  await insertInvitation({
+    organizationId: org,
+    email: 'Slice664-Pending@Example.com',
+    status: 'pending',
+    current: true,
+    inviterId: id,
+  })
+
+  // The HTTP answer returns before the mail. Wait for this address, or the
+  // known account's mail can land in between and look like a send.
+  const knownBefore = resets.filter(mail => mail.to === knownEmail).length
+  const known = await answered(handle, knownEmail)
+  await waitFor(() => resets.filter(mail => mail.to === knownEmail).length === knownBefore + 1)
+  const pendingBefore = resets.filter(mail => mail.to === email).length
+  const answer = await answered(handle, email)
+  await waitFor(() => resets.filter(mail => mail.to === email).length === pendingBefore + 1)
+  expect(answer).toEqual(known)
+  expect(resets.filter(mail => mail.to === email)).toHaveLength(pendingBefore + 1)
+
+  const token = await latestToken(id, email)
+  const response = await resetPassword(handle, token.token, nextPassword)
+  expect(response.status).toBe(200)
+  await response.arrayBuffer()
+
+  const invitation = await handle.authPool.query(
+    'select status from auth.invitation where lower(email) = lower($1)',
+    [email],
+  )
+  expect(invitation.rows).toEqual([{ status: 'pending' }])
+  const members = await handle.authPool.query(
+    'select organization_id from auth.member where user_id = $1',
+    [id],
+  )
+  expect(members.rows).toEqual([])
+  const signedIn = await signIn(handle, nextPassword, email)
+  expect(signedIn.cookie).toBeTruthy()
+  expect(JSON.stringify(logs.lines())).not.toContain(email)
+  expect(JSON.stringify(logs.lines())).not.toContain('Slice664-Pending@Example.com')
+})
+
+/**
+ * A revoked, expired, or accepted invitation is not a way in, nor is a
+ * pending invitation to a deactivated Tenant. A Superadmin stays out even
+ * with a current invitation. One current invitation beside a revoked one
+ * is enough, including when the only membership is in a deactivated Tenant.
+ */
+it('refuses a reset unless a current invitation is to an active tenant, and answers the same way', async () => {
+  const knownBefore = resets.filter(mail => mail.to === knownEmail).length
+  const known = await answered(handle, knownEmail)
+  await waitFor(() => resets.filter(mail => mail.to === knownEmail).length === knownBefore + 1)
+
+  const revokedEmail = 'slice664-revoked@example.com'
+  const expiredEmail = 'slice664-expired@example.com'
+  const acceptedEmail = 'slice664-accepted@example.com'
+  const suspendedInviteEmail = 'slice664-suspended-invite@example.com'
+  const mixedEmail = 'slice664-mixed@example.com'
+  const heldEmail = 'slice664-held@example.com'
+  const superInviteEmail = 'slice664-super-invite@example.com'
+
+  const active = await createOrganization('slice664-refuse-active')
+  const suspended = await createOrganization('slice664-refuse-suspended')
+  await suspendOrganization(suspended)
+
+  const revokedId = await accountWithoutMembership(revokedEmail)
+  await insertInvitation({ organizationId: active, email: revokedEmail, status: 'canceled', current: true, inviterId: revokedId })
+
+  const expiredId = await accountWithoutMembership(expiredEmail)
+  await insertInvitation({ organizationId: active, email: expiredEmail, status: 'pending', current: false, inviterId: expiredId })
+
+  const acceptedId = await accountWithoutMembership(acceptedEmail)
+  await insertInvitation({ organizationId: active, email: acceptedEmail, status: 'accepted', current: true, inviterId: acceptedId })
+
+  const suspendedId = await accountWithoutMembership(suspendedInviteEmail)
+  await insertInvitation({ organizationId: suspended, email: suspendedInviteEmail, status: 'pending', current: true, inviterId: suspendedId })
+
+  const mixedId = await accountWithoutMembership(mixedEmail)
+  await insertInvitation({ organizationId: active, email: mixedEmail, status: 'canceled', current: true, inviterId: mixedId })
+  await insertInvitation({ organizationId: active, email: 'Slice664-Mixed@Example.com', status: 'pending', current: true, inviterId: mixedId })
+
+  const heldId = await accountWithoutMembership(heldEmail)
+  const heldOrg = await createOrganization('slice664-held')
+  await addMember(heldOrg, heldId, 'driver')
+  await suspendOrganization(heldOrg)
+  await insertInvitation({ organizationId: active, email: heldEmail, status: 'pending', current: true, inviterId: heldId })
+
+  await forget(superInviteEmail)
+  await createSuperadmin({
+    name: 'Platform Invite',
+    email: superInviteEmail,
+    password: currentPassword,
+    migrateDatabaseUrl,
+  })
+  const superId = await handle.userIdByEmail(superInviteEmail)
+  expect(superId).toBeTruthy()
+  userIds.push(superId!)
+  await insertInvitation({ organizationId: active, email: superInviteEmail, status: 'pending', current: true, inviterId: superId! })
+
+  const refused = [revokedEmail, expiredEmail, acceptedEmail, suspendedInviteEmail, superInviteEmail]
+  const refusedIds = new Map<string, string>()
+  for (const email of refused) {
+    const userId = await handle.userIdByEmail(email)
+    expect(userId).toBeTruthy()
+    refusedIds.set(email, userId!)
+  }
+  const answers: unknown[] = []
+  for (const email of refused) {
+    const before = resets.filter(mail => mail.to === email).length
+    answers.push(await answered(handle, email))
+    const userId = refusedIds.get(email)
+    await waitFor(() => logs.lines().some(line => line.outcome === 'not_eligible' && line.userId === userId))
+    expect(resets.filter(mail => mail.to === email)).toHaveLength(before)
+  }
+  for (const answer of answers)
+    expect(answer).toEqual(known)
+
+  const mixedBefore = resets.filter(mail => mail.to === mixedEmail).length
+  const mixed = await answered(handle, mixedEmail)
+  await waitFor(() => resets.filter(mail => mail.to === mixedEmail).length === mixedBefore + 1)
+  expect(mixed).toEqual(known)
+
+  const heldBefore = resets.filter(mail => mail.to === heldEmail).length
+  const held = await answered(handle, heldEmail)
+  await waitFor(() => resets.filter(mail => mail.to === heldEmail).length === heldBefore + 1)
+  expect(held).toEqual(known)
+
+  const text = JSON.stringify(logs.lines())
+  for (const email of [...refused, mixedEmail, heldEmail])
+    expect(text).not.toContain(email)
+  expect(text).not.toContain('reset-password#')
+})
+
 it('logs send_failed when the reset mail throws and still returns', async () => {
   const email = 'slice241-fail@example.com'
   const id = await provision(email, 'admin', 'hr')
@@ -480,6 +620,39 @@ it('ends every session, including a browser signed in as someone else, and still
   expect(text).not.toContain(token.token)
   expect(text).not.toContain(nextPassword)
 })
+
+/** An account with a password and no membership, as a removed member still has. */
+async function accountWithoutMembership(email: string): Promise<string> {
+  await forget(email)
+  const id = await handle.insertInvitedUser({
+    email,
+    name: 'Former Member',
+    password: currentPassword,
+  })
+  userIds.push(id)
+  return id
+}
+
+async function suspendOrganization(organizationId: string): Promise<void> {
+  await owner.query(
+    'insert into platform.tenant_account (organization_id, suspended_at) values ($1, now())',
+    [organizationId],
+  )
+}
+
+async function insertInvitation(input: {
+  organizationId: string
+  email: string
+  status: 'pending' | 'accepted' | 'canceled'
+  current: boolean
+  inviterId: string
+}): Promise<void> {
+  await handle.authPool.query(
+    `insert into auth.invitation (id, organization_id, email, role, status, expires_at, created_at, inviter_id)
+     values ($1, $2, $3, 'dispatcher', $4, case when $5 then now() + interval '7 days' else now() - interval '1 minute' end, now(), $6)`,
+    [crypto.randomUUID(), input.organizationId, input.email, input.status, input.current, input.inviterId],
+  )
+}
 
 async function provision(email: string, role: 'admin' | 'dispatcher' | 'driver', locale: 'hr' | 'en'): Promise<string> {
   await forget(email)

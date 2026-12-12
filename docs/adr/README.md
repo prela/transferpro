@@ -57,7 +57,7 @@ Status: `proposed` → `accepted` (or `rejected`); later `deprecated` or `supers
 | ADR-0039 | Urgent and warning tiers, and live refresh | accepted; partially superseded by ADR-0045, ADR-0046, ADR-0051, ADR-0055, and ADR-0062 |
 | ADR-0040 | Theme tokens and contrast rules | accepted |
 | ADR-0041 | Revoke a pending invitation | accepted |
-| ADR-0042 | Password change and password reset | accepted; partially superseded by ADR-0044 |
+| ADR-0042 | Password change and password reset | accepted; partially superseded by ADR-0044 and ADR-0069 |
 | ADR-0043 | Preview is `DEPLOY_ENV`, not a second `NODE_ENV` | accepted |
 | ADR-0044 | Hashed reset identifiers | accepted |
 | ADR-0045 | Mail outbox with retries | accepted |
@@ -83,4 +83,5 @@ Status: `proposed` → `accepted` (or `rejected`); later `deprecated` or `supers
 | ADR-0065 | Accept by phone names the Driver the office called | accepted |
 | ADR-0066 | One-time import of a Tenant's legacy catalogue | accepted |
 | ADR-0067 | The legacy export and the import's staging data outside the database | accepted |
-| ADR-0068 | People in a Tenant in v1, and releasing the Rides of a driver who leaves | accepted |
+| ADR-0068 | People in a Tenant in v1, and releasing the Rides of a driver who leaves | accepted; partially superseded by ADR-0069 |
+| ADR-0069 | Password reset while a pending invitation is open | accepted |
