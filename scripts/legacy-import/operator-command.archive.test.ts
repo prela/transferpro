@@ -392,6 +392,10 @@ function office(request: TransportRequest): TransportResponse {
       body: { tenantId, tenantName: 'North Yard', role: 'dispatcher' },
     }
   }
+  if (request.method === 'GET' && request.path.startsWith('/api/partners'))
+    return { status: 200, headers: {}, body: { partners: [] } }
+  if (request.method === 'GET' && request.path.split('?')[0] === '/api/clients')
+    return { status: 200, headers: {}, body: { clients: [] } }
   if (request.method === 'GET' && request.path.startsWith('/api/locations')) {
     return {
       status: 200,

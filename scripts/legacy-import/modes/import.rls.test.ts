@@ -7,8 +7,16 @@ import { createApp, createError, toWebHandler } from 'h3'
 import pg from 'pg'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import authRoute from '../../../server/api/auth/[...all]'
+import clientsGet from '../../../server/api/clients.get'
+import clientsPost from '../../../server/api/clients.post'
+import billingGet from '../../../server/api/clients/[id]/billing-details.get'
+import billingPut from '../../../server/api/clients/[id]/billing-details.put'
+import noteGet from '../../../server/api/clients/[id]/note.get'
+import notePut from '../../../server/api/clients/[id]/note.put'
 import locationsGet from '../../../server/api/locations.get'
 import locationsPost from '../../../server/api/locations.post'
+import partnersGet from '../../../server/api/partners.get'
+import partnersPost from '../../../server/api/partners.post'
 import sessionRoute from '../../../server/api/session.get'
 import { lastTestMapsQuery, lastTestPlaceReference } from '../../../server/modules/locations'
 import { closeTenantRuntime, createTenant } from '../../../server/modules/tenancy'
@@ -18,7 +26,7 @@ import { runLegacyImport } from '../run'
 import { createTerminal } from '../terminal'
 
 /**
- * Import mode against the real sign-in, session, and Location routes.
+ * Import mode against the real sign-in, session, Location, Client, and Partner routes.
  * Rows below are invented. Nothing from the legacy export is here.
  * The transport is the real one. The exchange calls the handlers in
  * process so Origin can be the auth base URL.
@@ -54,6 +62,23 @@ app.use((event) => {
     return locationsPost(event)
   if (path === '/api/locations')
     return locationsGet(event)
+  if (path === '/api/partners' && event.method === 'POST')
+    return partnersPost(event)
+  if (path === '/api/partners')
+    return partnersGet(event)
+  if (path === '/api/clients' && event.method === 'POST')
+    return clientsPost(event)
+  if (path === '/api/clients')
+    return clientsGet(event)
+  const clientCard = /^\/api\/clients\/([^/]+)\/(billing-details|note)$/.exec(path)
+  const clientId = clientCard?.[1]
+  const clientAction = clientCard?.[2]
+  if (clientId !== undefined && clientAction !== undefined) {
+    event.context.params = { id: clientId }
+    if (clientAction === 'billing-details')
+      return event.method === 'PUT' ? billingPut(event) : billingGet(event)
+    return event.method === 'PUT' ? notePut(event) : noteGet(event)
+  }
   if (path.startsWith('/api/auth'))
     return authRoute(event)
   throw createError({ statusCode: 404 })
@@ -113,6 +138,24 @@ async function clean(): Promise<void> {
       select id from auth.organization where slug like 'lic620-%'
     )`)
     await owner.query(`delete from app.rides where tenant_id::text in (
+      select id from auth.organization where slug like 'lic620-%'
+    )`)
+    await owner.query(`delete from app.client_notes where tenant_id::text in (
+      select id from auth.organization where slug like 'lic620-%'
+    )`)
+    await owner.query(`delete from app.client_billing_details where tenant_id::text in (
+      select id from auth.organization where slug like 'lic620-%'
+    )`)
+    await owner.query(`delete from app.client_contact_persons where tenant_id::text in (
+      select id from auth.organization where slug like 'lic620-%'
+    )`)
+    await owner.query(`delete from app.clients where tenant_id::text in (
+      select id from auth.organization where slug like 'lic620-%'
+    )`)
+    await owner.query(`delete from app.unavailability_windows where tenant_id::text in (
+      select id from auth.organization where slug like 'lic620-%'
+    )`)
+    await owner.query(`delete from app.partners where tenant_id::text in (
       select id from auth.organization where slug like 'lic620-%'
     )`)
     await owner.query(`delete from app.locations where tenant_id::text in (
@@ -188,9 +231,11 @@ async function importRun(input: {
   readonly claimTenantId?: string
   readonly part2: Part2
   readonly failSecondCreate?: boolean
+  readonly failBilling?: boolean
 }) {
   const paths: string[] = []
   let creates = 0
+  let billingPuts = 0
   const staged = fakeStagingStore({ part2: input.part2 })
   const transport = createHttpTransport({
     server,
@@ -201,6 +246,12 @@ async function importRun(input: {
         creates += 1
         if (input.failSecondCreate === true && creates === 2) {
           return { status: 500, headers: { 'x-request-id': 'req-stop' }, body: null }
+        }
+      }
+      if (request.method === 'PUT' && request.path.endsWith('/billing-details')) {
+        billingPuts += 1
+        if (input.failBilling === true && billingPuts === 1) {
+          return { status: 500, headers: { 'x-request-id': 'req-billing-stop' }, body: null }
         }
       }
       return exchange(request)
@@ -460,4 +511,221 @@ it('adopts a hand-typed Location of the same normalised place and does not creat
   expect(JSON.stringify(ran.result.report)).not.toContain('CEDAR ANNEX')
   expect(JSON.stringify(ran.result.report)).not.toContain('Mill')
   expect(ran.screen.join('\n')).not.toContain(password)
+})
+
+const deskName = 'Cedar Desk'
+const agencyName = 'Cedar Agency'
+const deskPhone = '+385 21 555'
+const deskEmail = 'ops@cedar.test'
+const agencyOib = '12345678903'
+const agencyNote = 'Rok plaćanja: 14'
+
+function partyPlan(): Part2 {
+  return {
+    ...emptyPart2(),
+    locationPlan: { airportIata: 'NTH', locations: [] },
+    clientPartnerPlan: {
+      partners: [{ rowId: 1, name: deskName, phone: deskPhone, email: deskEmail, note: agencyNote }],
+      clients: [{
+        rowId: 2,
+        name: agencyName,
+        kind: 'agency',
+        billing: {
+          legalName: agencyName,
+          country: 'HR',
+          oib: agencyOib,
+          vatId: null,
+          address: '1 Lane, 10000, South Town',
+          guestNameOnInvoice: false,
+        },
+        note: `${agencyNote}\nE-mail za račune: bills@cedar.test\nTelefon: ${deskPhone}`,
+      }],
+    },
+  }
+}
+
+it('imports a Partner and a Client only in that Tenant', async () => {
+  const yard = await createTenant({
+    name: 'Import Party',
+    slug: 'lic620-party',
+    adminEmail: 'lic620-party-admin@example.test',
+    adminName: 'Fay Admin',
+    password,
+    authDatabaseUrl,
+    migrateDatabaseUrl,
+  })
+  const other = await createTenant({
+    name: 'Import Party Other',
+    slug: 'lic620-party-other',
+    adminEmail: 'lic620-party-other-admin@example.test',
+    adminName: 'Gus Admin',
+    password,
+    authDatabaseUrl,
+    migrateDatabaseUrl,
+  })
+  await addMember(yard.tenantId, 'lic620-party@example.test', 'Fay Dispatcher', 'dispatcher')
+  await addMember(other.tenantId, 'lic620-party-other@example.test', 'Gus Dispatcher', 'dispatcher')
+  await insertAirport(yard.tenantId)
+
+  const ran = await importRun({
+    email: 'lic620-party@example.test',
+    tenantId: yard.tenantId,
+    part2: partyPlan(),
+  })
+
+  expect(ran.result.exitCode).toBe(0)
+  expect(ran.paths.filter(path => path.startsWith('POST /api/partners'))).toHaveLength(1)
+  expect(ran.paths.filter(path => path.startsWith('POST /api/clients'))).toHaveLength(1)
+  expect(ran.paths.some(path => path.startsWith('PUT ') && path.includes('/billing-details'))).toBe(true)
+  expect(ran.paths.some(path => path.startsWith('PUT ') && path.endsWith('/note'))).toBe(true)
+  const partnerAt = ran.paths.findIndex(path => path.startsWith('POST /api/partners'))
+  const clientAt = ran.paths.findIndex(path => path.startsWith('POST /api/clients'))
+  expect(partnerAt).toBeGreaterThan(-1)
+  expect(clientAt).toBeGreaterThan(partnerAt)
+
+  const partners = await ownerPool.query<{ name: string }>(
+    'select name from app.partners where tenant_id = $1',
+    [yard.tenantId],
+  )
+  const clients = await ownerPool.query<{ name: string, kind: string }>(
+    'select name, kind from app.clients where tenant_id = $1',
+    [yard.tenantId],
+  )
+  expect(partners.rows).toEqual([{ name: deskName }])
+  expect(clients.rows).toEqual([{ name: agencyName, kind: 'agency' }])
+  expect((await ownerPool.query('select count(*)::int as n from app.client_billing_details where tenant_id = $1', [yard.tenantId])).rows[0]?.n).toBe(1)
+  expect((await ownerPool.query('select count(*)::int as n from app.client_notes where tenant_id = $1', [yard.tenantId])).rows[0]?.n).toBe(1)
+  expect((await ownerPool.query('select count(*)::int as n from app.partners where tenant_id = $1', [other.tenantId])).rows[0]?.n).toBe(0)
+  expect((await ownerPool.query('select count(*)::int as n from app.clients where tenant_id = $1', [other.tenantId])).rows[0]?.n).toBe(0)
+
+  const reader = createHttpTransport({
+    server,
+    tenantId: other.tenantId,
+    exchange,
+    sleep: async () => {},
+  })
+  expect((await reader.send({
+    method: 'POST',
+    path: '/api/auth/sign-in/email',
+    body: { email: 'lic620-party-other@example.test', password },
+  })).status).toBe(200)
+  const listedClients = await reader.send({ method: 'GET', path: '/api/clients' })
+  const listedPartners = await reader.send({ method: 'GET', path: '/api/partners?includeArchived=true' })
+  expect(listedClients.status).toBe(200)
+  expect(listedPartners.status).toBe(200)
+  expect(JSON.stringify(listedClients.body)).not.toContain(agencyName)
+  expect(JSON.stringify(listedPartners.body)).not.toContain(deskName)
+  await reader.send({ method: 'POST', path: '/api/auth/sign-out', body: {} })
+
+  const actor = await authPool.query<{ id: string }>(
+    'select id from auth."user" where email = $1',
+    ['lic620-party@example.test'],
+  )
+  const audit = await ownerPool.query<{ action: string, actor_user_id: string, data: unknown }>(
+    `select action::text as action, actor_user_id, data
+     from app.audit_entry
+     where tenant_id = $1
+       and action::text in ('partner.created', 'client.created', 'billing_details.saved', 'client_note.saved')
+     order by occurred_at, id`,
+    [yard.tenantId],
+  )
+  expect(audit.rows.map(row => row.action)).toEqual([
+    'partner.created',
+    'client.created',
+    'billing_details.saved',
+    'client_note.saved',
+  ])
+  expect(audit.rows.every(row => row.actor_user_id === actor.rows[0]?.id)).toBe(true)
+  const auditText = JSON.stringify(audit.rows)
+  expect(auditText).not.toContain(deskName)
+  expect(auditText).not.toContain(agencyName)
+  expect(auditText).not.toContain(deskPhone)
+  expect(auditText).not.toContain(deskEmail)
+  expect(auditText).not.toContain(agencyOib)
+  expect(auditText).not.toContain(agencyNote)
+  expect(JSON.stringify(ran.result.report)).not.toContain(deskName)
+  expect(JSON.stringify(ran.result.report)).not.toContain(agencyOib)
+  expect(ran.screen.join('\n')).not.toContain(password)
+})
+
+it('resumes a Client after a stop between its steps and does not create it twice', async () => {
+  const yard = await createTenant({
+    name: 'Import Resume',
+    slug: 'lic620-resume',
+    adminEmail: 'lic620-resume-admin@example.test',
+    adminName: 'Hal Admin',
+    password,
+    authDatabaseUrl,
+    migrateDatabaseUrl,
+  })
+  await addMember(yard.tenantId, 'lic620-resume@example.test', 'Hal Dispatcher', 'dispatcher')
+  await insertAirport(yard.tenantId)
+  const clientOnly: Part2 = {
+    ...partyPlan(),
+    clientPartnerPlan: { clients: partyPlan().clientPartnerPlan.clients, partners: [] },
+  }
+
+  const stopped = await importRun({
+    email: 'lic620-resume@example.test',
+    tenantId: yard.tenantId,
+    part2: clientOnly,
+    failBilling: true,
+  })
+  expect(stopped.result.exitCode).toBe(1)
+  expect(stopped.result.report).toEqual([{
+    class: 'stop',
+    reason: 'request-failed',
+    record: 'client',
+    status: 500,
+    requestId: 'req-billing-stop',
+  }])
+  expect(stopped.paths.filter(path => path.startsWith('POST /api/clients'))).toHaveLength(1)
+  expect(stopped.staged.snapshot().part2.map).toHaveLength(1)
+  const createdId = stopped.staged.snapshot().part2.map[0]?.transferproId
+
+  const resumed = await importRun({
+    email: 'lic620-resume@example.test',
+    tenantId: yard.tenantId,
+    part2: stopped.staged.snapshot().part2,
+  })
+  expect(resumed.result.exitCode).toBe(0)
+  expect(resumed.paths.filter(path => path.startsWith('POST /api/clients'))).toEqual([])
+  expect(resumed.paths.some(path => path.startsWith('PUT ') && path.includes('/billing-details'))).toBe(true)
+  expect(resumed.paths.some(path => path.startsWith('PUT ') && path.endsWith('/note'))).toBe(true)
+  expect((await ownerPool.query('select count(*)::int as n from app.clients where tenant_id = $1', [yard.tenantId])).rows[0]?.n).toBe(1)
+  expect((await ownerPool.query('select count(*)::int as n from app.client_billing_details where tenant_id = $1', [yard.tenantId])).rows[0]?.n).toBe(1)
+  expect((await ownerPool.query('select count(*)::int as n from app.client_notes where tenant_id = $1', [yard.tenantId])).rows[0]?.n).toBe(1)
+  expect(resumed.staged.snapshot().part2.map[0]?.transferproId).toBe(createdId)
+  expect(JSON.stringify(resumed.result.report)).not.toContain(agencyName)
+  expect(JSON.stringify(stopped.result.report)).not.toContain(agencyOib)
+})
+
+it('a Driver is refused and nothing is written', async () => {
+  const yard = await createTenant({
+    name: 'Import Garage',
+    slug: 'lic620-garage',
+    adminEmail: 'lic620-garage-admin@example.test',
+    adminName: 'Ida Admin',
+    password,
+    authDatabaseUrl,
+    migrateDatabaseUrl,
+  })
+  await addMember(yard.tenantId, 'lic620-garage@example.test', 'Ida Driver', 'driver')
+
+  const ran = await importRun({
+    email: 'lic620-garage@example.test',
+    tenantId: yard.tenantId,
+    part2: partyPlan(),
+  })
+
+  expect(ran.result.exitCode).toBe(1)
+  expect(ran.result.report[0]).toMatchObject({ class: 'stop', reason: 'role-refused', record: 'session' })
+  expect(ran.paths.filter(path => path.startsWith('POST /api/'))).toEqual([
+    'POST /api/auth/sign-in/email',
+    'POST /api/auth/sign-out',
+  ])
+  expect((await ownerPool.query('select count(*)::int as n from app.clients where tenant_id = $1', [yard.tenantId])).rows[0]?.n).toBe(0)
+  expect((await ownerPool.query('select count(*)::int as n from app.partners where tenant_id = $1', [yard.tenantId])).rows[0]?.n).toBe(0)
+  expect(ran.screen.join('\n')).not.toContain(password)
+  expect(ran.screen.join('\n')).not.toContain(deskName)
 })

@@ -78,25 +78,25 @@ pnpm legacy:import invent --archive <archive> --rehearsal-archive <rehearsal-arc
 
 The two paths are different archives, both outside the checkout. The command reads the real archive and changes nothing in it. It writes the invented export into the rehearsal archive. The rehearsal passphrase is asked once when that archive exists, and twice when this command creates it. A real value of a free-text or identifying column in the output is a stop, and the rehearsal archive is not written.
 
-`check` signs in, reads, and builds the plan. It writes no Location.
+`check` signs in, reads, and builds the plan. It writes nothing.
 
 ```sh
 pnpm legacy:import check --tenant <id> --server <url> --archive <archive> --record <record-directory>
 ```
 
-`--tenant` and `--server` are required. The plan is the Locations. The server the import runs against has `MAPS=none`.
+`--tenant` and `--server` are required. The plan is the Locations, then the Partners, then the Clients. Partners are read with archived rows included. A Client in the plan is the create, then the billing details, then the Client note. The server the import runs against has `MAPS=none`.
 
-`import` runs that check in the same process and creates a Location only when the check has no stop.
+`import` runs that check in the same process and writes only when the check has no stop.
 
 ```sh
 pnpm legacy:import import --tenant <id> --server <url> --archive <archive> --record <record-directory>
 ```
 
-Locations are created one at a time. After each success the map in part 2 (each source key to its Transferpro id) and part 1 are written. A lost answer is looked up before another create. Any other error stops: the report, then sign-out, then the archive close. A second run skips what the first created. The closing look runs only after a complete run. It reports a record of the same normalised name that this run neither created nor adopted.
+The write order is Locations, then Partners, then Clients. A Location or a Partner is one request. A Client is the create, then the billing details, then the Client note. After each create the map in part 2 (each source key to its Transferpro id) and part 1 are written, before the next step. Right before each Client create the Client list is read again. A Client of the same normalised name that was not on that list at the check is a stop. A lost answer is looked up before another create. Any other error stops: the report, then sign-out, then the archive close. A second run skips what the first created. A Client's missing steps are the ones the card does not already hold: billing details and a Client note that already exist are not overwritten, and each gets a report line. A Client with no billing details gets a report line. The closing look runs only after a complete run. It reads Locations, Partners (archived included), and Clients, and reports a record of the same normalised name that this run neither created nor adopted.
 
-ADR-0066 imports Locations and records from the business-partner sheet. As built, `import` creates Locations. `check` signs in, reads the Tenant's Locations, builds that plan, and writes nothing. `list` writes the business-partner review list and resolves its verdicts. A blank verdict on a row that has a booking is a Client of kind agency on that list. `import` does not create that Client or a Partner.
+ADR-0066 imports Locations and records from the business-partner sheet. `check` signs in and reads the Tenant's Locations, Partners (archived included), and Clients. `import` creates Locations, then Partners, then Clients, and only when the check has no stop. A Partner is one request. A Client is the create, then the billing details, then the Client note. `list` writes the business-partner review list and resolves its verdicts. A blank verdict on a row that has a booking is a Client of kind agency on that list, and `import` creates that Client.
 
-ADR-0067: the export enters the archive through `add`, and the script reads it. As built, `add` stores the file under its base name. `list` and `invent` read the export held in part 2, and a missing export stops them with reason `export-shape`. `invent` is what writes that export, into the rehearsal archive. `check` and `import` read the Location plan `list` stored in part 2. They do not read the export. A plan with no airport code stops them with reason `airport-not-found`. The review lists stay in part 2 under `locations.csv` and `business-partners.csv`. `list` reads the verdicts from those files. There is no command that copies a file out of the archive, and `add` does not replace those two files.
+ADR-0067: the export enters the archive through `add`, and the script reads it. As built, `add` stores the file under its base name. `list` and `invent` read the export held in part 2, and a missing export stops them with reason `export-shape`. `invent` is what writes that export, into the rehearsal archive. `check` and `import` read the Location plan and the Client and Partner plan `list` stored in part 2. They do not read the export. A plan with no airport code stops them with reason `airport-not-found`. The review lists stay in part 2 under `locations.csv` and `business-partners.csv`. `list` reads the verdicts from those files. There is no command that copies a file out of the archive, and `add` does not replace those two files.
 
 ## Review lists
 
@@ -114,7 +114,7 @@ A review list is a CSV. The script reads the row id and the verdict columns. Eve
 - `client` or `both`, with `client_kind` set to `agency`, `hotel`, or `individual`.
 - `partner`, with `client_kind` empty.
 - `out`, with `client_kind` empty.
-- A blank verdict: a row that has a booking in the export is resolved as a Client of kind agency. Every other row stays out. `import` does not create that Client.
+- A blank verdict: a row that has a booking in the export is resolved as a Client of kind agency. Every other row stays out. `import` creates the Client that resolution names, and a Partner when the verdict names one.
 
 An invalid verdict stops the check with the row id and the reason.
 
@@ -137,7 +137,7 @@ The writes are rehearsed on preview, in the rehearsal Tenant, with the invented 
 
 1. `invent`, with the real archive and the rehearsal archive. It reads the export held in the real archive's part 2 and writes the invented export into the rehearsal archive.
 2. `list` on the rehearsal archive. Then `check`, then `import`, with that same archive, the rehearsal Tenant's id, and the preview server. `list` takes no `--tenant` and no `--server`. `import` needs `--record`.
-3. Interrupt one `import` after it has created a Location. The script signs out and closes the archive. If `scripts/legacy-import/.work` remains, run `close` on the rehearsal archive, then run the same `import` again. The second run skips what the first created and doubles nothing.
+3. Interrupt one `import` after it has created a Location, or after a Client's create and before its billing details. The script signs out and closes the archive. If `scripts/legacy-import/.work` remains, run `close` on the rehearsal archive, then run the same `import` again. The second run skips what the first created. A Client is not created again: only the billing details or the Client note that is still missing is written. Nothing is doubled.
 4. Read the report. Keep the rehearsal's part 1 and report in the rehearsal's record directory. The rehearsal's archive is never the real archive.
 
 ## Check against production
@@ -148,7 +148,7 @@ Until the import itself, the real export reaches a server only in check mode.
 pnpm legacy:import check --tenant <pilot-tenant-id> --server <production-url> --archive <real-archive> --record <record-directory>
 ```
 
-Check writes nothing. It reads the Location plan in part 2. When that plan has no airport code, which is the plan before `list` has written one, the check stops with `airport-not-found`.
+Check writes nothing. It reads the Location plan and the Client and Partner plan in part 2. When the Location plan has no airport code, which is the plan before `list` has written one, the check stops with `airport-not-found`.
 
 Confirm the printed Tenant name and role before typing `yes`.
 
@@ -160,9 +160,9 @@ Run the import when the office enters no Location, Client, or Partner.
 pnpm legacy:import import --tenant <pilot-tenant-id> --server <production-url> --archive <real-archive> --record <record-directory>
 ```
 
-Type `yes` only when the printed Tenant is the pilot Tenant. A stop midway leaves the Locations already written. Fix the cause, and when a work directory is left over run `close` on the real archive, then run the same `import` again.
+Type `yes` only when the printed Tenant is the pilot Tenant. A stop midway leaves the records already written. A Client stopped between its steps is finished by the next run: the create is not repeated, and only a missing billing-details save or Client note is written. Fix the cause, and when a work directory is left over run `close` on the real archive, then run the same `import` again.
 
-`import` writes the Locations in that same plan, and only when the check has no stop.
+`import` writes the Locations, Partners, and Clients in that same plan, and only when the check has no stop. The order is Locations, then Partners, then Clients.
 
 ## After the import
 
