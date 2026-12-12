@@ -5,8 +5,8 @@ import { e2ePasswordResetOutboxPath } from '../scripts/e2e-reset-outbox.mjs'
 import { resetTokenFromLink } from '../shared/reset-link'
 import { expectNoAxeViolations } from './fixtures/axe'
 import { expect, test } from './fixtures/playwright'
-import { seedTenant } from './fixtures/seed'
-import { hydrated, signIn, useTheme } from './fixtures/ui'
+import { seedMember, seedTenant } from './fixtures/seed'
+import { hydrated, invite, openMembers, signIn, signOut, useTheme } from './fixtures/ui'
 
 /**
  * The reset link is not on a screen. The verification row stores a hash,
@@ -88,6 +88,54 @@ test.describe('@phone', () => {
       await signIn(page, tenant.adminEmail, nextPassword, tenant.name)
     })
   }
+})
+
+/**
+ * A former member, invited again on the same address, has forgotten the
+ * password. The invitation page asks them to sign in and does not offer
+ * a reset link. The mailed reset does not accept the invitation.
+ */
+test('a removed member resets from the mailed link, signs in on the invitation, and joins the tenant', async ({ page }) => {
+  const tenant = await seedTenant('forgot-reinvite')
+  const member = await seedMember(tenant.tenantId, 'dispatcher', 'Dispecer')
+  const nextPassword = 'e2e-reset-password'
+  await signIn(page, tenant.adminEmail, tenant.password, tenant.name)
+  await openMembers(page)
+
+  const row = page.getByRole('row', { name: member.name })
+  await row.getByRole('button', { name: `Radnje: ${member.name}` }).click()
+  await page.getByRole('menuitem', { name: 'Ukloni', exact: true }).click()
+  const remove = page.getByRole('dialog')
+  await remove.getByRole('button', { name: 'Da, ukloni', exact: true }).click()
+  await expect(page.getByRole('row', { name: member.name })).toHaveCount(0)
+
+  const link = await invite(page, member.email, 'Dispečer')
+  await signOut(page)
+
+  await page.getByRole('link', { name: 'Zaboravljena lozinka?' }).click()
+  await expect(page.getByRole('heading', { level: 2, name: 'Zaboravljena lozinka' })).toBeVisible()
+  await page.getByLabel('E-pošta').fill(member.email)
+  await page.getByLabel('E-pošta').press('Enter')
+  await expect(page.getByRole('status')).toContainText('Ako postoji račun za tu e-poštu, poslali smo poveznicu za novu lozinku.')
+
+  const token = await resetToken(member.email)
+  await page.goto(`/reset-password#${token}`)
+  await hydrated(page)
+  await expect.poll(() => new URL(page.url()).hash).toBe('')
+  await page.getByLabel('Nova lozinka').fill(nextPassword)
+  await page.getByLabel('Potvrda lozinke').fill(nextPassword)
+  await page.getByLabel('Potvrda lozinke').press('Enter')
+  await expect(page.getByRole('status')).toContainText('Lozinka je promijenjena, prijavite se.')
+
+  await page.goto(link)
+  await expect(page.getByRole('heading', { level: 2, name: 'Prihvati pozivnicu' })).toBeVisible()
+  await expect(page.getByText('Već imate račun. Prijavite se da biste prihvatili pozivnicu.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Zaboravljena lozinka?' })).toHaveCount(0)
+  await page.getByLabel('E-pošta').fill(member.email)
+  await page.getByLabel('Lozinka').fill(nextPassword)
+  await page.getByRole('button', { name: 'Prijavi se i prihvati', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Početna' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Odjeljci' })).toBeVisible()
 })
 
 /**

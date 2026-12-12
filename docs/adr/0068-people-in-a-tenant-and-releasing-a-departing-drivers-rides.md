@@ -1,6 +1,6 @@
 # People in a Tenant in v1, and releasing the Rides of a driver who leaves
 
-Status: accepted
+Status: accepted; partially superseded by ADR-0069
 
 The owner accepted this on 12 December 2026, in the decisions on #600. It supersedes no ADR. ADR-0011, ADR-0013, ADR-0041, ADR-0042, ADR-0047, ADR-0056, and ADR-0066 stand. It changes the Driver entry in `GLOSSARY.md`.
 

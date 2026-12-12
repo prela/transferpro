@@ -70,6 +70,8 @@ The mail outbox worker has no actor, so the loaders it calls do not check a role
 
 Sign-in and sign-out are Better Auth at `/api/auth/*`. Keep the session cookie `httpOnly` and `SameSite=Lax`, with `Secure` and the `__Secure-` prefix when `NODE_ENV` is `production`. One failure message for every status except 429. Keep the production limit on `/sign-in/email` (3 requests per 10 seconds, `signInRateLimit`). Changing any of these needs an ADR.
 
+A self-service reset is sent to an account with a membership in an active Tenant, or whose email has a pending, unexpired invitation to an active Tenant. The match ignores case. A Superadmin receives nothing, even with an invitation. Revoked, expired, and accepted invitations do not count, and neither does an invitation to a deactivated Tenant. A reset does not accept the invitation (ADR-0069). The invitation page has no reset link.
+
 A Tenant member's session ends twelve hours after sign-in (ADR-0057). A Driver's row may last sixteen hours so a holding Ride can be seen; the next use is refused at twelve hours when no Ride holds it, and at sixteen hours even during a Ride. A refresh cannot extend either cap to seven days. The superadmin eight-hour cap is unchanged. Office idle is thirty minutes without a person's action in any visible tab of this browser. Typing, a click, or a command in one tab resets that clock for every tab. Each tab keeps its own clock only when storage and BroadcastChannel are both blocked, or when the stored mark is from another sign-in. A live refresh does not. A hidden tab does not. When the half hour passes, every tab signs out. Pressing sign-out deletes the active Tenant's draft. An idle end and the twelve-hour end do not.
 
 ## Superadmin
