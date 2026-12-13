@@ -140,6 +140,7 @@ function fakeTransaction(options: {
             linkedMainClientReference: null,
             linkedMainChangedAt: null,
             linkedMainChangedByName: null,
+            flightWillNotArrive: false,
             ...(typeof row === 'object' && row !== null ? row : {}),
           })),
         }
@@ -568,6 +569,7 @@ function markDayRide(options: {
   landingAt: Date | null
   mustAccept: boolean | null
   expectedArrival?: Date | null
+  flightWillNotArrive?: boolean
   airportMark?: boolean
   transferId?: string
 }) {
@@ -597,6 +599,7 @@ function markDayRide(options: {
     clientReference: null,
     landingAt: options.landingAt,
     expectedArrival: options.expectedArrival ?? null,
+    flightWillNotArrive: options.flightWillNotArrive ?? false,
   }
 }
 
@@ -644,6 +647,55 @@ it('a late landing turns the mark off, and clearing the landing turns it back on
   expect(marksByGuest(rides)).toEqual({
     'No landing': true,
     'Late landing': false,
+  })
+})
+
+it('carries will-not-arrive and derives an unconfirmed arrival from the read clock', async () => {
+  const now = new Date('2026-06-15T12:00:00.000Z')
+  const { transaction } = fakeTransaction({
+    dayRows: [
+      markDayRide({
+        id: rideId,
+        guestName: 'Exactly 30',
+        state: 'assigned',
+        pickupAt: new Date('2026-06-15T10:00:00.000Z'),
+        landingAt: null,
+        mustAccept: false,
+        expectedArrival: new Date('2026-06-15T11:30:00.000Z'),
+      }),
+      markDayRide({
+        id: 'e2e2e2e2-2222-4222-8222-222222222222',
+        guestName: 'Thirty one',
+        state: 'unassigned',
+        pickupAt: new Date('2026-06-15T10:00:00.000Z'),
+        landingAt: null,
+        mustAccept: null,
+        expectedArrival: new Date('2026-06-15T11:29:00.000Z'),
+        flightWillNotArrive: true,
+      }),
+      markDayRide({
+        id: 'e3e3e3e3-2222-4222-8222-222222222222',
+        guestName: 'Landed',
+        state: 'accepted',
+        pickupAt: new Date('2026-06-15T08:00:00.000Z'),
+        landingAt: new Date('2026-06-15T11:00:00.000Z'),
+        mustAccept: true,
+        expectedArrival: new Date('2026-06-15T10:00:00.000Z'),
+      }),
+    ],
+  })
+  const rides = await loadRidesForDay(transaction, '2026-06-15', 'Europe/Zagreb', 5, now, 60)
+  expect(rides.find(row => row.guestName === 'Exactly 30')).toMatchObject({
+    flightWillNotArrive: false,
+    arrivalNotConfirmed: false,
+  })
+  expect(rides.find(row => row.guestName === 'Thirty one')).toMatchObject({
+    flightWillNotArrive: true,
+    arrivalNotConfirmed: true,
+  })
+  expect(rides.find(row => row.guestName === 'Landed')).toMatchObject({
+    flightWillNotArrive: false,
+    arrivalNotConfirmed: false,
   })
 })
 

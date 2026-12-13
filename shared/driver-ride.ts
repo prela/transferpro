@@ -1,6 +1,7 @@
 import type { PaymentMethod, TransferGroupRole } from './transfer'
 import { z } from 'zod'
 import { clientKindSchema, clientNameSchema } from './client'
+import { arrivalNotConfirmed } from './flight-notice'
 import { LOCATION_ADDRESS_MAX_LENGTH } from './location'
 import { waitMinutesSchema } from './tenant-settings'
 import { CHILD_SEAT_COUNT_MAX, CHILD_SEAT_COUNT_MIN, CLIENT_REFERENCE_MAX_LENGTH, GUEST_NAME_MAX_LENGTH, LUGGAGE_COUNT_MAX, LUGGAGE_COUNT_MIN, NOTE_MAX_LENGTH, PASSENGER_COUNT_MAX, PASSENGER_COUNT_MIN, TABLA_MAX_LENGTH, transferPriceSchema } from './transfer'
@@ -30,6 +31,10 @@ export const driverUpcomingRideSchema = z.object({
   flightNumber: z.string().trim().min(1).nullable(),
   landingAt: z.iso.datetime().nullable(),
   expectedArrival: z.iso.datetime().nullable(),
+  // Stored. The card replaces the expected-arrival line with the one sentence (ADR-0070).
+  flightWillNotArrive: z.boolean(),
+  // Derived on read. Off at exactly 30 minutes, on after that, and off once a landing time is stored.
+  arrivalNotConfirmed: z.boolean(),
   airportMark: z.boolean(),
   clientName: clientNameSchema,
   clientKind: clientKindSchema,
@@ -89,6 +94,7 @@ export interface DriverRideSource {
   readonly flightNumber: string | null
   readonly landingAt: string | null
   readonly expectedArrival: string | null
+  readonly flightWillNotArrive: boolean
   readonly airportMark: boolean
   readonly clientName: string
   readonly clientKind: 'agency' | 'hotel' | 'individual'
@@ -152,7 +158,7 @@ export function leadDriverRide(rides: readonly DriverUpcomingRide[]): {
   return { next: next ?? null, rest }
 }
 
-export function presentDriverRide(source: DriverRideSource): DriverUpcomingRide {
+export function presentDriverRide(source: DriverRideSource, now = new Date()): DriverUpcomingRide {
   const showsCash = source.payment === 'cash' && source.groupRole !== 'extra'
   return driverUpcomingRideSchema.parse({
     rideId: source.rideId,
@@ -164,6 +170,12 @@ export function presentDriverRide(source: DriverRideSource): DriverUpcomingRide 
     flightNumber: source.flightNumber,
     landingAt: source.landingAt,
     expectedArrival: source.expectedArrival,
+    flightWillNotArrive: source.flightWillNotArrive,
+    arrivalNotConfirmed: arrivalNotConfirmed(
+      source.expectedArrival === null ? null : new Date(source.expectedArrival),
+      source.landingAt === null ? null : new Date(source.landingAt),
+      now,
+    ),
     airportMark: source.airportMark,
     clientName: source.clientName,
     clientKind: source.clientKind,

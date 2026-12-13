@@ -3,7 +3,7 @@ import type { CreateTransfer, DeclineAlert, RecordedCreate, Ride, Transfer, Tran
 import type { Logger, TenantTransaction } from '../../../core/index'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { canCorrectTransfer, emptyBoardWarnings, linkedMainSchema, localDayBounds, officeGroupPassengerCount, OPERATIONAL_DAY_START_DEFAULT, paymentMethodSchema, rideIsInProgress, rideStateSchema, StaleSaveError, TRANSFER_CORRECTION_FIELDS, TRANSFER_DURATION_DEFAULT_MINUTES, TRANSFER_FIELDS, TransferInputError, transferPriceSchema, unclosedMarkOn } from '../../../../shared'
+import { arrivalNotConfirmed, canCorrectTransfer, emptyBoardWarnings, linkedMainSchema, localDayBounds, officeGroupPassengerCount, OPERATIONAL_DAY_START_DEFAULT, paymentMethodSchema, rideIsInProgress, rideStateSchema, StaleSaveError, TRANSFER_CORRECTION_FIELDS, TRANSFER_DURATION_DEFAULT_MINUTES, TRANSFER_FIELDS, TransferInputError, transferPriceSchema, unclosedMarkOn } from '../../../../shared'
 import { getLogger } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
 import { ClientNotFoundError, loadClients } from '../../clients'
@@ -75,6 +75,7 @@ const dayRowSchema = transferRowSchema.omit({ id: true }).extend({
   linkedMainClientReference: z.string().nullable(),
   linkedMainChangedAt: z.unknown().nullable(),
   linkedMainChangedByName: z.string().min(1).nullable(),
+  flightWillNotArrive: z.boolean(),
 })
 
 const transferColumns = sql`
@@ -445,6 +446,7 @@ export async function loadRidesForDay(
       ) as "unfinishedExtraVehicleCount",
       t.landing_at as "landingAt",
       t.expected_arrival_at as "expectedArrival",
+      t.flight_will_not_arrive as "flightWillNotArrive",
       t.version,
       t.data_changed_at as "changedAt",
       changed_by.name as "changedByName",
@@ -652,6 +654,13 @@ function toDayRide(
     unfinishedExtraVehicleCount: row.unfinishedExtraVehicleCount,
     landingAt,
     expectedArrival,
+    flightWillNotArrive: row.flightWillNotArrive,
+    // The same clock as the unclosed mark. Exactly 30 minutes stays quiet.
+    arrivalNotConfirmed: arrivalNotConfirmed(
+      expectedArrival === null ? null : new Date(expectedArrival),
+      landingAt === null ? null : new Date(landingAt),
+      new Date(nowMs),
+    ),
     version: row.version,
     changedAt: row.changedAt == null ? null : toInstant(row.changedAt),
     changedByName: row.changedByName,

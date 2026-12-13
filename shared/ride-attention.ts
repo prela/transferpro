@@ -1,6 +1,7 @@
 import type { RideState } from './transfer'
 import { z } from 'zod'
 import { calendarDateInTimeZone, isCalendarDate, operationalDateInTimeZone } from './date'
+import { flightWillNotArriveWarning } from './flight-notice'
 import { passengersExceedSeatCount } from './vehicle'
 
 /**
@@ -41,6 +42,7 @@ export const RIDE_ATTENTION_KINDS = [
   'fully-booked',
   'roster-mismatch',
   'expired-document',
+  'flight-will-not-arrive',
   'too-many-passengers',
 ] as const
 
@@ -83,6 +85,11 @@ export interface RideAttentionSource {
    */
   readonly passengerCount?: number
   readonly seatCount?: number | null
+  /**
+   * The stored fact. Absent is the same as false. The Warning is derived
+   * here, on an unfinished Ride only (ADR-0070).
+   */
+  readonly flightWillNotArrive?: boolean
 }
 
 export interface RideDecline {
@@ -149,6 +156,10 @@ export function classifyRideAttention(
     items.push({ tier: 'warning', kind: 'roster-mismatch' })
   if (ride.warnings.expiredDocuments.length > 0)
     items.push({ tier: 'warning', kind: 'expired-document' })
+  // The fact is a Warning on the four unfinished states. A finished Ride
+  // keeps the stored fact and does not count in Upozorenja. Never Urgent.
+  if (flightWillNotArriveWarning(ride.state, ride.flightWillNotArrive === true))
+    items.push({ tier: 'warning', kind: 'flight-will-not-arrive' })
   // A seat warning is not a capacity refusal. An empty count stays quiet.
   if (ride.passengerCount !== undefined && passengersExceedSeatCount(ride.passengerCount, ride.seatCount))
     items.push({ tier: 'warning', kind: 'too-many-passengers' })

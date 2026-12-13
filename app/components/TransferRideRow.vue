@@ -310,13 +310,17 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
           class="font-mono"
         >{{ ride.flightNumber }}</span>
         <span
+          v-if="ride.flightWillNotArrive"
+          class="ms-1"
+        >{{ t('transfers.flightWillNotArrive') }}</span>
+        <span
           v-if="ride.landingAt"
           class="ms-1 text-muted"
         >{{ t('transfers.landed', { time: clock(ride.landingAt) }) }}</span>
         <span
           v-else-if="ride.expectedArrival"
           class="ms-1 text-muted"
-        >{{ t('transfers.expected', { time: clock(ride.expectedArrival) }) }}</span>
+        >{{ t('transfers.expected', { time: clock(ride.expectedArrival) }) }}<template v-if="ride.arrivalNotConfirmed"> {{ t('transfers.arrivalNotConfirmed') }}</template></span>
       </span>
       <span>
         <span class="text-muted">{{ t('transfers.columns.client') }}: </span>{{ clientName() }}
@@ -342,13 +346,17 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
       class="font-mono"
     >{{ ride.flightNumber }}</span>
     <span
+      v-if="ride.flightWillNotArrive"
+      class="block text-xs"
+    >{{ t('transfers.flightWillNotArrive') }}</span>
+    <span
       v-if="ride.landingAt"
       class="block text-xs text-muted"
     >{{ t('transfers.landed', { time: clock(ride.landingAt) }) }}</span>
     <span
       v-else-if="ride.expectedArrival"
       class="block text-xs text-muted"
-    >{{ t('transfers.expected', { time: clock(ride.expectedArrival) }) }}</span>
+    >{{ t('transfers.expected', { time: clock(ride.expectedArrival) }) }}<template v-if="ride.arrivalNotConfirmed"> {{ t('transfers.arrivalNotConfirmed') }}</template></span>
   </span>
 
   <span

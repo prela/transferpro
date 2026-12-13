@@ -15,7 +15,9 @@ export function rideDetailLayout(width: number): RideDetailLayout {
  * The fields a refresh can change under an open form. The form keeps this
  * snapshot and shows "Vožnja je promijenjena" instead of taking the new row.
  * `version` is here so a data save the other fields miss, such as the client
- * reference, still raises that hint. A Driver action does not bump it.
+ * reference, still raises that hint. The stored will-not-arrive fact is
+ * included. "Not confirmed" is only the read clock, so it is not a conflict.
+ * A Driver action does not bump it.
  */
 export function rideFormStamp(ride: TransferDayRide): string {
   return [
@@ -28,6 +30,7 @@ export function rideFormStamp(ride: TransferDayRide): string {
     ride.pickupAt,
     ride.landingAt ?? '',
     ride.expectedArrival ?? '',
+    ride.flightWillNotArrive ? '1' : '0',
     ride.guestName,
     ride.clientId,
     ride.flightNumber ?? '',

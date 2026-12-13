@@ -195,7 +195,7 @@ const showLanding = computed(() => props.ride.airportMark && canRecordLandingTim
         expected time when nobody has recorded a landing (ADR-0038).
       -->
       <div
-        v-if="ride.airportMark && (ride.flightNumber || ride.landingAt || ride.expectedArrival)"
+        v-if="ride.airportMark && (ride.flightNumber || ride.landingAt || ride.expectedArrival || ride.flightWillNotArrive)"
         class="mt-3"
       >
         <p
@@ -207,9 +207,16 @@ const showLanding = computed(() => props.ride.airportMark && canRecordLandingTim
         <p v-if="ride.landingAt">
           <time :datetime="ride.landingAt">{{ pickupLabel(ride.landingAt) }}</time>
         </p>
-        <p v-else-if="ride.expectedArrival">
+        <!-- Replaces the expected-arrival line. A landing a person stored stays. -->
+        <p v-if="ride.flightWillNotArrive">
+          {{ t('driverRides.flightWillNotArrive') }}
+        </p>
+        <p v-else-if="!ride.landingAt && ride.expectedArrival">
           {{ t('driverRides.expectedArrival') }}
           <time :datetime="ride.expectedArrival">{{ pickupLabel(ride.expectedArrival) }}</time>
+          <template v-if="ride.arrivalNotConfirmed">
+            {{ ' ' }}{{ t('driverRides.arrivalNotConfirmed') }}
+          </template>
         </p>
       </div>
       <dl class="mt-3 grid grid-cols-1 gap-2">

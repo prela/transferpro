@@ -1237,6 +1237,8 @@ it('clears live-flight facts when the flight designator changes, and returns an 
     flightNumber: 'OU 392',
     landingAt: null,
     expectedArrival: null,
+    flightWillNotArrive: false,
+    arrivalNotConfirmed: false,
   })
 })
 
@@ -1294,7 +1296,80 @@ it('keeps live-flight facts and acceptance when only the flight designator spaci
     flightNumber: 'ou384',
     landingAt: pickupAt,
     expectedArrival: pickupAt,
+    flightWillNotArrive: true,
+    arrivalNotConfirmed: false,
   })
+})
+
+it('the office day and the Driver list carry will-not-arrive, and another Tenant cannot read it', async () => {
+  const firmA = await tenant('htr-flight-notice-a', 'Hana Admin')
+  const firmB = await tenant('htr-flight-notice-b', 'Ivo Admin')
+  await addMember(firmA.tenantId, 'htr-flight-notice-a-dispatcher@example.test', 'Dino Dispatcher', 'dispatcher')
+  const driverAUser = await addMember(firmA.tenantId, 'htr-flight-notice-a-driver@example.test', 'Drago Driver', 'driver')
+  await addMember(firmB.tenantId, 'htr-flight-notice-b-dispatcher@example.test', 'Ema Dispatcher', 'dispatcher')
+  const driverBUser = await addMember(firmB.tenantId, 'htr-flight-notice-b-driver@example.test', 'Edo Driver', 'driver')
+  const officeA = await signIn('htr-flight-notice-a-dispatcher@example.test')
+  const officeB = await signIn('htr-flight-notice-b-dispatcher@example.test')
+  const driverA = await signIn('htr-flight-notice-a-driver@example.test')
+  const driverB = await signIn('htr-flight-notice-b-driver@example.test')
+
+  async function planted(office: Headers, driverUserId: string, guestName: string, phone: string, plate: string) {
+    const client = await createClient(office, { name: 'Agencija Mora', kind: 'agency' })
+    const start = await createLocation(office, { name: 'Zračna luka', kind: 'airport' })
+    const end = await createLocation(office, { name: 'Hotel Park', kind: 'hotel' })
+    const driver = await createDriver(office, {
+      ...driverInput(`Vozac ${plate}`, phone),
+      memberUserId: driverUserId,
+    })
+    const vehicle = await createVehicle(office, vehicleInput(plate))
+    const pickupAt = pickupOnOpenBoard()
+    const recorded = await call('POST', '/api/transfers', office, createBody(client.id, start.id, end.id, pickupAt, {
+      guestName,
+      flightNumber: 'OU 384',
+    }))
+    expect(recorded.status).toBe(200)
+    const body = await recorded.json() as { transfer: { id: string }, ride: { id: string } }
+    // A landing would hide "not confirmed". The estimate is years before the read.
+    await ownerPool.query(
+      `update app.transfers
+       set expected_arrival_at = '2020-01-15T11:00:00.000Z',
+           landing_at = null,
+           flight_will_not_arrive = true
+       where id = $1`,
+      [body.transfer.id],
+    )
+    await assignRide(office, { rideId: body.ride.id, driverId: driver.id, vehicleId: vehicle.id })
+    return guestName
+  }
+
+  const ours = await planted(officeA, driverAUser, 'Ana Ovdje', '+385911110674', 'ZG6741AA')
+  const theirs = await planted(officeB, driverBUser, 'Iva Tamo', '+385911110675', 'ZG6742AA')
+  const day = operationalDateInTimeZone('Europe/Zagreb', new Date())
+
+  const dayA = await call('GET', `/api/transfers?date=${day}`, officeA)
+  expect(dayA.status).toBe(200)
+  const ridesA = (await dayA.json() as { rides: Array<{ guestName: string, flightWillNotArrive: boolean, arrivalNotConfirmed: boolean }> }).rides
+  expect(ridesA.find(row => row.guestName === ours)).toMatchObject({
+    flightWillNotArrive: true,
+    arrivalNotConfirmed: true,
+  })
+  expect(ridesA.map(row => row.guestName)).not.toContain(theirs)
+
+  const dayB = await call('GET', `/api/transfers?date=${day}`, officeB)
+  expect(dayB.status).toBe(200)
+  const ridesB = (await dayB.json() as { rides: Array<{ guestName: string, flightWillNotArrive: boolean }> }).rides
+  expect(ridesB.find(row => row.guestName === theirs)?.flightWillNotArrive).toBe(true)
+  expect(ridesB.map(row => row.guestName)).not.toContain(ours)
+
+  const phoneA = await listUpcomingRides(driverA)
+  expect(phoneA.rides.find(row => row.guestName === ours)).toMatchObject({
+    flightWillNotArrive: true,
+    arrivalNotConfirmed: true,
+  })
+  expect(phoneA.rides.map(row => row.guestName)).not.toContain(theirs)
+  const phoneB = await listUpcomingRides(driverB)
+  expect(phoneB.rides.find(row => row.guestName === theirs)?.flightWillNotArrive).toBe(true)
+  expect(phoneB.rides.map(row => row.guestName)).not.toContain(ours)
 })
 
 it('leaves an assigned Ride assigned, and a save of the same trip writes nothing', async () => {
