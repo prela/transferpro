@@ -138,8 +138,11 @@ test('the office and the Driver show a flight that will not arrive here, and an 
   await expect(missedRow.getByText(willNotArriveHr)).toBeVisible()
   await expect(quietRow.getByText(notConfirmedHr)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Upozorenja (1)', exact: true })).toBeVisible()
-  await page.getByRole('row', { name: quietGuest }).getByText(quietGuest).click()
+  // The guest name on the day row does not open the Ride. The address does.
+  await page.goto(`/transfers?day=${day}&ride=${quiet.ride.id}`)
+  await hydrated(page)
   await expect(detail.locator('dd', { hasText: notConfirmedHr })).toBeVisible()
+  await expect(detail.locator('dd', { hasText: willNotArriveHr })).toHaveCount(0)
 
   await switchTheme(page, 'light')
   await expect(detail.locator('dd', { hasText: notConfirmedHr })).toBeVisible()
@@ -157,12 +160,20 @@ test('the office and the Driver show a flight that will not arrive here, and an 
 
   await signOut(page)
   await signIn(page, driver.email, driver.password, tenant.name)
-  await expect(page.getByText(willNotArriveHr)).toBeVisible()
-  await expect(page.getByText(notConfirmedHr)).toBeVisible()
+  // The next Ride is open. A later Ride stays a row until the Driver taps it.
+  async function expectDriverNotices() {
+    await expect(page.getByText(willNotArriveHr)).toBeVisible()
+    const later = page.locator('article').filter({ hasText: quietGuest })
+    await expect(later).toBeVisible()
+    if (await later.getByRole('heading', { name: quietGuest, exact: true }).count() === 0)
+      await later.getByRole('button', { expanded: false }).click()
+    await expect(later.getByText(notConfirmedHr)).toBeVisible()
+  }
+  await expectDriverNotices()
   await switchTheme(page, 'dark')
-  await expect(page.getByText(willNotArriveHr)).toBeVisible()
-  await expect(page.getByText(notConfirmedHr)).toBeVisible()
+  await expectDriverNotices()
   await switchTheme(page, 'light')
+  await expectDriverNotices()
 
   await signOut(page)
   await signIn(page, tenant.adminEmail, tenant.password, tenant.name)
