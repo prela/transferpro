@@ -23,6 +23,7 @@ Set these names in the preview environment. Values stay in Coolify.
 | `MAPS` | No |
 | `MAPS_API_KEY` | Only when `MAPS` is `google` |
 | `MAPS_EMBED_KEY` | No. Optional with either `MAPS` value. Restrict the key to the Maps Embed API and this environment's origin. |
+| `FLIGHT_STATUS` | No. Default `none`. Preview stays on `none`. See [Flight status](flight-status.md). |
 | `INVOICING` | No. `none` or `current`. Default `none`, so the process does not call the current tool. |
 | `INVOICING_SECRET_KEY` | When `INVOICING` is not `none`. 32 bytes, base64. Env only. |
 | `SENTRY_DSN` | No |

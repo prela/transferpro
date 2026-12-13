@@ -1,13 +1,37 @@
 import type { AppEnv, JobQueue, Logger } from '../../../core/index'
 import type { Mailer } from '../../tenancy'
-import type { FlightStatusPort } from './flight-landing'
+import type { FlightStatusCycle, FlightStatusPort } from './flight-landing'
 import pg from 'pg'
 import { z } from 'zod'
 import { FLIGHT_ASK_EVERY_MINUTES } from '../../../../shared'
 import { getLogger, loadAppEnv } from '../../../core/index'
 import { createPgBossJobQueue } from '../../../core/infrastructure'
 import { mailerForApp } from '../../tenancy'
-import { noFlightStatusVendor, refreshFlightLandings } from './flight-landing'
+import { fetchFlightStatusCycle, flightStatusForApp, refreshFlightLandings } from './flight-landing'
+
+/**
+ * The last two cycles, keyed by the cycle instant. A job reads only its own.
+ * One registration is one process. A second process would fetch again.
+ */
+interface FlightStatusMemory {
+  remember: (cycle: FlightStatusCycle) => void
+  read: (at: Date) => FlightStatusCycle | null
+}
+
+function createFlightStatusMemory(): FlightStatusMemory {
+  const byInstant = new Map<number, FlightStatusCycle>()
+  return {
+    remember(cycle) {
+      byInstant.set(cycle.at.getTime(), cycle)
+      const instants = [...byInstant.keys()].sort((left, right) => left - right)
+      for (const instant of instants.slice(0, Math.max(0, instants.length - 2)))
+        byInstant.delete(instant)
+    },
+    read(at) {
+      return byInstant.get(at.getTime()) ?? null
+    },
+  }
+}
 
 /**
  * Recurring tick. Its payload is empty: no flight number, guest name, or code.
@@ -42,20 +66,37 @@ export async function registerFlightLanding(
   },
 ): Promise<void> {
   const now = options.now ?? (() => new Date())
+  const memory = createFlightStatusMemory()
   await queue.schedule(FLIGHT_LANDING_TICK, `*/${FLIGHT_ASK_EVERY_MINUTES} * * * *`, {})
   await queue.workScheduled(FLIGHT_LANDING_TICK, async (_job, publish) => {
     const askedAt = now()
     const tenantIds = await options.listTenantIds(askedAt)
-    for (const tenantId of tenantIds) {
+    // Nothing due: no request. The due list is unchanged and does not
+    // know which codes are covered or which pickups are past the window.
+    if (tenantIds.length === 0)
+      return
+    // Outside every tenant transaction, and before the jobs are published,
+    // so a slow page never holds a database transaction open. Every job of
+    // this cycle reads this one result.
+    const cycle = await fetchFlightStatusCycle(options.status, askedAt)
+    memory.remember(cycle)
+    for (const tenantId of tenantIds)
       await publish(tenantId, FLIGHT_LANDING_ASK, { askedAt: askedAt.toISOString() })
-    }
   })
   await queue.work(FLIGHT_LANDING_ASK, async (job, scope) => {
     const asked = askedAtSchema.parse(job.data)
+    const at = new Date(asked.askedAt)
+    const cycle = memory.read(at)
+    if (cycle === null) {
+      // A restart or a delay dropped this cycle. Not a fault of the page:
+      // no error-tracker event, no write, no notice.
+      options.log.info({ outcome: 'status-missing' }, 'flight landing ask')
+      return
+    }
     await refreshFlightLandings({
-      now: new Date(asked.askedAt),
       transaction: scope.transaction,
-      status: options.status,
+      cycle,
+      coveredAirports: options.status.coveredAirports,
       notices: options.notices,
       log: options.log,
     })
@@ -64,7 +105,7 @@ export async function registerFlightLanding(
 
 /**
  * Schedule the ask and run it on the one pg-boss behind `createPgBossJobQueue`.
- * There is no vendor behind the status port.
+ * Test always gets the fake adapter. Outside test, `none` covers no airport.
  */
 export async function startFlightLandingWorker(env: AppEnv = loadAppEnv(), log: Logger = getLogger()): Promise<void> {
   if (started)
@@ -74,7 +115,7 @@ export async function startFlightLandingWorker(env: AppEnv = loadAppEnv(), log: 
   const pool = new pg.Pool({ connectionString: env.DATABASE_URL })
   await registerFlightLanding(queue, {
     log,
-    status: noFlightStatusVendor,
+    status: flightStatusForApp(env),
     notices: mailerForApp(env),
     async listTenantIds(now) {
       const listed = await pool.query(

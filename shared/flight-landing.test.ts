@@ -228,4 +228,17 @@ it('reads a status list and rejects a payload that is not one', () => {
   }])
   expect(parseFlightArrivals([])).toEqual([])
   expect(parseFlightArrivals({ flight: 'OU 384' })).toBeNull()
+  expect(parseFlightArrivals([{
+    arrivalAirport: 'DBV',
+    status: 'landed',
+    expectedArrival: null,
+    landedAt: '2026-10-11T11:30:00.000Z',
+    designators: ['ou 384', 'OU 100'],
+  }])).toEqual([{
+    arrivalAirport: 'DBV',
+    status: 'landed',
+    expectedArrival: null,
+    landedAt: new Date('2026-10-11T11:30:00.000Z'),
+    designators: ['ou 384', 'OU 100'],
+  }])
 })
