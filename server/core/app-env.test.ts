@@ -301,19 +301,71 @@ it('keeps MAPS_EMBED_KEY optional, treats blank as missing, and never echoes the
 
 it('defaults FLIGHT_STATUS to none and refuses an unknown value without echoing it', () => {
   expect(parseAppEnv(base).FLIGHT_STATUS).toBe('none')
+  expect(parseAppEnv(base).FLIGHT_STATUS_AIRPORT).toBeUndefined()
+  expect(parseAppEnv(base).FLIGHT_STATUS_PAGE_URL).toBeUndefined()
   expect(parseAppEnv({ ...base, FLIGHT_STATUS: '' }).FLIGHT_STATUS).toBe('none')
   expect(parseAppEnv({ ...base, FLIGHT_STATUS: 'none' }).FLIGHT_STATUS).toBe('none')
   expect(parseAppEnv({ ...base, NODE_ENV: 'production', MAILER: 'resend' }).FLIGHT_STATUS).toBe('none')
-  const unexpected = 'arrivals-page'
-  expect(() => parseAppEnv({ ...base, FLIGHT_STATUS: unexpected })).toThrow('FLIGHT_STATUS must be none.')
-  expect(() => parseAppEnv({ ...base, FLIGHT_STATUS: 'nope' })).toThrow('FLIGHT_STATUS must be none.')
+  const unexpected = 'vendor-name'
+  const airport = 'XMP'
+  const page = 'https://board.example/arrivals'
+  expect(() => parseAppEnv({ ...base, FLIGHT_STATUS: unexpected })).toThrow('FLIGHT_STATUS must be none or arrivals-page.')
+  expect(() => parseAppEnv({ ...base, FLIGHT_STATUS: 'nope' })).toThrow('FLIGHT_STATUS must be none or arrivals-page.')
   try {
     parseAppEnv({ ...base, FLIGHT_STATUS: unexpected })
   }
   catch (error) {
     expect(String(error)).not.toContain(unexpected)
-    expect(String(error)).toContain('FLIGHT_STATUS must be none.')
+    expect(String(error)).toContain('FLIGHT_STATUS must be none or arrivals-page.')
   }
+  expect(() => parseAppEnv({ ...base, FLIGHT_STATUS: 'arrivals-page' })).toThrow('FLIGHT_STATUS_AIRPORT is required.')
+  expect(() => parseAppEnv({
+    ...base,
+    FLIGHT_STATUS: 'arrivals-page',
+    FLIGHT_STATUS_AIRPORT: airport,
+  })).toThrow('FLIGHT_STATUS_PAGE_URL is required.')
+  expect(() => parseAppEnv({
+    ...base,
+    FLIGHT_STATUS: 'arrivals-page',
+    FLIGHT_STATUS_PAGE_URL: page,
+  })).toThrow('FLIGHT_STATUS_AIRPORT is required.')
+  try {
+    parseAppEnv({
+      ...base,
+      FLIGHT_STATUS: 'arrivals-page',
+      FLIGHT_STATUS_AIRPORT: 'not-a-code',
+      FLIGHT_STATUS_PAGE_URL: page,
+    })
+  }
+  catch (error) {
+    expect(String(error)).toContain('FLIGHT_STATUS_AIRPORT is invalid.')
+    expect(String(error)).not.toContain('not-a-code')
+    expect(String(error)).not.toContain(page)
+  }
+  const secretUrl = 'https://user:secret-token@board.example/arrivals'
+  try {
+    parseAppEnv({
+      ...base,
+      FLIGHT_STATUS: 'arrivals-page',
+      FLIGHT_STATUS_AIRPORT: airport,
+      FLIGHT_STATUS_PAGE_URL: secretUrl,
+    })
+  }
+  catch (error) {
+    expect(String(error)).toContain('FLIGHT_STATUS_PAGE_URL is invalid.')
+    expect(String(error)).not.toContain('secret-token')
+    expect(String(error)).not.toContain('board.example')
+  }
+  expect(parseAppEnv({
+    ...base,
+    FLIGHT_STATUS: 'arrivals-page',
+    FLIGHT_STATUS_AIRPORT: 'xmp',
+    FLIGHT_STATUS_PAGE_URL: page,
+  })).toMatchObject({
+    FLIGHT_STATUS: 'arrivals-page',
+    FLIGHT_STATUS_AIRPORT: 'XMP',
+    FLIGHT_STATUS_PAGE_URL: page,
+  })
 })
 
 const invoicingKey = Buffer.alloc(32, 4).toString('base64')

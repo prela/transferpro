@@ -5,6 +5,7 @@ import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { addCalendarDays, calendarDateInTimeZone, chooseFlightArrival, FLIGHT_ASK_LEAD_MS, FLIGHT_MATCH_WINDOW_MS, flightDesignator, landingTimeInFuture, parseFlightArrivals, rememberWillNotArrive, rideStateSchema, storeExpectedArrival } from '../../../../shared'
 import { hideDatabaseError, nodeEnv } from '../../../core/index'
+import { createArrivalsPageStatus } from './arrivals-page'
 
 /**
  * One request. After this the cycle result is unreadable and the jobs
@@ -28,7 +29,8 @@ const flightStatusUnreadable = Symbol('flight-status-unreadable')
  * day is its own address and the cycle asks yesterday, today, and tomorrow
  * in Europe/Zagreb, never a fourth day.
  * `fetch` never throws. A value that is not a list of arrivals is unreadable.
- * The cycle applies the 10-second limit and does not call this inside a
+ * The cycle applies one 10-second limit to every day it asks, and aborts
+ * the signal when that limit runs out. It does not call this inside a
  * database transaction.
  */
 export interface FlightStatusPort {
@@ -37,7 +39,7 @@ export interface FlightStatusPort {
   fetch: (query: {
     readonly airport: string
     readonly day?: string
-  }) => Promise<unknown>
+  }, signal?: AbortSignal) => Promise<unknown>
 }
 
 /**
@@ -417,31 +419,26 @@ function daysInZagreb(now: Date): readonly string[] {
 }
 
 /**
- * Stop waiting after 10 seconds. A rejection is unreadable too: the adapter
- * is not supposed to throw, and the message might carry an address.
- * The catch is attached before the race, so a late failure is not unhandled.
+ * Wait on one query until it settles or the cycle's signal aborts.
+ * A rejection is unreadable too: the adapter is not supposed to throw,
+ * and the message might carry an address. The catch is attached before
+ * the race, so a late failure is not unhandled.
  */
-async function fetchWithinLimit(work: () => Promise<unknown>): Promise<unknown | typeof flightStatusUnreadable> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const pending = Promise.resolve().then(work).then(
-    value => ({ settled: true as const, value }),
-    () => ({ settled: false as const }),
-  )
-  try {
-    const result = await Promise.race([
-      pending,
-      new Promise<{ settled: false }>((resolve) => {
-        timer = setTimeout(resolve, FLIGHT_STATUS_FETCH_MS, { settled: false })
-      }),
-    ])
-    if (!result.settled)
-      return flightStatusUnreadable
-    return result.value
-  }
-  finally {
-    if (timer !== undefined)
-      clearTimeout(timer)
-  }
+async function fetchWithinLimit(
+  work: (signal: AbortSignal) => Promise<unknown>,
+  signal: AbortSignal,
+): Promise<unknown | typeof flightStatusUnreadable> {
+  if (signal.aborted)
+    return flightStatusUnreadable
+  return new Promise((resolve) => {
+    const finish = (value: unknown) => resolve(value)
+    const onAbort = () => finish(flightStatusUnreadable)
+    signal.addEventListener('abort', onAbort, { once: true })
+    Promise.resolve()
+      .then(() => work(signal))
+      .then(finish, () => finish(flightStatusUnreadable))
+      .finally(() => signal.removeEventListener('abort', onAbort))
+  })
 }
 
 /**
@@ -457,20 +454,30 @@ export async function fetchFlightStatusCycle(status: FlightStatusPort, now: Date
   if (status.coveredAirports.length === 0)
     return { at: now, readable: true, arrivals: [] }
   const days = status.oneAddressPerDay ? daysInZagreb(now) : [undefined]
-  const arrivals: FlightArrival[] = []
-  for (const airport of status.coveredAirports) {
-    for (const day of days) {
-      const query = day === undefined ? { airport } : { airport, day }
-      const payload = await fetchWithinLimit(() => status.fetch(query))
-      if (payload === flightStatusUnreadable)
-        return { at: now, readable: false, arrivals: [] }
-      const parsed = parseFlightArrivals(payload)
-      if (parsed === null)
-        return { at: now, readable: false, arrivals: [] }
-      arrivals.push(...parsed)
+  // One budget for every day of this cycle. A later day does not get a fresh 10 seconds.
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), FLIGHT_STATUS_FETCH_MS)
+  try {
+    const arrivals: FlightArrival[] = []
+    for (const airport of status.coveredAirports) {
+      for (const day of days) {
+        if (controller.signal.aborted)
+          return { at: now, readable: false, arrivals: [] }
+        const query = day === undefined ? { airport } : { airport, day }
+        const payload = await fetchWithinLimit(signal => status.fetch(query, signal), controller.signal)
+        if (payload === flightStatusUnreadable)
+          return { at: now, readable: false, arrivals: [] }
+        const parsed = parseFlightArrivals(payload)
+        if (parsed === null)
+          return { at: now, readable: false, arrivals: [] }
+        arrivals.push(...parsed)
+      }
     }
+    return { at: now, readable: true, arrivals }
   }
-  return { at: now, readable: true, arrivals }
+  finally {
+    clearTimeout(timer)
+  }
 }
 
 /**
@@ -572,14 +579,20 @@ export const fakeFlightStatus: FlightStatusPort = {
 }
 
 /**
- * Test always gets the fake. Outside test the only value is `none`,
- * which covers no airport. The page adapter is a later ticket.
+ * Test always gets the fake, so CI and E2E never reach a real page.
+ * Outside test, `none` covers no airport. `arrivals-page` is the public
+ * page adapter. Boot has already required its airport and address.
  */
-export function flightStatusForApp(env: Pick<AppEnv, 'FLIGHT_STATUS'>): FlightStatusPort {
+export function flightStatusForApp(env: Pick<AppEnv, 'FLIGHT_STATUS'> & Partial<Pick<AppEnv, 'FLIGHT_STATUS_AIRPORT' | 'FLIGHT_STATUS_PAGE_URL'>>): FlightStatusPort {
   if (nodeEnv() === 'test')
     return fakeFlightStatus
-  switch (env.FLIGHT_STATUS) {
-    case 'none':
-      return noFlightStatusVendor
+  if (env.FLIGHT_STATUS === 'arrivals-page') {
+    if (!env.FLIGHT_STATUS_AIRPORT || !env.FLIGHT_STATUS_PAGE_URL)
+      throw new Error('FLIGHT_STATUS_AIRPORT and FLIGHT_STATUS_PAGE_URL are required.')
+    return createArrivalsPageStatus({
+      airport: env.FLIGHT_STATUS_AIRPORT,
+      pageUrl: env.FLIGHT_STATUS_PAGE_URL,
+    })
   }
+  return noFlightStatusVendor
 }
