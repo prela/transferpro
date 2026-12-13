@@ -54,7 +54,7 @@ The tier of what asks the office to act now: an unassigned past pickup, an unass
 _Avoid_: notification, critical
 
 **Warning**:
-The tier of an overlap warning, an unavailability warning, fully booked, a roster mismatch, an expired-document warning, an unsent invoice, a failed invoice, or the payment-reporting reminder. It does not block and asks for no action now. In Croatian it is Upozorenje.
+The tier of an overlap warning, an unavailability warning, fully booked, a roster mismatch, an expired-document warning, a flight that will not arrive here, an unsent invoice, a failed invoice, or the payment-reporting reminder. It does not block and asks for no action now. In Croatian it is Upozorenje.
 _Avoid_: alarm, urgent
 
 **Assigned**:
@@ -284,7 +284,7 @@ An office save of a Transfer, its Ride, or a Client made from data that someone 
 _Avoid_: merge, lock
 
 **Expected arrival**:
-The live status's current estimate of when that aircraft will arrive, on an airport pickup. It is stored whenever the status reports one, including a change of less than 15 minutes. A change of at least 15 minutes from the last estimate the Driver was told, or from the first stored estimate when the Driver has been told nothing, is handed to the work-order port. A Ride with no Driver stores the movement and tells nobody until the next ask after a Driver is assigned. A cancelled flight, or one that will arrive at another airport, clears it and hands that port a different fact: the flight will not arrive here. That fact is handed at most once for the designator. It does not start the airport wait, and it does not return an accepted Ride to assigned. Changing the flight number to a different designator clears the expected arrival, the basis of what the Driver was told, the landing time, and that will-not-arrive memory, in the same change. Spacing or case of the same designator clears none of those.
+The live status's current estimate of when that aircraft will arrive, on an airport pickup. When the status shows no estimate, the scheduled arrival is the estimate. It is stored whenever the status reports one, including a change of less than 15 minutes. A change of at least 15 minutes from the last estimate the Driver was told, or from the first stored estimate when the Driver has been told nothing, is handed to the work-order port. A Ride with no Driver stores the movement and tells nobody until the next ask after a Driver is assigned. A cancelled flight, or one that will arrive at another airport, clears it and hands that port a different fact: the flight will not arrive here. That fact is handed at most once for the designator. It does not start the airport wait, and it does not return an accepted Ride to assigned. Changing the flight number to a different designator clears the expected arrival, the basis of what the Driver was told, the landing time, and that will-not-arrive memory, in the same change. Spacing or case of the same designator clears none of those.
 _Avoid_: landing time, ETA
 
 **Channel**:
