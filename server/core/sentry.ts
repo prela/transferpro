@@ -40,6 +40,12 @@ export function buildSentryOptions(input: SentryInitInput) {
 
 /** Strips personal data and adds request/tenant tags from the log scope. */
 export function scrubSentryEvent(event: ErrorEvent, _hint?: EventHint): ErrorEvent | null {
+  // The arrivals page reports a fixed message. A fetch breadcrumb would still carry the address.
+  if (event.exception?.values?.some(item => item.value === 'Arrivals page is unreadable')) {
+    event.breadcrumbs = []
+    if (event.request)
+      delete event.request.url
+  }
   const requestId = currentRequestId()
   const tenantId = currentTenantId()
   const tags: Record<string, string> = {}

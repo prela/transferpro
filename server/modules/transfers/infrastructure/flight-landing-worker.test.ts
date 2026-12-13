@@ -498,4 +498,62 @@ describe('flight landing schedule', () => {
       vi.useRealTimers()
     }
   })
+
+  it('shares one 10 second budget across the days and aborts the request still running', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const signals: AbortSignal[] = []
+    let calls = 0
+    const logs = captureLogs()
+    const { transaction, stored } = rideTransaction([
+      storedRide({
+        rideId: 'e6e6e6e6-6666-4666-8666-666666666666',
+        transferId: 'd6d6d6d6-6666-4666-8666-666666666666',
+      }),
+    ])
+    const { queue, tick, ask } = fakeQueue()
+    try {
+      await registerFlightLanding(queue, {
+        log: logs.logger,
+        status: port({
+          oneAddressPerDay: true,
+          fetch(_query, signal) {
+            calls += 1
+            if (signal)
+              signals.push(signal)
+            if (calls === 1) {
+              return new Promise((resolve) => {
+                setTimeout(resolve, 6_000, [])
+              })
+            }
+            return new Promise(() => {})
+          },
+        }),
+        notices: {
+          async notifyArrivalMoved() {
+            throw new Error('told')
+          },
+          async notifyFlightWillNotArrive() {
+            throw new Error('told')
+          },
+        },
+        now: () => askedAt,
+        async listTenantIds() {
+          return [tenantId]
+        },
+      })
+      const pending = tick()
+      await vi.advanceTimersByTimeAsync(6_000)
+      expect(calls).toBe(2)
+      await vi.advanceTimersByTimeAsync(4_000)
+      await pending
+      expect(calls).toBe(2)
+      expect(signals[1]?.aborted).toBe(true)
+      await ask(transaction)
+      expect(stored[0]?.landingAt).toBeNull()
+      expect(logs.lines().some(line => line.outcome === 'status-unreadable')).toBe(true)
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
 })

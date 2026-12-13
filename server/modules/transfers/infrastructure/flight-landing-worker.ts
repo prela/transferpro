@@ -105,7 +105,8 @@ export async function registerFlightLanding(
 
 /**
  * Schedule the ask and run it on the one pg-boss behind `createPgBossJobQueue`.
- * Test always gets the fake adapter. Outside test, `none` covers no airport.
+ * Test always gets the fake adapter. Outside test, `none` covers no airport
+ * and `arrivals-page` reads the public page.
  */
 export async function startFlightLandingWorker(env: AppEnv = loadAppEnv(), log: Logger = getLogger()): Promise<void> {
   if (started)

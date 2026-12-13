@@ -113,6 +113,31 @@ it('adds request_id and tenant_id tags from the log scope', () => {
   })
 })
 
+it('drops the page address from an unreadable arrivals-page event and keeps another fault', () => {
+  const page = 'https://board.example/arrivals'
+  const unreadable = scrubSentryEvent({
+    type: undefined,
+    event_id: '00000000000000000000000000000000',
+    platform: 'node',
+    timestamp: 1,
+    exception: { values: [{ type: 'Error', value: 'Arrivals page is unreadable' }] },
+    breadcrumbs: [{ category: 'http', data: { url: page } }],
+    request: { url: page },
+  } as import('@sentry/nuxt').ErrorEvent)
+  const text = JSON.stringify(unreadable)
+  expect(text).not.toContain('board.example')
+  expect(unreadable?.breadcrumbs).toEqual([])
+  const other = scrubSentryEvent({
+    type: undefined,
+    event_id: '00000000000000000000000000000000',
+    platform: 'node',
+    timestamp: 1,
+    exception: { values: [{ type: 'Error', value: 'fault' }] },
+    breadcrumbs: [{ category: 'http', message: 'ok' }],
+  } as import('@sentry/nuxt').ErrorEvent)
+  expect(other?.breadcrumbs).toEqual([{ category: 'http', message: 'ok' }])
+})
+
 it('buildSentryOptions keeps sendDefaultPii off', () => {
   const options = buildSentryOptions({
     dsn: 'https://example.invalid/1',

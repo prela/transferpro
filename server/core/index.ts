@@ -14,6 +14,7 @@ export { hideDatabaseError, postgresErrorCode } from './database-error'
 export { assertJobPayload, JobPayloadError, jobPayloads } from './job-payloads'
 export { configureLogger, createLogger, currentRequestId, currentTenantId, endRequestLog, getLogger, handleLoggedError, openRequestLog, resolveRequestId, runWithRequestId } from './logger'
 export type { Logger, LogLevel } from './logger'
+export { captureServerException } from './sentry'
 
 /**
  * Runtime configuration, parsed once at boot.
@@ -78,11 +79,21 @@ export interface AppEnv {
   readonly MAPS_EMBED_KEY: string | undefined
   /**
    * Which flight-status source runs. Unset or blank is `none`, including
-   * in production, so a fresh process never asks. The only value accepted
-   * here is `none`. An unknown value fails boot and is not copied into
-   * the error. ADR-0070. The page adapter's value comes with that ticket.
+   * in production, so a fresh process never asks. `arrivals-page` reads
+   * the public arrivals page. An unknown value fails boot and is not
+   * copied into the error. ADR-0070.
    */
-  readonly FLIGHT_STATUS: 'none'
+  readonly FLIGHT_STATUS: 'none' | 'arrivals-page'
+  /**
+   * The one IATA code `arrivals-page` covers. Absent when the source is
+   * `none`. Never copied into an error.
+   */
+  readonly FLIGHT_STATUS_AIRPORT: string | undefined
+  /**
+   * The https address `arrivals-page` reads. Absent when the source is
+   * `none`. Never copied into an error.
+   */
+  readonly FLIGHT_STATUS_PAGE_URL: string | undefined
   /**
    * Sentry or GlitchTip DSN. When unset, the SDK is not initialised and no
    * events are sent. ADR charter observability baseline (#34).
@@ -219,18 +230,58 @@ function parseMaps(source: NodeJS.ProcessEnv): 'google' | 'none' {
 
 /**
  * Unset or blank is `none` in every environment, including production.
- * `none` is the only value this ticket accepts. Zod parses it, and a
- * failure throws a fixed sentence so the raw value is not written into
- * the boot error. ADR-0070. `arrivals-page` comes with the page adapter.
+ * `none` asks nothing. `arrivals-page` reads the public page. Zod parses
+ * the enum, and a failure throws a fixed sentence so the raw value is not
+ * written into the boot error. ADR-0070.
  */
-function parseFlightStatus(source: NodeJS.ProcessEnv): 'none' {
+function parseFlightStatus(source: NodeJS.ProcessEnv): 'none' | 'arrivals-page' {
   const raw = blankEnv(source.FLIGHT_STATUS)
   if (raw === undefined)
     return 'none'
-  const parsed = z.literal('none').safeParse(raw)
+  const parsed = z.enum(['none', 'arrivals-page']).safeParse(raw)
   if (!parsed.success)
-    throw new Error('FLIGHT_STATUS must be none.')
+    throw new Error('FLIGHT_STATUS must be none or arrivals-page.')
   return parsed.data
+}
+
+/**
+ * Required only for `arrivals-page`. A blank value is missing. Three
+ * letters, stored in upper case. The thrown text does not include the value.
+ */
+function parseFlightStatusAirport(source: NodeJS.ProcessEnv, status: 'none' | 'arrivals-page'): string | undefined {
+  if (status !== 'arrivals-page')
+    return undefined
+  const raw = blankEnv(source.FLIGHT_STATUS_AIRPORT)
+  if (raw === undefined)
+    throw new Error('FLIGHT_STATUS_AIRPORT is required.')
+  const parsed = z.string().regex(/^[a-z]{3}$/i).safeParse(raw)
+  if (!parsed.success)
+    throw new Error('FLIGHT_STATUS_AIRPORT is invalid.')
+  return parsed.data.toUpperCase()
+}
+
+/**
+ * Required only for `arrivals-page`. https, with no user or password,
+ * because the page is public. The thrown text does not include the value.
+ */
+function parseFlightStatusPageUrl(source: NodeJS.ProcessEnv, status: 'none' | 'arrivals-page'): string | undefined {
+  if (status !== 'arrivals-page')
+    return undefined
+  const raw = blankEnv(source.FLIGHT_STATUS_PAGE_URL)
+  if (raw === undefined)
+    throw new Error('FLIGHT_STATUS_PAGE_URL is required.')
+  const parsed = z.url().refine((value) => {
+    try {
+      const url = new URL(value)
+      return url.protocol === 'https:' && url.username === '' && url.password === ''
+    }
+    catch {
+      return false
+    }
+  }).safeParse(raw)
+  if (!parsed.success)
+    throw new Error('FLIGHT_STATUS_PAGE_URL is invalid.')
+  return new URL(parsed.data).toString()
 }
 
 /**
@@ -345,6 +396,7 @@ export function nodeEnv(): string | undefined {
 /** Parse one source. Boot uses `loadAppEnv`, which caches this. */
 export function parseAppEnv(source: NodeJS.ProcessEnv): AppEnv {
   const MAPS = parseMaps(source)
+  const flightStatus = parseFlightStatus(source)
   const INVOICING = parseInvoicing(source)
   const MAILER = parseMailer(source)
   const DEPLOY_ENV = parseDeployEnv(source)
@@ -370,7 +422,9 @@ export function parseAppEnv(source: NodeJS.ProcessEnv): AppEnv {
     MAPS,
     MAPS_API_KEY: parseMapsApiKey(source, MAPS),
     MAPS_EMBED_KEY: parseMapsEmbedKey(source),
-    FLIGHT_STATUS: parseFlightStatus(source),
+    FLIGHT_STATUS: flightStatus,
+    FLIGHT_STATUS_AIRPORT: parseFlightStatusAirport(source, flightStatus),
+    FLIGHT_STATUS_PAGE_URL: parseFlightStatusPageUrl(source, flightStatus),
     INVOICING,
     INVOICING_SECRET_KEY: parseInvoicingSecretKey(source, INVOICING),
     SENTRY_DSN: parseSentryDsn(source),

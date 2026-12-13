@@ -641,9 +641,21 @@ it('uses the fake flight-status adapter in test and the adapter with no vendor o
     process.env.NODE_ENV = 'test'
     const fake = flightStatusForApp({ FLIGHT_STATUS: 'none' })
     expect(fake).toBe(fakeFlightStatus)
+    expect(flightStatusForApp({
+      FLIGHT_STATUS: 'arrivals-page',
+      FLIGHT_STATUS_AIRPORT: 'XMP',
+      FLIGHT_STATUS_PAGE_URL: 'https://board.example/arrivals',
+    })).toBe(fakeFlightStatus)
     expect(await fake.fetch({ airport: 'DBV' })).toEqual([])
     process.env.NODE_ENV = 'production'
     expect(flightStatusForApp({ FLIGHT_STATUS: 'none' })).toBe(noFlightStatusVendor)
+    const live = flightStatusForApp({
+      FLIGHT_STATUS: 'arrivals-page',
+      FLIGHT_STATUS_AIRPORT: 'XMP',
+      FLIGHT_STATUS_PAGE_URL: 'https://board.example/arrivals',
+    })
+    expect(live.coveredAirports).toEqual(['XMP'])
+    expect(live.oneAddressPerDay).toBe(true)
     expect(calls).toEqual([])
   }
   finally {
