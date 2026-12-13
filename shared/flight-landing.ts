@@ -75,6 +75,12 @@ export interface FlightArrival {
   readonly status: FlightStatusName
   readonly expectedArrival: Date | null
   readonly landedAt: Date | null
+  /**
+   * Designators this row answers. A row answers a Ride only when one of
+   * them is that Ride's designator. Absent or empty answers no Ride, so
+   * one shared cycle result cannot land the wrong flight.
+   */
+  readonly designators?: readonly string[]
 }
 
 const flightArrivalSchema = z.object({
@@ -82,6 +88,7 @@ const flightArrivalSchema = z.object({
   status: z.enum(flightStatusNames),
   expectedArrival: z.iso.datetime().nullable(),
   landedAt: z.iso.datetime().nullable(),
+  designators: z.array(z.string()).optional(),
 })
 
 /**
@@ -93,12 +100,18 @@ export function parseFlightArrivals(value: unknown): FlightArrival[] | null {
   const parsed = z.array(flightArrivalSchema).safeParse(value)
   if (!parsed.success)
     return null
-  return parsed.data.map(row => ({
-    arrivalAirport: row.arrivalAirport,
-    status: row.status,
-    expectedArrival: row.expectedArrival === null ? null : new Date(row.expectedArrival),
-    landedAt: row.landedAt === null ? null : new Date(row.landedAt),
-  }))
+  return parsed.data.map((row) => {
+    const arrival: FlightArrival = {
+      arrivalAirport: row.arrivalAirport,
+      status: row.status,
+      expectedArrival: row.expectedArrival === null ? null : new Date(row.expectedArrival),
+      landedAt: row.landedAt === null ? null : new Date(row.landedAt),
+    }
+    // Omit the key when the payload has none, so an old list stays the same shape.
+    if (row.designators === undefined)
+      return arrival
+    return { ...arrival, designators: row.designators }
+  })
 }
 
 export type FlightArrivalChoice

@@ -1,20 +1,53 @@
-import type { RideState } from '../../../../shared'
-import type { Logger, TenantTransaction } from '../../../core/index'
+import type { FlightArrival, RideState } from '../../../../shared'
+import type { AppEnv, Logger, TenantTransaction } from '../../../core/index'
 import type { Mailer } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { chooseFlightArrival, FLIGHT_ASK_LEAD_MS, flightAskDates, flightDesignator, landingTimeInFuture, parseFlightArrivals, rememberWillNotArrive, rideStateSchema, storeExpectedArrival } from '../../../../shared'
-import { hideDatabaseError } from '../../../core/index'
+import { addCalendarDays, calendarDateInTimeZone, chooseFlightArrival, FLIGHT_ASK_LEAD_MS, FLIGHT_MATCH_WINDOW_MS, flightDesignator, landingTimeInFuture, parseFlightArrivals, rememberWillNotArrive, rideStateSchema, storeExpectedArrival } from '../../../../shared'
+import { hideDatabaseError, nodeEnv } from '../../../core/index'
 
 /**
- * The only way Transfers learn a live status. This ticket ships no vendor.
- * A call names the designator and the pickup date plus the day on either side.
+ * One request. After this the cycle result is unreadable and the jobs
+ * store nothing. The page may still answer later; that answer is ignored.
+ */
+const FLIGHT_STATUS_FETCH_MS = 10_000
+
+/**
+ * Wall clock of a day-addressed source. A Ride is asked across midnight
+ * in this zone, not UTC. ADR-0070.
+ */
+const FLIGHT_STATUS_ZONE = 'Europe/Zagreb'
+
+const flightStatusUnreadable = Symbol('flight-status-unreadable')
+
+/**
+ * The only way Transfers learn a live status.
+ * `coveredAirports` is the IATA codes this source can answer. Empty means
+ * no Ride is asked, which is how `none` stops tracking without a request.
+ * A query names the airport. When `oneAddressPerDay` is set, each calendar
+ * day is its own address and the cycle asks yesterday, today, and tomorrow
+ * in Europe/Zagreb, never a fourth day.
+ * `fetch` never throws. A value that is not a list of arrivals is unreadable.
+ * The cycle applies the 10-second limit and does not call this inside a
+ * database transaction.
  */
 export interface FlightStatusPort {
-  arrivals: (query: {
-    readonly designator: string
-    readonly dates: readonly [string, string, string]
+  readonly coveredAirports: readonly string[]
+  readonly oneAddressPerDay: boolean
+  fetch: (query: {
+    readonly airport: string
+    readonly day?: string
   }) => Promise<unknown>
+}
+
+/**
+ * What one cycle fetched, kept for the jobs of that cycle instant.
+ * `readable` is false when the fetch timed out or the payload was not a list.
+ */
+export interface FlightStatusCycle {
+  readonly at: Date
+  readonly readable: boolean
+  readonly arrivals: readonly FlightArrival[]
 }
 
 const finished: readonly RideState[] = ['done', 'no-show', 'cancelled']
@@ -110,24 +143,34 @@ function toTracked(row: z.infer<typeof trackedRowSchema>): TrackedRide | null {
 }
 
 /**
- * Unfinished airport pickup, one designator, an IATA code, an empty landing
- * time, and a pickup no more than 12 hours ahead. A row outside that set
+ * Unfinished airport pickup, one designator, a covered IATA code, an empty
+ * landing time, and a pickup inside the ask window. A row outside that set
  * is not asked. The guest name is not read. A designator already known not
- * to arrive here is not asked of the status port.
+ * to arrive here is not matched against the cycle result.
+ * The covered-code check and the end at pickup plus 6 hours live only here.
+ * The function that lists due Tenants does not know either filter.
  */
-function isTrackable(ride: TrackedRide, now: Date): boolean {
+function isTrackable(ride: TrackedRide, now: Date, coveredAirports: readonly string[]): boolean {
   // A handed-off Ride is not asked. Landing time stays on a Ride the office still runs.
   if (finished.includes(ride.state) || ride.state === 'handed_off')
     return false
   if (!ride.airportMark)
     return false
-  if (ride.iata === null)
+  // An uncovered code is the same as a missing code: the source of one airport
+  // must not mark a flight to another as will not arrive here.
+  if (ride.iata === null || !coveredAirports.includes(ride.iata))
     return false
   if (ride.landingAt !== null)
     return false
   if (flightDesignator(ride.flightNumber) === null)
     return false
-  return ride.pickupAt.getTime() <= now.getTime() + FLIGHT_ASK_LEAD_MS
+  // Asked from 12 hours before the pickup. The edge is included.
+  if (ride.pickupAt.getTime() > now.getTime() + FLIGHT_ASK_LEAD_MS)
+    return false
+  // Stops once the pickup is more than 6 hours in the past. Exactly 6 hours
+  // is still asked. An arrival is matched only inside that window, so a later
+  // ask cannot store a new one. ADR-0070.
+  return now.getTime() - ride.pickupAt.getTime() <= FLIGHT_MATCH_WINDOW_MS
 }
 
 async function loadTracked(transaction: TenantTransaction): Promise<TrackedRide[]> {
@@ -257,11 +300,24 @@ async function tellWillNotArrive(
 }
 
 export interface FlightLandingAsk {
-  readonly now: Date
   readonly transaction: TenantTransaction
-  readonly status: FlightStatusPort
+  /** The result kept for this cycle. `at` is the instant the job is judged against. */
+  readonly cycle: FlightStatusCycle
+  /** Codes the source covers. An empty list asks no Ride. */
+  readonly coveredAirports: readonly string[]
   readonly notices: Pick<Mailer, 'notifyArrivalMoved' | 'notifyFlightWillNotArrive'>
   readonly log: Logger
+}
+
+/**
+ * A row answers a Ride only when one listed designator is that Ride's,
+ * after the same normalisation. A row that lists none answers no Ride,
+ * so one shared cycle result cannot land the wrong flight.
+ */
+function forDesignator(arrivals: readonly FlightArrival[], designator: string): FlightArrival[] {
+  return arrivals.filter(arrival =>
+    (arrival.designators ?? []).some(value => flightDesignator(value) === designator),
+  )
 }
 
 /**
@@ -272,10 +328,10 @@ export interface FlightLandingAsk {
 export async function refreshFlightLandings(ask: FlightLandingAsk): Promise<void> {
   const rides = await loadTracked(ask.transaction)
   for (const ride of rides) {
-    if (!isTrackable(ride, ask.now))
+    if (!isTrackable(ride, ask.cycle.at, ask.coveredAirports))
       continue
     if (ride.willNotArrive) {
-      // The fact is already stored. Later asks do not call the status port.
+      // The fact is already stored. Later asks do not read the cycle result.
       await tellWillNotArrive(ask, ride)
       continue
     }
@@ -283,16 +339,12 @@ export async function refreshFlightLandings(ask: FlightLandingAsk): Promise<void
     const iata = ride.iata
     if (designator === null || iata === null)
       continue
-    const payload = await ask.status.arrivals({
-      designator,
-      dates: flightAskDates(ride.pickupAt, ride.timeZone),
-    })
-    const arrivals = parseFlightArrivals(payload)
-    if (arrivals === null) {
+    if (!ask.cycle.readable) {
       // The payload can carry a flight number. The line does not.
       ask.log.info({ rideId: ride.rideId, outcome: 'status-unreadable' }, 'flight landing ask')
       continue
     }
+    const arrivals = forDesignator(ask.cycle.arrivals, designator)
     if (arrivals.length === 0) {
       ask.log.info({ rideId: ride.rideId, outcome: 'status-empty' }, 'flight landing ask')
       continue
@@ -330,22 +382,102 @@ export async function refreshFlightLandings(ask: FlightLandingAsk): Promise<void
         ask.log.info({ rideId: ride.rideId, outcome: 'landing-unchanged' }, 'flight landing ask')
       continue
     }
-    if (landingTimeInFuture(choice.landedAt, ask.now)) {
+    if (landingTimeInFuture(choice.landedAt, ask.cycle.at)) {
       ask.log.info({ rideId: ride.rideId, outcome: 'landing-in-future' }, 'flight landing ask')
       continue
     }
     const stored = await writeLanding(ask.transaction, ride.transferId, choice.landedAt)
+    if (!stored) {
+      ask.log.info({ rideId: ride.rideId, outcome: 'landing-unchanged' }, 'flight landing ask')
+      continue
+    }
+    // The Transfer id, the landing time written, and the cycle instant.
+    // The Tenant id comes from the log context, not this payload.
+    // Carrying the two instants is the ADR-0070 exception so a No-show
+    // dispute can be traced to what the source wrote. No guest data,
+    // flight number, airport code, or page address.
     ask.log.info({
       rideId: ride.rideId,
-      outcome: stored ? 'landing-stored' : 'landing-unchanged',
+      transferId: ride.transferId,
+      landingAt: choice.landedAt.toISOString(),
+      cycleAt: ask.cycle.at.toISOString(),
+      outcome: 'landing-stored',
     }, 'flight landing ask')
   }
 }
 
 /**
+ * Yesterday, today, and tomorrow in Europe/Zagreb. Never a fourth day.
+ * A Ride is asked from 12 hours before its pickup until 6 hours after,
+ * so no other day can hold an arrival within the match window.
+ */
+function daysInZagreb(now: Date): readonly string[] {
+  const today = calendarDateInTimeZone(FLIGHT_STATUS_ZONE, now)
+  return [addCalendarDays(today, -1), today, addCalendarDays(today, 1)].slice(0, 3)
+}
+
+/**
+ * Stop waiting after 10 seconds. A rejection is unreadable too: the adapter
+ * is not supposed to throw, and the message might carry an address.
+ * The catch is attached before the race, so a late failure is not unhandled.
+ */
+async function fetchWithinLimit(work: () => Promise<unknown>): Promise<unknown | typeof flightStatusUnreadable> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const pending = Promise.resolve().then(work).then(
+    value => ({ settled: true as const, value }),
+    () => ({ settled: false as const }),
+  )
+  try {
+    const result = await Promise.race([
+      pending,
+      new Promise<{ settled: false }>((resolve) => {
+        timer = setTimeout(resolve, FLIGHT_STATUS_FETCH_MS, { settled: false })
+      }),
+    ])
+    if (!result.settled)
+      return flightStatusUnreadable
+    return result.value
+  }
+  finally {
+    if (timer !== undefined)
+      clearTimeout(timer)
+  }
+}
+
+/**
+ * One query per covered airport, outside every database transaction.
+ * The query names one airport, so each covered code is its own request.
+ * Several Tenants share those queries. The cycle does not ask once per
+ * Tenant or per Ride. An adapter that covers nothing is not called.
+ * A day-addressed source is asked for yesterday, today, and tomorrow for
+ * each covered airport, and never a fourth day. One unreadable query makes
+ * the whole cycle unreadable, so a missing day is not stored as an empty airport.
+ */
+export async function fetchFlightStatusCycle(status: FlightStatusPort, now: Date): Promise<FlightStatusCycle> {
+  if (status.coveredAirports.length === 0)
+    return { at: now, readable: true, arrivals: [] }
+  const days = status.oneAddressPerDay ? daysInZagreb(now) : [undefined]
+  const arrivals: FlightArrival[] = []
+  for (const airport of status.coveredAirports) {
+    for (const day of days) {
+      const query = day === undefined ? { airport } : { airport, day }
+      const payload = await fetchWithinLimit(() => status.fetch(query))
+      if (payload === flightStatusUnreadable)
+        return { at: now, readable: false, arrivals: [] }
+      const parsed = parseFlightArrivals(payload)
+      if (parsed === null)
+        return { at: now, readable: false, arrivals: [] }
+      arrivals.push(...parsed)
+    }
+  }
+  return { at: now, readable: true, arrivals }
+}
+
+/**
  * One tick. `tenantIds` are the Tenants the schedule found on their rows.
- * Each one is opened by the caller. This function does not sleep, and it
- * does not invent a request id.
+ * The fetch runs once before any Tenant session, and only when a Tenant is
+ * due. Each session is opened by the caller. This function does not sleep,
+ * and it does not invent a request id.
  */
 export async function askFlightLandings(input: {
   readonly now: Date
@@ -355,12 +487,15 @@ export async function askFlightLandings(input: {
   readonly notices: Pick<Mailer, 'notifyArrivalMoved' | 'notifyFlightWillNotArrive'>
   readonly log: Logger
 }): Promise<void> {
+  if (input.tenantIds.length === 0)
+    return
+  const cycle = await fetchFlightStatusCycle(input.status, input.now)
   for (const tenantId of input.tenantIds) {
     await input.withTenant(tenantId, async (transaction) => {
       await refreshFlightLandings({
-        now: input.now,
         transaction,
-        status: input.status,
+        cycle,
+        coveredAirports: input.status.coveredAirports,
         notices: input.notices,
         log: input.log,
       })
@@ -415,9 +550,36 @@ export async function recordLandingTime(
   )
 }
 
-/** This ticket has no vendor. An empty list stores nothing and notifies nobody. */
+/** No source. Covers no airport, so the cycle does not ask. */
 export const noFlightStatusVendor: FlightStatusPort = {
-  async arrivals() {
+  coveredAirports: [],
+  oneAddressPerDay: false,
+  async fetch() {
     return []
   },
+}
+
+/**
+ * What `NODE_ENV=test` always gets, whatever `FLIGHT_STATUS` says.
+ * It never calls the network. CI and E2E stay off a real page.
+ */
+export const fakeFlightStatus: FlightStatusPort = {
+  coveredAirports: [],
+  oneAddressPerDay: false,
+  async fetch() {
+    return []
+  },
+}
+
+/**
+ * Test always gets the fake. Outside test the only value is `none`,
+ * which covers no airport. The page adapter is a later ticket.
+ */
+export function flightStatusForApp(env: Pick<AppEnv, 'FLIGHT_STATUS'>): FlightStatusPort {
+  if (nodeEnv() === 'test')
+    return fakeFlightStatus
+  switch (env.FLIGHT_STATUS) {
+    case 'none':
+      return noFlightStatusVendor
+  }
 }

@@ -6,9 +6,9 @@ import type { FlightStatusPort } from './flight-landing'
 import { Writable } from 'node:stream'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { expect, it, vi } from 'vitest'
-import { FLIGHT_ASK_EVERY_MINUTES } from '../../../../shared'
+import { FLIGHT_ASK_EVERY_MINUTES, parseFlightArrivals } from '../../../../shared'
 import { createLogger } from '../../../core/index'
-import { askFlightLandings, LandingTimeClosedError, LandingTimeInFutureError, recordLandingTime, refreshFlightLandings } from './flight-landing'
+import { askFlightLandings, fakeFlightStatus, flightStatusForApp, LandingTimeClosedError, LandingTimeInFutureError, noFlightStatusVendor, recordLandingTime, refreshFlightLandings } from './flight-landing'
 
 const rideId = 'e1e1e1e1-2222-4222-8222-222222222222'
 const transferId = 'd1d1d1d1-1111-4111-8111-111111111111'
@@ -64,6 +64,7 @@ function landed(airport = iata, at = landedAt) {
     status: 'landed' as const,
     expectedArrival: null,
     landedAt: at,
+    designators: ['OU384'],
   }
 }
 
@@ -147,14 +148,12 @@ function fake(stored: StoredRide[]) {
   return { transaction, queries, stored }
 }
 
-function statusPort(arrivals: unknown): FlightStatusPort & { calls: unknown[] } {
-  const calls: unknown[] = []
+function cycleFrom(arrivals: unknown) {
+  const parsed = parseFlightArrivals(arrivals)
   return {
-    calls,
-    async arrivals(query) {
-      calls.push(query)
-      return arrivals
-    },
+    at: now,
+    readable: parsed !== null,
+    arrivals: parsed ?? [],
   }
 }
 
@@ -193,19 +192,19 @@ function noticesPort(): Pick<Mailer, 'notifyArrivalMoved' | 'notifyFlightWillNot
 async function ask(
   stored: StoredRide[],
   arrivals: unknown,
+  coveredAirports: readonly string[] = [iata],
 ) {
   const { transaction, queries, stored: rows } = fake(stored)
-  const status = statusPort(arrivals)
   const notices = noticesPort()
   const captured = logCapture()
   await refreshFlightLandings({
-    now,
     transaction,
-    status,
+    cycle: cycleFrom(arrivals),
+    coveredAirports,
     notices,
     log: captured.log,
   })
-  return { queries, rows, status, notices, log: captured.text() }
+  return { queries, rows, notices, log: captured.text() }
 }
 
 it('stores the landing time when the aircraft has landed, leaves the Ride accepted, and does not notify', async () => {
@@ -213,33 +212,35 @@ it('stores the landing time when the aircraft has landed, leaves the Ride accept
   expect(result.rows[0]?.landingAt?.toISOString()).toBe(landedAt)
   expect(result.rows[0]?.state).toBe('accepted')
   expect(result.notices.facts).toEqual([])
-  expect(result.status.calls).toEqual([{
-    designator: 'OU384',
-    dates: ['2026-10-10', '2026-10-11', '2026-10-12'],
-  }])
   expect(result.queries.some(query => query.includes('update app.rides'))).toBe(false)
   const landingWrites = result.queries.filter(query => query.includes('update app.transfers'))
   expect(landingWrites.length).toBeGreaterThan(0)
   expect(landingWrites.every(query => !query.includes('version'))).toBe(true)
+  expect(result.log).toContain(transferId)
+  expect(result.log).toContain(landedAt)
+  expect(result.log).toContain(now.toISOString())
+  expect(result.log).toContain('landing-stored')
+  expect(result.log).not.toContain('"tenantId"')
   expect(result.log).not.toContain(flight)
   expect(result.log).not.toContain('OU384')
   expect(result.log).not.toContain(iata)
   expect(result.log).not.toContain(guest)
+  expect(result.log).not.toContain('http')
 })
 
 it('does not ask again once a landing time is stored', async () => {
   const stored = [ride()]
   await ask(stored, [landed()])
   const again = await ask(stored, [landed('DBV', '2026-10-11T11:00:00.000Z')])
-  expect(again.status.calls).toEqual([])
   expect(again.rows[0]?.landingAt?.toISOString()).toBe(landedAt)
+  expect(again.log).not.toContain(rideId)
 })
 
 it('leaves a landing time a person recorded, and writes the actual time after it is cleared', async () => {
   const person = new Date('2026-10-11T10:00:00.000Z')
   const kept = await ask([ride({ landingAt: person })], [landed()])
-  expect(kept.status.calls).toEqual([])
   expect(kept.rows[0]?.landingAt).toEqual(person)
+  expect(kept.log).not.toContain(rideId)
 
   const { transaction, stored } = fake([ride({ landingAt: person })])
   await recordLandingTime(transaction, rideId, null, now)
@@ -275,11 +276,12 @@ it('stores nothing when the arrival is more than 6 hours away, tied, at another 
   expect(empty.log).not.toContain(iata)
 })
 
-it('does not ask a Ride that is not one designator, not an airport pickup, missing an IATA code, finished, handed off, or more than 12 hours ahead', async () => {
+it('does not ask a Ride that is not one designator, not an airport pickup, missing or uncovered an IATA code, finished, handed off, more than 12 hours ahead, or more than 6 hours past', async () => {
   const rows = [
     ride({ rideId: '11111111-1111-4111-8111-111111111111', flightNumber: 'OU 384 or OU 392' }),
     ride({ rideId: '22222222-2222-4222-8222-222222222222', airportMark: false }),
     ride({ rideId: '33333333-3333-4333-8333-333333333333', iata: null }),
+    ride({ rideId: '99999999-9999-4999-8999-999999999999', iata: 'XMQ' }),
     ride({ rideId: '44444444-4444-4444-8444-444444444444', state: 'done' }),
     ride({ rideId: '55555555-5555-4555-8555-555555555555', state: 'no-show' }),
     ride({ rideId: '66666666-6666-4666-8666-666666666666', state: 'cancelled' }),
@@ -288,18 +290,50 @@ it('does not ask a Ride that is not one designator, not an airport pickup, missi
       rideId: '77777777-7777-4777-8777-777777777777',
       pickupAt: new Date(now.getTime() + 12 * 60 * 60 * 1000 + 1),
     }),
+    ride({
+      rideId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      pickupAt: new Date(now.getTime() - 6 * 60 * 60 * 1000 - 1),
+    }),
   ]
   const result = await ask(rows, [landed()])
-  expect(result.status.calls).toEqual([])
   expect(result.rows.every(row => row.landingAt === null)).toBe(true)
+  expect(result.rows.every(row => row.willNotArrive === false)).toBe(true)
 })
 
 it('asks a pickup that is exactly 12 hours ahead and does not store a landing that is still ahead', async () => {
   const result = await ask([
     ride({ pickupAt: new Date(now.getTime() + 12 * 60 * 60 * 1000) }),
   ], [landed()])
-  expect(result.status.calls).toHaveLength(1)
+  expect(result.log).toContain('landing-unchanged')
   expect(result.rows[0]?.landingAt).toBeNull()
+})
+
+it('matches each Ride to its own designator when one result lists several flights', async () => {
+  const otherRide = 'f2f2f2f2-2222-4222-8222-222222222222'
+  const otherTransfer = 'c2c2c2c2-2222-4222-8222-222222222222'
+  // The same instant for both flights. Without designators this is a tie and neither is stored.
+  const result = await ask([
+    ride(),
+    ride({ rideId: otherRide, transferId: otherTransfer, flightNumber: 'OU 100' }),
+  ], [
+    { ...landed(), designators: ['OU384'] },
+    { ...landed(), designators: ['ou 100'] },
+  ])
+  expect(result.rows.find(row => row.transferId === transferId)?.landingAt?.toISOString()).toBe(landedAt)
+  expect(result.rows.find(row => row.transferId === otherTransfer)?.landingAt?.toISOString()).toBe(landedAt)
+})
+
+it('stores nothing when the only row lists no designator', async () => {
+  const result = await ask([ride()], [{ ...landed(), designators: [] }])
+  expect(result.rows[0]?.landingAt).toBeNull()
+  expect(result.log).toContain('status-empty')
+})
+
+it('asks a pickup that is exactly 6 hours in the past', async () => {
+  const pickup = new Date(now.getTime() - 6 * 60 * 60 * 1000)
+  const at = pickup.toISOString()
+  const result = await ask([ride({ pickupAt: pickup })], [landed(iata, at)])
+  expect(result.rows[0]?.landingAt?.toISOString()).toBe(at)
 })
 
 it('refuses a landing time on a finished Ride and leaves the stored time', async () => {
@@ -319,7 +353,7 @@ it('refuses a landing time on a handed-off Ride and leaves the stored time', asy
 it('opens the ask on the Tenant from the schedule, every 15 minutes, without waiting', async () => {
   expect(FLIGHT_ASK_EVERY_MINUTES).toBe(15)
   const seen: string[] = []
-  const status = statusPort([])
+  const calls: unknown[] = []
   await askFlightLandings({
     now,
     tenantIds: [tenantId],
@@ -328,12 +362,59 @@ it('opens the ask on the Tenant from the schedule, every 15 minutes, without wai
       const { transaction } = fake([])
       await run(transaction)
     },
-    status,
+    status: {
+      coveredAirports: [],
+      oneAddressPerDay: false,
+      async fetch(query) {
+        calls.push(query)
+        return []
+      },
+    },
     notices: noticesPort(),
     log: logCapture().log,
   })
   expect(seen).toEqual([tenantId])
-  expect(status.calls).toEqual([])
+  expect(calls).toEqual([])
+})
+
+it('fetches once before any Tenant session, and does not fetch when none is due', async () => {
+  const events: string[] = []
+  const otherTenant = 'b2b2b2b2-2222-4222-8222-222222222222'
+  const status: FlightStatusPort = {
+    coveredAirports: [iata],
+    oneAddressPerDay: false,
+    async fetch(query) {
+      events.push(`fetch:${JSON.stringify(query)}`)
+      return []
+    },
+  }
+  await askFlightLandings({
+    now,
+    tenantIds: [],
+    withTenant: async () => {
+      throw new Error('opened')
+    },
+    status,
+    notices: noticesPort(),
+    log: logCapture().log,
+  })
+  await askFlightLandings({
+    now,
+    tenantIds: [tenantId, otherTenant],
+    withTenant: async (id, run) => {
+      events.push(`tenant:${id}`)
+      const { transaction } = fake([])
+      await run(transaction)
+    },
+    status,
+    notices: noticesPort(),
+    log: logCapture().log,
+  })
+  expect(events).toEqual([
+    `fetch:${JSON.stringify({ airport: iata })}`,
+    `tenant:${tenantId}`,
+    `tenant:${otherTenant}`,
+  ])
 })
 
 const driverId = 'c1c1c1c1-3333-4333-8333-333333333333'
@@ -345,6 +426,7 @@ function expected(at: string, airport = iata) {
     status: 'expected' as const,
     expectedArrival: at,
     landedAt: null,
+    designators: ['OU384'],
   }
 }
 
@@ -430,6 +512,7 @@ function cancelled(at = firstArrival) {
     status: 'cancelled' as const,
     expectedArrival: at,
     landedAt: '2026-10-11T13:00:00.000Z',
+    designators: ['OU384'],
   }
 }
 
@@ -439,6 +522,7 @@ function diverted(at = firstArrival) {
     status: 'diverted' as const,
     expectedArrival: at,
     landedAt: null,
+    designators: ['OU384'],
   }
 }
 
@@ -462,7 +546,6 @@ it('clears the expected arrival when the flight is cancelled, writes no landing 
   expect(result.log).not.toContain(guest)
 
   const again = await ask(stored, [cancelled()])
-  expect(again.status.calls).toEqual([])
   expect(again.notices.willNotArrive).toEqual([])
   expect(again.notices.facts).toEqual([])
   expect(again.rows[0]?.landingAt).toBeNull()
@@ -488,11 +571,11 @@ it('leaves a landing time a person recorded when the status says the flight is c
     landingAt: person,
     expectedArrival: new Date(firstArrival),
   })], [cancelled()])
-  expect(kept.status.calls).toEqual([])
   expect(kept.rows[0]?.landingAt).toEqual(person)
   expect(kept.rows[0]?.expectedArrival?.toISOString()).toBe(firstArrival)
   expect(kept.notices.willNotArrive).toEqual([])
   expect(kept.notices.facts).toEqual([])
+  expect(kept.log).not.toContain(rideId)
 })
 
 it('stores will-not-arrive with no Driver, then hands it once on the next ask after assignment', async () => {
@@ -510,13 +593,11 @@ it('stores will-not-arrive with no Driver, then hands it once on the next ask af
 
   stored[0]!.driverId = driverId
   const told = await ask(stored, [cancelled()])
-  expect(told.status.calls).toEqual([])
   expect(told.notices.facts).toEqual([])
   expect(told.notices.willNotArrive).toEqual([{ rideId, driverId }])
   expect(told.rows[0]?.willNotArriveHanded).toBe(true)
 
   const again = await ask(stored, [cancelled()])
-  expect(again.status.calls).toEqual([])
   expect(again.notices.willNotArrive).toEqual([])
 })
 
@@ -532,4 +613,44 @@ it('leaves the expected arrival in place when the status result is empty', async
   expect(empty.notices.willNotArrive).toEqual([])
   expect(empty.notices.facts).toEqual([])
   expect(empty.rows[0]?.landingAt).toBeNull()
+})
+
+it('stores nothing and tells nobody when the cycle result is unreadable', async () => {
+  const result = await ask([ride({ driverId })], { blocked: true })
+  expect(result.rows[0]?.landingAt).toBeNull()
+  expect(result.rows[0]?.expectedArrival).toBeNull()
+  expect(result.rows[0]?.willNotArrive).toBe(false)
+  expect(result.notices.facts).toEqual([])
+  expect(result.notices.willNotArrive).toEqual([])
+  expect(result.log).toContain('status-unreadable')
+  expect(result.log).not.toContain(flight)
+  expect(result.log).not.toContain(iata)
+  expect(result.log).not.toContain(guest)
+  expect(result.log).not.toContain('http')
+})
+
+it('uses the fake flight-status adapter in test and the adapter with no vendor otherwise', async () => {
+  const previous = process.env.NODE_ENV
+  const calls: string[] = []
+  const original = globalThis.fetch
+  globalThis.fetch = async (input) => {
+    calls.push(String(input))
+    return new Response('no', { status: 200 })
+  }
+  try {
+    process.env.NODE_ENV = 'test'
+    const fake = flightStatusForApp({ FLIGHT_STATUS: 'none' })
+    expect(fake).toBe(fakeFlightStatus)
+    expect(await fake.fetch({ airport: 'DBV' })).toEqual([])
+    process.env.NODE_ENV = 'production'
+    expect(flightStatusForApp({ FLIGHT_STATUS: 'none' })).toBe(noFlightStatusVendor)
+    expect(calls).toEqual([])
+  }
+  finally {
+    globalThis.fetch = original
+    if (previous === undefined)
+      delete process.env.NODE_ENV
+    else
+      process.env.NODE_ENV = previous
+  }
 })

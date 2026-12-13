@@ -4516,18 +4516,19 @@ it('a live flight status leaves the version and the office save after it passes'
   const logs = captureLogs('error')
   await withTenantFromSession(world.dispatcher, async ({ transaction }) => {
     await refreshFlightLandings({
-      now: new Date(),
       transaction,
-      status: {
-        async arrivals() {
-          return [{
-            arrivalAirport: 'DBV',
-            status: 'expected',
-            expectedArrival: pickup.toISOString(),
-            landedAt: null,
-          }]
-        },
+      cycle: {
+        at: new Date(),
+        readable: true,
+        arrivals: [{
+          arrivalAirport: 'DBV',
+          status: 'expected',
+          expectedArrival: pickup,
+          landedAt: null,
+          designators: ['OU384'],
+        }],
       },
+      coveredAirports: ['DBV'],
       notices: {
         async notifyArrivalMoved() {},
         async notifyFlightWillNotArrive() {},

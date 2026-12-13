@@ -77,6 +77,13 @@ export interface AppEnv {
    */
   readonly MAPS_EMBED_KEY: string | undefined
   /**
+   * Which flight-status source runs. Unset or blank is `none`, including
+   * in production, so a fresh process never asks. The only value accepted
+   * here is `none`. An unknown value fails boot and is not copied into
+   * the error. ADR-0070. The page adapter's value comes with that ticket.
+   */
+  readonly FLIGHT_STATUS: 'none'
+  /**
    * Sentry or GlitchTip DSN. When unset, the SDK is not initialised and no
    * events are sent. ADR charter observability baseline (#34).
    */
@@ -208,6 +215,22 @@ function parseMaps(source: NodeJS.ProcessEnv): 'google' | 'none' {
   if (raw === undefined)
     return 'none'
   return z.enum(['google', 'none']).parse(raw)
+}
+
+/**
+ * Unset or blank is `none` in every environment, including production.
+ * `none` is the only value this ticket accepts. Zod parses it, and a
+ * failure throws a fixed sentence so the raw value is not written into
+ * the boot error. ADR-0070. `arrivals-page` comes with the page adapter.
+ */
+function parseFlightStatus(source: NodeJS.ProcessEnv): 'none' {
+  const raw = blankEnv(source.FLIGHT_STATUS)
+  if (raw === undefined)
+    return 'none'
+  const parsed = z.literal('none').safeParse(raw)
+  if (!parsed.success)
+    throw new Error('FLIGHT_STATUS must be none.')
+  return parsed.data
 }
 
 /**
@@ -347,6 +370,7 @@ export function parseAppEnv(source: NodeJS.ProcessEnv): AppEnv {
     MAPS,
     MAPS_API_KEY: parseMapsApiKey(source, MAPS),
     MAPS_EMBED_KEY: parseMapsEmbedKey(source),
+    FLIGHT_STATUS: parseFlightStatus(source),
     INVOICING,
     INVOICING_SECRET_KEY: parseInvoicingSecretKey(source, INVOICING),
     SENTRY_DSN: parseSentryDsn(source),

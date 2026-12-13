@@ -299,6 +299,23 @@ it('keeps MAPS_EMBED_KEY optional, treats blank as missing, and never echoes the
   }
 })
 
+it('defaults FLIGHT_STATUS to none and refuses an unknown value without echoing it', () => {
+  expect(parseAppEnv(base).FLIGHT_STATUS).toBe('none')
+  expect(parseAppEnv({ ...base, FLIGHT_STATUS: '' }).FLIGHT_STATUS).toBe('none')
+  expect(parseAppEnv({ ...base, FLIGHT_STATUS: 'none' }).FLIGHT_STATUS).toBe('none')
+  expect(parseAppEnv({ ...base, NODE_ENV: 'production', MAILER: 'resend' }).FLIGHT_STATUS).toBe('none')
+  const unexpected = 'arrivals-page'
+  expect(() => parseAppEnv({ ...base, FLIGHT_STATUS: unexpected })).toThrow('FLIGHT_STATUS must be none.')
+  expect(() => parseAppEnv({ ...base, FLIGHT_STATUS: 'nope' })).toThrow('FLIGHT_STATUS must be none.')
+  try {
+    parseAppEnv({ ...base, FLIGHT_STATUS: unexpected })
+  }
+  catch (error) {
+    expect(String(error)).not.toContain(unexpected)
+    expect(String(error)).toContain('FLIGHT_STATUS must be none.')
+  }
+})
+
 const invoicingKey = Buffer.alloc(32, 4).toString('base64')
 
 it('defaults INVOICING to none and does not require the key', () => {
