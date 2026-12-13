@@ -116,6 +116,7 @@ export async function listUpcomingRides(headers: Headers): Promise<DriverUpcomin
           flightNumber: row.flightNumber,
           landingAt: row.landingAt,
           expectedArrival: row.expectedArrival,
+          flightWillNotArrive: row.flightWillNotArrive,
           airportMark: row.airportMark,
           clientName: client.name,
           clientKind: client.kind,

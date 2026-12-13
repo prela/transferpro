@@ -11,6 +11,7 @@ const ride = {
   flightNumber: 'OU 384',
   landingAt: null,
   expectedArrival: null,
+  flightWillNotArrive: false,
   airportMark: true,
   clientName: 'Agencija Mora',
   clientKind: 'agency' as const,
@@ -44,6 +45,8 @@ it('shows the price and cash when the Ride is cash, and does not include a Drive
     flightNumber: 'OU 384',
     landingAt: null,
     expectedArrival: null,
+    flightWillNotArrive: false,
+    arrivalNotConfirmed: false,
     airportMark: true,
     clientName: 'Agencija Mora',
     clientKind: 'agency',
@@ -182,6 +185,29 @@ it('hides the fare of an extra vehicle for cash, card, and invoice, and keeps it
     expect(JSON.stringify(extra)).not.toContain(`"payment":"${payment}"`)
     expect(extra).not.toHaveProperty('groupPassengerCount')
   }
+})
+
+it('carries will-not-arrive, and says the arrival is not confirmed only after 30 minutes', () => {
+  const now = new Date('2026-06-15T12:00:00.000Z')
+  const exactly = presentDriverRide({
+    ...ride,
+    expectedArrival: '2026-06-15T11:30:00.000Z',
+  }, now)
+  expect(exactly.flightWillNotArrive).toBe(false)
+  expect(exactly.arrivalNotConfirmed).toBe(false)
+  const late = presentDriverRide({
+    ...ride,
+    flightWillNotArrive: true,
+    expectedArrival: '2026-06-15T11:29:00.000Z',
+  }, now)
+  expect(late.flightWillNotArrive).toBe(true)
+  expect(late.arrivalNotConfirmed).toBe(true)
+  const landed = presentDriverRide({
+    ...ride,
+    expectedArrival: '2026-06-15T11:00:00.000Z',
+    landingAt: '2026-06-15T11:05:00.000Z',
+  }, now)
+  expect(landed.arrivalNotConfirmed).toBe(false)
 })
 
 it('omits a blank client reference and does not mark a Ride that is not in a group', () => {

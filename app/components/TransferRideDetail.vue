@@ -673,6 +673,15 @@ const primaryLabel = computed(() => {
           {{ ride.flightNumber }}
         </dd>
       </template>
+      <!--
+        The sentence sits with the flight time. The Driver card replaces
+        the estimate. The office keeps it, so "nije potvrđeno" can sit beside it.
+      -->
+      <template v-if="ride.flightWillNotArrive">
+        <dd class="col-span-2">
+          {{ t('transfers.flightWillNotArrive') }}
+        </dd>
+      </template>
       <template v-if="ride.landingAt">
         <dt>{{ t('transfers.fields.landingAt') }}</dt>
         <dd>
@@ -689,6 +698,9 @@ const primaryLabel = computed(() => {
             class="tabular-nums"
             :datetime="ride.expectedArrival"
           >{{ clock(ride.expectedArrival) }}</time>
+          <template v-if="ride.arrivalNotConfirmed">
+            {{ ' ' }}{{ t('transfers.arrivalNotConfirmed') }}
+          </template>
         </dd>
       </template>
       <dt>{{ t('transfers.fields.passengerCount') }}</dt>

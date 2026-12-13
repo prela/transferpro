@@ -19,6 +19,7 @@ export interface UpcomingRideRow {
   readonly flightNumber: string | null
   readonly landingAt: string | null
   readonly expectedArrival: string | null
+  readonly flightWillNotArrive: boolean
   readonly airportMark: boolean
   readonly clientId: string
   /** Stored reference. The phone drops a blank. The group's ordered count is not here. */
@@ -46,6 +47,7 @@ const upcomingRowSchema = z.object({
   flightNumber: z.string().nullable(),
   landingAt: z.unknown().nullish(),
   expectedArrival: z.unknown().nullish(),
+  flightWillNotArrive: z.boolean(),
   airportMark: z.boolean(),
   clientId: z.uuid(),
   clientReference: z.string().nullable(),
@@ -89,6 +91,7 @@ export async function loadUpcomingRidesForDriver(
         t.flight_number as "flightNumber",
         t.landing_at as "landingAt",
         t.expected_arrival_at as "expectedArrival",
+        t.flight_will_not_arrive as "flightWillNotArrive",
         t.airport_mark as "airportMark",
         t.client_id as "clientId",
         t.client_reference as "clientReference",
@@ -125,6 +128,7 @@ function toUpcomingRide(row: z.infer<typeof upcomingRowSchema>): UpcomingRideRow
     flightNumber: row.flightNumber,
     landingAt: row.landingAt == null ? null : toInstant(row.landingAt),
     expectedArrival: row.expectedArrival == null ? null : toInstant(row.expectedArrival),
+    flightWillNotArrive: row.flightWillNotArrive,
     airportMark: row.airportMark,
     clientId: row.clientId,
     clientReference: row.clientReference,

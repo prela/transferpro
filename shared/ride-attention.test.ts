@@ -341,3 +341,39 @@ it('warns when passengers exceed a recorded seat count, and stays quiet when the
   expect(classifyRideAttention(source({ passengerCount: 8, seatCount: null }), [], NOW)).toEqual([])
   expect(classifyRideAttention(source({ passengerCount: 8 }), [], NOW)).toEqual([])
 })
+
+it('warns that the flight will not arrive here on an unfinished Ride, and never as Urgent', () => {
+  const driverId = '00000000-0000-4000-8000-000000000010'
+  const unfinished = ['unassigned', 'assigned', 'accepted', 'handed_off'] as const
+  for (const state of unfinished) {
+    const ride = source({
+      state,
+      flightWillNotArrive: true,
+      driverId: state === 'unassigned' || state === 'handed_off' ? null : driverId,
+      mustAccept: state === 'assigned' || state === 'accepted' ? false : null,
+    })
+    expect(classifyRideAttention(ride, [], NOW)).toEqual([
+      { tier: 'warning', kind: 'flight-will-not-arrive' },
+    ])
+    expect(transferDayFilterMatches('warnings', ride, [], NOW)).toBe(true)
+    expect(transferDayFilterMatches('urgent', ride, [], NOW)).toBe(false)
+  }
+  expect(rideAttentionTier('flight-will-not-arrive')).toBe('warning')
+  const past = source({
+    flightWillNotArrive: true,
+    pickupAt: new Date(NOW - 60_000).toISOString(),
+  })
+  expect(classifyRideAttention(past, [], NOW)).toEqual([
+    { tier: 'urgent', kind: 'unassigned-past-pickup' },
+    { tier: 'warning', kind: 'flight-will-not-arrive' },
+  ])
+})
+
+it('does not warn that the flight will not arrive here on a finished Ride, or when the fact is absent', () => {
+  for (const state of ['done', 'no-show', 'cancelled'] as const) {
+    expect(classifyRideAttention(source({ state, flightWillNotArrive: true }), [], NOW)).toEqual([])
+    expect(transferDayFilterMatches('warnings', source({ state, flightWillNotArrive: true }), [], NOW)).toBe(false)
+  }
+  expect(classifyRideAttention(source({ flightWillNotArrive: false }), [], NOW)).toEqual([])
+  expect(classifyRideAttention(source(), [], NOW)).toEqual([])
+})

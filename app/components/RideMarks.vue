@@ -21,10 +21,14 @@ const iconFor: Record<RideAttentionItem['kind'], string> = {
   'fully-booked': 'i-lucide-ban',
   'roster-mismatch': 'i-lucide-calendar-x',
   'expired-document': 'i-lucide-file-warning',
+  'flight-will-not-arrive': 'i-lucide-plane',
   'too-many-passengers': 'i-lucide-users',
 }
 
 function label(item: RideAttentionItem): string {
+  // One sentence for the row and the detail. A cancelled flight and a diverted flight share it.
+  if (item.kind === 'flight-will-not-arrive')
+    return t('transfers.flightWillNotArrive')
   if (item.kind === 'decline-alert') {
     const group = props.full ? 'transfers.attentionDetail' : 'transfers.attention'
     return t(`${group}.declined`, { driver: item.driverName ?? '' })

@@ -38,6 +38,7 @@ it('asks only for this Driver, and only for assigned or accepted, with no pickup
     tabla: '',
     landingAt: null as string | null,
     expectedArrival: null as string | null,
+    flightWillNotArrive: false,
     vehicleId,
   }
   const { transaction, queries } = fakeTransaction([{
@@ -128,6 +129,7 @@ it('asks only for this Driver, and only for assigned or accepted, with no pickup
   expect(select).toContain('note')
   expect(select).toContain('tabla')
   expect(select).toContain('vehicle_id')
+  expect(select).toContain('flight_will_not_arrive')
   expect(where).toContain('assigned')
   expect(where).toContain('accepted')
   expect(where).not.toContain('pickup')
@@ -158,6 +160,7 @@ it('refuses a Ride with no must-accept copy', async () => {
     clientReference: null,
     mainTransferId: null,
     storedGroupPassengerCount: null,
+    flightWillNotArrive: false,
     price: '10.00',
     payment: 'cash',
     state: 'assigned',
@@ -183,6 +186,7 @@ it('marks a group from the link or the stored count and keeps the vehicle passen
     tabla: '',
     landingAt: null,
     expectedArrival: null,
+    flightWillNotArrive: false,
     vehicleId,
     price: '0.00',
     payment: 'cash',

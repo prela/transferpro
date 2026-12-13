@@ -487,6 +487,10 @@ export const transferDayRideSchema = transferSchema.omit({ id: true }).extend({
   landingAt: z.iso.datetime().nullable(),
   // The live estimate. Shown in the Tenant time zone. Empty until the status reports one.
   expectedArrival: z.iso.datetime().nullable(),
+  // Stored. A cancelled flight and a diverted flight share this one fact (ADR-0070).
+  flightWillNotArrive: z.boolean(),
+  // Derived on read. More than 30 minutes after the estimate, with no landing time.
+  arrivalNotConfirmed: z.boolean(),
   // Derived at read, by the same rule as office home. Display only.
   // On 60 minutes after the occupied end for an in-progress Ride and a
   // handed-off Ride (ADR-0055).

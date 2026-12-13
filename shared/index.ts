@@ -33,6 +33,7 @@ export { EXPIRING_DOCUMENT_KINDS, EXPIRING_DOCUMENT_STATUSES, expiringDocumentKi
 export type { ExpiringDocument, ExpiringDocumentKind, ExpiringDocumentList, ExpiringDocumentStatus } from './expiring-documents'
 export { ARRIVAL_MOVED_MS, chooseFlightArrival, FLIGHT_ASK_EVERY_MINUTES, FLIGHT_ASK_LEAD_MS, FLIGHT_MATCH_WINDOW_MS, flightAskDates, flightDesignator, flightNumberChangeClearsLanding, landingTimeInFuture, parseFlightArrivals, rememberWillNotArrive, sameFlightDesignator, storeExpectedArrival } from './flight-landing'
 export type { FlightArrival, FlightArrivalChoice, FlightStatusName } from './flight-landing'
+export { arrivalNotConfirmed, flightWillNotArriveWarning } from './flight-notice'
 export { formatCalendarDate, formatInstant } from './format-instant'
 export { groupRouteLeftNotice } from './group-route-left-notice'
 export type { GroupRouteLeftTranslate } from './group-route-left-notice'
