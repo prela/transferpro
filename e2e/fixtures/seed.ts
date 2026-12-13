@@ -170,7 +170,7 @@ export async function seedDriverRecord(tenantId: string, input: {
   readonly drivingLicenceExpiresOn: string
   readonly transportLicenceExpiresOn: string
   readonly memberUserId?: string
-}): Promise<void> {
+}): Promise<string> {
   let email: string | null = null
   if (input.memberUserId !== undefined) {
     const auth = new pg.Pool({ connectionString: required('AUTH_DATABASE_URL'), max: 1 })
@@ -184,12 +184,14 @@ export async function seedDriverRecord(tenantId: string, input: {
     if (email === null)
       throw new Error('Seeded Driver has no sign-in email.')
   }
+  let driverId = ''
   await withOwnerTransaction(tenantId, async (client) => {
-    await client.query(
+    const inserted = await client.query<{ id: string }>(
       `insert into app.drivers (
          tenant_id, name, kind, phone, email,
          driving_licence_expires_on, transport_licence_expires_on, member_user_id
-       ) values ($1, $2, 'own', $3, $4, $5, $6, $7)`,
+       ) values ($1, $2, 'own', $3, $4, $5, $6, $7)
+       returning id`,
       [
         tenantId,
         input.name,
@@ -200,7 +202,11 @@ export async function seedDriverRecord(tenantId: string, input: {
         input.memberUserId ?? null,
       ],
     )
+    driverId = inserted.rows[0]?.id ?? ''
   })
+  if (driverId === '')
+    throw new Error('Seeded Driver has no id.')
+  return driverId
 }
 
 /** One Vehicle row. `archived` sets archived_at so the dashboard leaves it off. */
@@ -228,6 +234,173 @@ export async function seedVehicleRecord(tenantId: string, input: {
       ],
     )
   })
+}
+
+/** The signed-in user's locale. Null would follow the Tenant default, which is Croatian. */
+export async function setMemberLocale(userId: string, locale: 'hr' | 'en'): Promise<void> {
+  const pool = new pg.Pool({ connectionString: required('AUTH_DATABASE_URL'), max: 1 })
+  try {
+    const updated = await pool.query(
+      'update auth."user" set locale = $1 where id = $2',
+      [locale, userId],
+    )
+    if (updated.rowCount !== 1)
+      throw new Error('Member locale was not saved.')
+  }
+  finally {
+    await pool.end()
+  }
+}
+
+export interface SeededV1Driver {
+  readonly userId: string
+  readonly driverId: string
+  readonly email: string
+  readonly name: string
+  readonly password: string
+}
+
+export interface SeededV1Day {
+  readonly tenant: SeededTenant
+  readonly dispatcher: SeededMember & { readonly userId: string }
+  /** The first Driver is the one who signs in on the phone. */
+  readonly drivers: readonly [SeededV1Driver, SeededV1Driver]
+  readonly vehicles: readonly [
+    { readonly id: string, readonly plate: string, readonly seatCount: number },
+    { readonly id: string, readonly plate: string, readonly seatCount: number },
+  ]
+  readonly start: { readonly id: string, readonly name: string, readonly placeRef: string }
+  readonly end: { readonly id: string, readonly name: string, readonly placeRef: string }
+  readonly client: { readonly id: string, readonly name: string, readonly contactName: string, readonly note: string }
+  readonly partner: { readonly id: string, readonly name: string }
+}
+
+/**
+ * The catalog the v1 day walks (issue #31). Accounts, Drivers, Vehicles
+ * with seat counts, Locations with fake place ids, an agency Client with
+ * billing, a contact person and a note, and one active Partner.
+ * The invoicing token stays an office write: the ciphertext is bound to
+ * the server key, so the spec saves it through the API as the admin.
+ */
+export async function seedV1Day(label: string): Promise<SeededV1Day> {
+  const tenant = await seedTenant(label)
+  const dispatcher = await seedMember(tenant.tenantId, 'dispatcher', 'Dispecer')
+  const licence = '2031-06-01'
+  const first = await seedMember(tenant.tenantId, 'driver', 'Ana')
+  const second = await seedMember(tenant.tenantId, 'driver', 'Marko')
+  const firstName = 'Ana Voznja'
+  const secondName = 'Marko Voznja'
+  const firstDriverId = await seedDriverRecord(tenant.tenantId, {
+    name: firstName,
+    phone: '+385910000031',
+    drivingLicenceExpiresOn: licence,
+    transportLicenceExpiresOn: licence,
+    memberUserId: first.userId,
+  })
+  const secondDriverId = await seedDriverRecord(tenant.tenantId, {
+    name: secondName,
+    phone: '+385910000032',
+    drivingLicenceExpiresOn: licence,
+    transportLicenceExpiresOn: licence,
+    memberUserId: second.userId,
+  })
+  const clientName = 'Agencija Proba'
+  const contactName = 'Ana Booking'
+  const note = 'Standing agency note'
+  const partnerName = 'Partner Proba'
+  const startName = 'Polazak Proba'
+  const endName = 'Hotel Proba'
+  const startRef = 'ChIJacceptanceStart'
+  const endRef = 'ChIJacceptanceEnd'
+  const fleet = [
+    { plate: 'E2EDAY01', seatCount: 4 },
+    { plate: 'E2EDAY02', seatCount: 6 },
+  ] as const
+  const ids = {
+    vehicles: ['', ''] as [string, string],
+    start: '',
+    end: '',
+    client: '',
+    partner: '',
+  }
+  await withOwnerTransaction(tenant.tenantId, async (client) => {
+    for (const [index, vehicle] of fleet.entries()) {
+      const inserted = await client.query<{ id: string }>(
+        `insert into app.vehicles (
+           tenant_id, registration_plate, kind, seat_count,
+           registration_expires_on, technical_inspection_expires_on, insurance_expires_on
+         ) values ($1, $2, 'fixed', $3, $4, $4, $4)
+         returning id`,
+        [tenant.tenantId, vehicle.plate, vehicle.seatCount, licence],
+      )
+      const id = inserted.rows[0]?.id
+      if (id === undefined)
+        throw new Error('Seeded Vehicle has no id.')
+      ids.vehicles[index] = id
+    }
+    const start = await client.query<{ id: string }>(
+      `insert into app.locations (
+         tenant_id, name, kind, address, place_provider, place_ref
+       ) values ($1, $2, 'airport', 'Obala 1', 'google', $3)
+       returning id`,
+      [tenant.tenantId, startName, startRef],
+    )
+    ids.start = start.rows[0]?.id ?? ''
+    const end = await client.query<{ id: string }>(
+      `insert into app.locations (
+         tenant_id, name, kind, address, place_provider, place_ref
+       ) values ($1, $2, 'hotel', 'Ulica 2', 'google', $3)
+       returning id`,
+      [tenant.tenantId, endName, endRef],
+    )
+    ids.end = end.rows[0]?.id ?? ''
+    const agency = await client.query<{ id: string }>(
+      `insert into app.clients (tenant_id, name, kind) values ($1, $2, 'agency') returning id`,
+      [tenant.tenantId, clientName],
+    )
+    ids.client = agency.rows[0]?.id ?? ''
+    // A versioned row is a save. Invoicing refuses version 0 with no time.
+    // The member is the Dispatcher, who already exists in this Tenant.
+    await client.query(
+      `insert into app.client_billing_details (
+         tenant_id, client_id, legal_name, country, oib, address, guest_name_on_invoice,
+         version, data_changed_at, data_changed_by
+       ) values ($1, $2, 'Agencija Proba d.o.o.', 'HR', '12345678903', 'Obala 1', false, 1, now(), $3)`,
+      [tenant.tenantId, ids.client, dispatcher.userId],
+    )
+    await client.query(
+      `insert into app.client_contact_persons (tenant_id, client_id, name, role, phone, email)
+       values ($1, $2, $3, 'Rezervacije', '+385910000033', 'ana.booking@example.test')`,
+      [tenant.tenantId, ids.client, contactName],
+    )
+    await client.query(
+      `insert into app.client_notes (tenant_id, client_id, note) values ($1, $2, $3)`,
+      [tenant.tenantId, ids.client, note],
+    )
+    const partner = await client.query<{ id: string }>(
+      `insert into app.partners (tenant_id, name) values ($1, $2) returning id`,
+      [tenant.tenantId, partnerName],
+    )
+    ids.partner = partner.rows[0]?.id ?? ''
+  })
+  if (ids.vehicles.includes('') || ids.start === '' || ids.end === '' || ids.client === '' || ids.partner === '')
+    throw new Error('The v1 day catalog was not seeded.')
+  return {
+    tenant,
+    dispatcher,
+    drivers: [
+      { userId: first.userId, driverId: firstDriverId, email: first.email, name: firstName, password: first.password },
+      { userId: second.userId, driverId: secondDriverId, email: second.email, name: secondName, password: second.password },
+    ],
+    vehicles: [
+      { id: ids.vehicles[0], plate: fleet[0].plate, seatCount: fleet[0].seatCount },
+      { id: ids.vehicles[1], plate: fleet[1].plate, seatCount: fleet[1].seatCount },
+    ],
+    start: { id: ids.start, name: startName, placeRef: startRef },
+    end: { id: ids.end, name: endName, placeRef: endRef },
+    client: { id: ids.client, name: clientName, contactName, note },
+    partner: { id: ids.partner, name: partnerName },
+  }
 }
 
 /**
