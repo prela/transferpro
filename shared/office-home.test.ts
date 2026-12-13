@@ -15,7 +15,7 @@ function ride(overrides: Partial<OfficeHomeRide> & Pick<OfficeHomeRide, 'rideId'
   return {
     passengerCount: 2,
     clientName: 'Agencija Mora',
-    start: 'Zračna luka Dubrovnik',
+    start: 'Zračna luka Izmišljena',
     end: 'Hotel Excelsior',
     driverId: null,
     driverName: null,
@@ -1006,7 +1006,7 @@ it('keeps an unsent invoice and the payment reminder out of the urgent count', (
       guestName: 'Unsent Iva',
       passengerCount: 2,
       clientName: 'Agencija Mora',
-      start: 'Zračna luka Dubrovnik',
+      start: 'Zračna luka Izmišljena',
       end: 'Hotel Excelsior',
       state: 'done',
       driverName: null,

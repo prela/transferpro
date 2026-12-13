@@ -152,7 +152,7 @@ function fakeTransaction(options: {
 }
 
 const places: FakeLocation[] = [
-  { id: startLocationId, name: 'Zračna luka Dubrovnik', kind: 'airport', address: null, iata: null, placeProvider: null, placeRef: null, archivedAt: null },
+  { id: startLocationId, name: 'Zračna luka Izmišljena', kind: 'airport', address: null, iata: null, placeProvider: null, placeRef: null, archivedAt: null },
   { id: endLocationId, name: 'Hotel Park', kind: 'hotel', address: null, iata: null, placeProvider: null, placeRef: null, archivedAt: null },
 ]
 

@@ -12,7 +12,7 @@ const rideId = 'e1e1e1e1-2222-4222-8222-222222222222'
 const driverId = 'b1b1b1b1-1111-4111-8111-111111111111'
 const email = 'ana@example.test'
 const guestName = 'Ana Tajna'
-const pickupPlace = 'Zračna luka Dubrovnik'
+const pickupPlace = 'Zračna luka Izmišljena'
 const dropOffPlace = 'Hotel Park'
 const tabla = 'TABLA-TAJNA'
 const vehiclePlate = 'DU9SECRET'
@@ -137,7 +137,7 @@ it('reads the tenant locale from the row, and a database failure drops the guest
             name: end ? dropOffPlace : pickupPlace,
             kind: end ? 'hotel' : 'airport',
             address: null,
-            iata: end ? null : 'DBV',
+            iata: end ? null : 'ZZZ',
             placeProvider: null,
             placeRef: null,
             archivedAt: null,
@@ -192,7 +192,7 @@ it('reads the tenant locale from the row, and a database failure drops the guest
   expect(snapshot.email).toBe(email)
   expect(snapshot.price).toBe('77.50')
   expect(snapshot.pickupAt.toISOString()).toBe(pickup.toISOString())
-  expect(snapshot.pickupPlace).toBe('Zračna luka Dubrovnik (DBV)')
+  expect(snapshot.pickupPlace).toBe('Zračna luka Izmišljena (ZZZ)')
   expect(snapshot.dropOffPlace).toBe(dropOffPlace)
   expect(snapshot.clientReference).toBeNull()
   expect(snapshot.groupRole).toBeNull()

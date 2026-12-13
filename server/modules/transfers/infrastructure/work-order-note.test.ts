@@ -50,7 +50,7 @@ function staged(pickupAt: Date) {
       locale: 'hr' as const,
       timeZone: 'Europe/Zagreb',
       pickupAt,
-      pickupPlace: 'Zračna luka Dubrovnik',
+      pickupPlace: 'Zračna luka Izmišljena',
       dropOffPlace: 'Hotel Park',
       guestName: 'Ana Tajna',
       tabla: 'TABLA-TAJNA',

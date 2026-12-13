@@ -11,7 +11,7 @@ const facts = {
   locale: 'hr' as const,
   timeZone: 'Europe/Zagreb',
   pickupAt,
-  pickupPlace: 'Zračna luka <Dubrovnik>',
+  pickupPlace: 'Zračna luka <Izmišljena>',
   dropOffPlace: 'Hotel Park',
   guestName: 'Ana & Iva',
   tabla: 'ANA',
@@ -31,11 +31,11 @@ const facts = {
 
 it('writes an assigned work order in the tenant locale and time zone', () => {
   const message = composeAssignedWorkOrder(facts)
-  expect(message.subject).toBe('Dodijeljeno · 16. 10. 2026. 00:30 · Zračna luka <Dubrovnik>')
+  expect(message.subject).toBe('Dodijeljeno · 16. 10. 2026. 00:30 · Zračna luka <Izmišljena>')
   expect(message.text).toBe([
     'Dodijeljeno',
     'Polazak: 16. 10. 2026. 00:30',
-    'Polazište: Zračna luka <Dubrovnik>',
+    'Polazište: Zračna luka <Izmišljena>',
     'Odredište: Hotel Park',
     'Gost: Ana & Iva',
     'Tabla: ANA',
@@ -50,7 +50,7 @@ it('writes an assigned work order in the tenant locale and time zone', () => {
     'Cijena: 42,50',
     'Plaćanje: Gotovina',
   ].join('\n'))
-  expect(message.html).toContain('Zračna luka &lt;Dubrovnik&gt;')
+  expect(message.html).toContain('Zračna luka &lt;Izmišljena&gt;')
   expect(message.html).toContain('Ana &amp; Iva')
   expect(message.html).not.toContain('<a')
   expect(message.html).not.toContain('href=')
@@ -69,10 +69,10 @@ it('uses the tenant locale on the facts, so an English tenant is English even fo
     note: null,
     tabla: '',
   })
-  expect(message.subject).toBe('Assigned · 15/10/2026, 22:30 · Zračna luka <Dubrovnik>')
+  expect(message.subject).toBe('Assigned · 15/10/2026, 22:30 · Zračna luka <Izmišljena>')
   expect(message.text).toContain('Assigned')
   expect(message.text).toContain('Departure: 15/10/2026, 22:30')
-  expect(message.text).toContain('Pickup: Zračna luka <Dubrovnik>')
+  expect(message.text).toContain('Pickup: Zračna luka <Izmišljena>')
   expect(message.text).toContain('Drop-off: Hotel Park')
   expect(message.text).toContain('Guest: Ana & Iva')
   expect(message.text).toContain('Meet sign: ')
@@ -94,7 +94,7 @@ it('uses the tenant locale on the facts, so an English tenant is English even fo
 
 it('writes a changed work order with the same body, and a cash Ride still states the price', () => {
   const message = composeWorkOrder(facts, 'changed')
-  expect(message.subject).toBe('Promijenjeno · 16. 10. 2026. 00:30 · Zračna luka <Dubrovnik>')
+  expect(message.subject).toBe('Promijenjeno · 16. 10. 2026. 00:30 · Zračna luka <Izmišljena>')
   expect(message.text.startsWith('Promijenjeno\n')).toBe(true)
   expect(message.text).toContain('Cijena: 42,50')
   expect(message.text).toContain('Plaćanje: Gotovina')
@@ -105,9 +105,9 @@ it('writes a changed work order with the same body, and a cash Ride still states
 
 it('writes a cancelled work order without a price, even when the Ride was cash', () => {
   const message = composeWorkOrder(facts, 'cancelled')
-  expect(message.subject).toBe('Otkazano · 16. 10. 2026. 00:30 · Zračna luka <Dubrovnik>')
+  expect(message.subject).toBe('Otkazano · 16. 10. 2026. 00:30 · Zračna luka <Izmišljena>')
   expect(message.text.startsWith('Otkazano\n')).toBe(true)
-  expect(message.text).toContain('Polazište: Zračna luka <Dubrovnik>')
+  expect(message.text).toContain('Polazište: Zračna luka <Izmišljena>')
   expect(message.text).toContain('Odredište: Hotel Park')
   expect(message.text).toContain('Gost: Ana & Iva')
   expect(message.text).toContain('Tabla: ANA')
@@ -122,7 +122,7 @@ it('writes a cancelled work order without a price, even when the Ride was cash',
 
 it('uses the English word Cancelled and still states no price', () => {
   const message = composeWorkOrder({ ...facts, locale: 'en', timeZone: 'UTC' }, 'cancelled')
-  expect(message.subject).toBe('Cancelled · 15/10/2026, 22:30 · Zračna luka <Dubrovnik>')
+  expect(message.subject).toBe('Cancelled · 15/10/2026, 22:30 · Zračna luka <Izmišljena>')
   expect(message.text.startsWith('Cancelled\n')).toBe(true)
   expect(message.text).not.toContain('42.50')
   expect(message.text).not.toContain('Cash')
@@ -131,9 +131,9 @@ it('uses the English word Cancelled and still states no price', () => {
 
 it('writes no longer yours without a price, even when the Ride was cash', () => {
   const message = composeWorkOrder(facts, 'no_longer_yours')
-  expect(message.subject).toBe('Više nije vaše · 16. 10. 2026. 00:30 · Zračna luka <Dubrovnik>')
+  expect(message.subject).toBe('Više nije vaše · 16. 10. 2026. 00:30 · Zračna luka <Izmišljena>')
   expect(message.text.startsWith('Više nije vaše\n')).toBe(true)
-  expect(message.text).toContain('Polazište: Zračna luka <Dubrovnik>')
+  expect(message.text).toContain('Polazište: Zračna luka <Izmišljena>')
   expect(message.text).toContain('Registracija: DU100AA')
   expect(message.text).not.toContain('Cijena')
   expect(message.text).not.toContain('42,50')
@@ -143,7 +143,7 @@ it('writes no longer yours without a price, even when the Ride was cash', () => 
 
 it('uses the English status words for a changed cash Ride and a card Ride that is no longer yours', () => {
   const changed = composeWorkOrder({ ...facts, locale: 'en', timeZone: 'UTC' }, 'changed')
-  expect(changed.subject).toBe('Changed · 15/10/2026, 22:30 · Zračna luka <Dubrovnik>')
+  expect(changed.subject).toBe('Changed · 15/10/2026, 22:30 · Zračna luka <Izmišljena>')
   expect(changed.text).toContain('Price: 42.50')
   expect(changed.text).toContain('Payment: Cash')
   const lost = composeWorkOrder({ ...facts, locale: 'en', payment: 'card', price: '42.50' }, 'no_longer_yours')

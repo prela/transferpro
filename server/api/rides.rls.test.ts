@@ -370,7 +370,7 @@ async function office(slug: string) {
   const dispatcher = await signIn(`${slug}-dispatcher@example.test`)
   const admin = await signIn(`${slug}-admin@example.test`)
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   return { ...created, dispatcherId, dispatcher, admin, client, start, end }
 }
@@ -630,7 +630,7 @@ it('emails an assigned work order in the tenant locale, and a rejected send leav
   expect(JSON.stringify(assigned)).not.toContain(address)
   expect(sent).toHaveLength(1)
   expect(sent[0]?.to).toBe(address)
-  expect(sent[0]?.subject).toBe(`Dodijeljeno · ${midnightDeparture} · Zračna luka Dubrovnik`)
+  expect(sent[0]?.subject).toBe(`Dodijeljeno · ${midnightDeparture} · Zračna luka Izmišljena`)
   expect(sent[0]?.text).toContain('Gost: Gost Tajna')
   expect(sent[0]?.text).toContain('Tabla: TABLA-TAJNA')
   expect(sent[0]?.text).toContain('Let: OU412')
@@ -837,7 +837,7 @@ it('emails a changed work order with the cash price, and a rejected send leaves 
   expect(JSON.stringify(changed)).not.toContain(address)
   expect(sent).toHaveLength(1)
   expect(sent[0]?.to).toBe(address)
-  expect(sent[0]?.subject).toBe(`Promijenjeno · ${midnightDeparture} · Zračna luka Dubrovnik`)
+  expect(sent[0]?.subject).toBe(`Promijenjeno · ${midnightDeparture} · Zračna luka Izmišljena`)
   expect(sent[0]?.text.startsWith('Promijenjeno\n')).toBe(true)
   expect(sent[0]?.text).toContain('Vozilo: Novi kombi')
   expect(sent[0]?.text).toContain('Registracija: ZG9181BB')
@@ -3237,7 +3237,7 @@ it('emails a cancelled work order with no price, and a rejected send leaves the 
   const address = 'ana-cancel@example.test'
   const guestName = 'Gost Otkaz'
   const tabla = 'TABLA-OTKAZ'
-  const pickup = 'Zračna luka Dubrovnik'
+  const pickup = 'Zračna luka Izmišljena'
   const dropOff = 'Hotel Park'
   const driver = await createDriver(world.dispatcher, {
     ...driverBody,
@@ -3281,7 +3281,7 @@ it('emails a cancelled work order with no price, and a rejected send leaves the 
   expect(JSON.stringify(cancelled)).not.toContain(address)
   expect(sent).toHaveLength(1)
   expect(sent[0]?.to).toBe(address)
-  expect(sent[0]?.subject).toBe(`Otkazano · ${midnightDeparture} · Zračna luka Dubrovnik`)
+  expect(sent[0]?.subject).toBe(`Otkazano · ${midnightDeparture} · Zračna luka Izmišljena`)
   expect(sent[0]?.text.startsWith('Otkazano\n')).toBe(true)
   expect(sent[0]?.text).toContain(`Polazište: ${pickup}`)
   expect(sent[0]?.text).toContain(`Odredište: ${dropOff}`)
@@ -4499,7 +4499,7 @@ it('a live flight status leaves the version and the office save after it passes'
   const driver = await createDriver(world.dispatcher, { ...driverBody, phone: '+385911112021' })
   const vehicle = await createVehicle(world.dispatcher, vehicleBody('ZG9321AA'))
   const other = await createVehicle(world.dispatcher, vehicleBody('ZG9321BB'))
-  const airport = await createLocation(world.dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport', iata: 'DBV' })
+  const airport = await createLocation(world.dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport', iata: 'ZZZ' })
   const pickup = new Date(Date.now() + 2 * 60 * 60 * 1000)
   const recorded = await createTransfer(world.dispatcher, {
     ...transferBody(world, pickup.toISOString()),
@@ -4521,14 +4521,14 @@ it('a live flight status leaves the version and the office save after it passes'
         at: new Date(),
         readable: true,
         arrivals: [{
-          arrivalAirport: 'DBV',
+          arrivalAirport: 'ZZZ',
           status: 'expected',
           expectedArrival: pickup,
           landedAt: null,
           designators: ['OU384'],
         }],
       },
-      coveredAirports: ['DBV'],
+      coveredAirports: ['ZZZ'],
       notices: {
         async notifyArrivalMoved() {},
         async notifyFlightWillNotArrive() {},

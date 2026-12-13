@@ -45,11 +45,11 @@ it('uses the name when there is no address, and encodes the text', () => {
 
 it('keeps a matching reference when the only text is the name', () => {
   const url = navigationLink({
-    name: 'Zračna luka Dubrovnik',
+    name: 'Zračna luka Izmišljena',
     address: null,
     place: { provider: 'google', placeRef },
   })
   const parsed = new URL(url)
-  expect(parsed.searchParams.get('destination')).toBe('Zračna luka Dubrovnik')
+  expect(parsed.searchParams.get('destination')).toBe('Zračna luka Izmišljena')
   expect(parsed.searchParams.get('destination_place_id')).toBe(placeRef)
 })

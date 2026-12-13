@@ -203,7 +203,7 @@ const locations: readonly DemoLocation[] = [
     kind: 'airport',
     address: 'Obala Izmišljena 1',
     iata: 'ZZZ',
-    // Dubrovnik Airport (DBV), Dobrota 24, Močići. A public place.
+    // A public place, so the demo map can open. Not a guest address.
     place: { provider: 'google', placeRef: 'ChIJ6YIGjkMSTBMR2VHFkRMhOCU' },
   },
   {
@@ -213,7 +213,7 @@ const locations: readonly DemoLocation[] = [
     kind: 'hotel',
     address: 'Ulica Izmišljena 10',
     iata: null,
-    // Hotel Excelsior, Ul. Frana Supila 12, Dubrovnik. A public place.
+    // A public place, so the demo map can open. Not a guest address.
     place: { provider: 'google', placeRef: 'ChIJ_62IVDULTBMRi7eaGcc6tGQ' },
   },
   {

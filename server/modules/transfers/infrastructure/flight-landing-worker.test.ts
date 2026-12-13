@@ -193,7 +193,7 @@ describe('flight landing schedule', () => {
       name: FLIGHT_LANDING_ASK,
       data: { askedAt: askedAt.toISOString() },
     }])
-    expect(JSON.stringify(published)).not.toMatch(/OU|DBV|guest/i)
+    expect(JSON.stringify(published)).not.toMatch(/OU|ZZZ|guest/i)
 
     const transaction: TenantTransaction = {
       async execute(query: { queryChunks?: unknown[] }) {

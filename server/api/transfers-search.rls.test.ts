@@ -183,7 +183,7 @@ it('finds a guest, a Client reference, and a flight on past, current, and future
   const admin = await signIn('xsr-find-admin@example.test')
   const dispatcher = await signIn('xsr-find-dispatcher@example.test')
   const client = await createClient(admin, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(admin, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(admin, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(admin, { name: 'Hotel Excelsior', kind: 'hotel' })
 
   const calendar = calendarDateInTimeZone(zone, new Date())
@@ -288,7 +288,7 @@ it('finds a guest, a Client reference, and a flight on past, current, and future
   expect(found.results[0]).toMatchObject({
     pickupAt: guestToday.pickupAt,
     guestName: 'Anić Xsr',
-    start: 'Zračna luka Dubrovnik',
+    start: 'Zračna luka Izmišljena',
     end: 'Hotel Excelsior',
     clientName: 'Agencija Mora',
     state: 'unassigned',

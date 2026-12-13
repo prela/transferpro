@@ -29,7 +29,7 @@ async function addPlace(page: Page, dialog: Locator, field: string, name: string
 const guest = 'Ana Anić'
 const tabla = 'GOSPOĐA HORVAT'
 const clientName = 'Agencija Mora'
-const startPlace = 'Zračna luka Dubrovnik'
+const startPlace = 'Zračna luka Izmišljena'
 const endPlace = 'Hotel Excelsior'
 
 test('dispatcher records a transfer and sees the ride on today\'s list', async ({ page }) => {

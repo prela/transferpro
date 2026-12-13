@@ -421,7 +421,7 @@ it('records one unassigned Ride, keeps a flight from implying an airport, and li
   const dispatcher = await signIn('htr-day-dispatcher@example.test')
   const admin = await signIn('htr-day-admin@example.test')
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   const archived = await createLocation(dispatcher, { name: 'Stari terminal', kind: 'other' })
   await archiveLocation(dispatcher, archived.id)
@@ -553,7 +553,7 @@ it('a Client reference survives save and correction, and another Tenant cannot r
   const officeA = await signIn('htr-ref-a-dispatcher@example.test')
   const officeB = await signIn('htr-ref-b-admin@example.test')
   const client = await createClient(officeA, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(officeA, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(officeA, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(officeA, { name: 'Hotel Park', kind: 'hotel' })
   const pickupAt = pickupOnOpenBoard()
   const added = await call('POST', '/api/transfers', officeA, {
@@ -618,7 +618,7 @@ it('an office user of Tenant B cannot record a Transfer that names Tenant A, and
   const officeA = await signIn('htr-cross-a-admin@example.test')
   const officeB = await signIn('htr-cross-b-dispatcher@example.test')
   const client = await createClient(officeA, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(officeA, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(officeA, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(officeA, { name: 'Hotel Park', kind: 'hotel' })
   const ownClient = await createClient(officeB, { name: 'Hotel Sunce', kind: 'hotel' })
   const ownStart = await createLocation(officeB, { name: 'Zračna luka Split', kind: 'airport' })
@@ -686,7 +686,7 @@ it('refuses a pickup earlier than 30 days or later than 18 months, and writes no
   await addMember(created.tenantId, 'htr-window-dispatcher@example.test', 'Dino Dispatcher', 'dispatcher')
   const dispatcher = await signIn('htr-window-dispatcher@example.test')
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   const before = await tenantCounts(created.tenantId)
   const body = {
@@ -721,7 +721,7 @@ it('refuses the same start and end place, and writes nothing', async () => {
   await addMember(created.tenantId, 'htr-same-dispatcher@example.test', 'Dino Dispatcher', 'dispatcher')
   const dispatcher = await signIn('htr-same-dispatcher@example.test')
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const before = await tenantCounts(created.tenantId)
 
   const refused = await call('POST', '/api/transfers', dispatcher, {
@@ -748,7 +748,7 @@ it('lists a Zagreb operational day from local 05:00, including a daylight-saving
   await addMember(created.tenantId, 'htr-dst-dispatcher@example.test', 'Dino Dispatcher', 'dispatcher')
   const dispatcher = await signIn('htr-dst-dispatcher@example.test')
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   const seed = (pickupAt: string, guestName: string) => seedRide(
     created.tenantId,
@@ -799,7 +799,7 @@ it('uses the stored hour, so 06:00 starts the day and a pickup one minute earlie
   const admin = await signIn('htr-hour-admin@example.test')
   const dispatcher = await signIn('htr-hour-dispatcher@example.test')
   const client = await createClient(admin, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(admin, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(admin, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(admin, { name: 'Hotel Park', kind: 'hotel' })
   const before = zagrebInstant('2026-10-08T05:59')
   const atHour = zagrebInstant('2026-10-08T06:00')
@@ -1017,7 +1017,7 @@ it('a driver cannot correct a Transfer, and the booking is unchanged', async () 
   const dispatcher = await signIn('htr-correct-driver-dispatcher@example.test')
   const driver = await signIn('htr-correct-driver-driver@example.test')
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   const recorded = await call('POST', '/api/transfers', dispatcher, createBody(client.id, start.id, end.id, pickupInsideWindow()))
   expect(recorded.status).toBe(200)
@@ -1039,7 +1039,7 @@ it('keeps an accepted Ride accepted when the Client, the guest, the price, the p
   const driverSession = await signIn('htr-correct-soft-driver@example.test')
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
   const other = await createClient(dispatcher, { name: 'Hotel Sunce', kind: 'hotel' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   const driver = await createDriver(dispatcher, {
     name: 'Drago Driver',
@@ -1115,7 +1115,7 @@ it('returns an accepted Ride to assigned when the trip changes, alerts the Drive
   const admin = await signIn('htr-correct-trip-admin@example.test')
   const driverSession = await signIn('htr-correct-trip-driver@example.test')
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   const later = await createLocation(dispatcher, { name: 'Hotel Excelsior', kind: 'hotel' })
   const driver = await createDriver(dispatcher, {
@@ -1191,7 +1191,7 @@ it('clears live-flight facts when the flight designator changes, and returns an 
   const admin = await signIn('htr-correct-designator-admin@example.test')
   const driverSession = await signIn('htr-correct-designator-driver@example.test')
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   const driver = await createDriver(dispatcher, {
     name: 'Drago Driver',
@@ -1250,7 +1250,7 @@ it('keeps live-flight facts and acceptance when only the flight designator spaci
   const admin = await signIn('htr-correct-spacing-admin@example.test')
   const driverSession = await signIn('htr-correct-spacing-driver@example.test')
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   const driver = await createDriver(dispatcher, {
     name: 'Drago Driver',
@@ -1380,7 +1380,7 @@ it('leaves an assigned Ride assigned, and a save of the same trip writes nothing
   const admin = await signIn('htr-correct-same-admin@example.test')
   const driverSession = await signIn('htr-correct-same-driver@example.test')
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   const driver = await createDriver(dispatcher, {
     name: 'Drago Driver',
@@ -1425,7 +1425,7 @@ it('refuses a closed Ride and writes nothing, and a done Ride still accepts a co
   await addMember(created.tenantId, 'htr-correct-closed-dispatcher@example.test', 'Dino Dispatcher', 'dispatcher')
   const dispatcher = await signIn('htr-correct-closed-dispatcher@example.test')
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   // No-show and cancelled stay closed. A done Ride stays open so the office
   // can set the payment and the price before an invoice (ADR-0051, ADR-0053).
@@ -1453,7 +1453,7 @@ it('refuses a flight-number change on a finished Ride and keeps the live-flight 
   await addMember(created.tenantId, 'htr-correct-closed-flight-dispatcher@example.test', 'Dino Dispatcher', 'dispatcher')
   const dispatcher = await signIn('htr-correct-closed-flight-dispatcher@example.test')
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   for (const state of ['no-show', 'cancelled'] as const) {
     const pickupAt = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString()
@@ -1496,7 +1496,7 @@ it('another Tenant cannot correct the Transfer', async () => {
   const officeA = await signIn('htr-correct-a-dispatcher@example.test')
   const officeB = await signIn('htr-correct-b-dispatcher@example.test')
   const client = await createClient(officeA, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(officeA, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(officeA, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(officeA, { name: 'Hotel Park', kind: 'hotel' })
   const recorded = await call('POST', '/api/transfers', officeA, createBody(client.id, start.id, end.id, pickupInsideWindow()))
   const body = await recorded.json() as { transfer: { id: string } }
@@ -1514,7 +1514,7 @@ it('refuses an archived Location and writes nothing', async () => {
   await addMember(created.tenantId, 'htr-correct-archived-dispatcher@example.test', 'Dino Dispatcher', 'dispatcher')
   const dispatcher = await signIn('htr-correct-archived-dispatcher@example.test')
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   const hidden = await createLocation(dispatcher, { name: 'Stari hotel', kind: 'hotel' })
   await archiveLocation(dispatcher, hidden.id)
@@ -1561,7 +1561,7 @@ it('emails one changed work order for each mailed fact, and a quiet save sends n
   const address = 'ana-correct@example.test'
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
   const other = await createClient(dispatcher, { name: 'Hotel Sunce', kind: 'hotel' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const split = await createLocation(dispatcher, { name: 'Zračna luka Split', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   const later = await createLocation(dispatcher, { name: 'Hotel Excelsior', kind: 'hotel' })
@@ -1624,7 +1624,7 @@ it('emails one changed work order for each mailed fact, and a quiet save sends n
   }
 
   await expectOne({ guestName: 'Iva Nova' }, 'Gost: Iva Nova')
-  expect(sent[0]?.subject).toBe(`Promijenjeno · ${midnightDeparture} · Zračna luka Dubrovnik`)
+  expect(sent[0]?.subject).toBe(`Promijenjeno · ${midnightDeparture} · Zračna luka Izmišljena`)
   expect(sent[0]?.text).toContain('Cijena: 42,50')
   expect(sent[0]?.text).toContain('Plaćanje: Gotovina')
   await expectOne({ passengerCount: 4 }, 'Putnici: 4')
@@ -1634,7 +1634,7 @@ it('emails one changed work order for each mailed fact, and a quiet save sends n
   await expectOne({ note: 'Nova napomena' }, 'Napomena: Nova napomena')
   await expectOne({ tabla: 'NOVA TABLA' }, 'Tabla: NOVA TABLA')
   await expectOne({ pickupAt: mailPickup(1, '00:30') }, `Polazak: ${nextMidnightDeparture}`)
-  expect(sent.at(-1)?.subject).toBe(`Promijenjeno · ${nextMidnightDeparture} · Zračna luka Dubrovnik`)
+  expect(sent.at(-1)?.subject).toBe(`Promijenjeno · ${nextMidnightDeparture} · Zračna luka Izmišljena`)
   await expectOne({ startLocationId: split.id }, 'Polazište: Zračna luka Split')
   expect(sent.at(-1)?.subject).toBe(`Promijenjeno · ${nextMidnightDeparture} · Zračna luka Split`)
   await expectOne({ endLocationId: later.id }, 'Odredište: Hotel Excelsior')
@@ -1707,7 +1707,7 @@ it('mails a price change only while payment is cash, and a payment-method change
   const dispatcher = await signIn('htr-wo-pay-dispatcher@example.test')
   const address = 'ana-pay@example.test'
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   const driver = await createDriver(dispatcher, {
     name: 'Ana Pay',
@@ -1782,7 +1782,7 @@ it('a rejected send leaves the correction, and the audit stays the correction', 
   const address = 'ana-fail@example.test'
   const guestName = 'Gost Odbijen'
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   const driver = await createDriver(dispatcher, {
     name: 'Ana Fail',
@@ -1846,7 +1846,7 @@ it('a rejected send leaves the correction, and the audit stays the correction', 
   expect(line).not.toContain('ZG9168CC')
   expect(line).not.toContain('77.50')
   expect(line).not.toContain('77,50')
-  expect(line).not.toContain('Zračna luka Dubrovnik')
+  expect(line).not.toContain('Zračna luka Izmišljena')
 })
 
 it('a change that returns an accepted Ride to assigned uses changed and does not ask the Driver to accept', async () => {
@@ -1858,7 +1858,7 @@ it('a change that returns an accepted Ride to assigned uses changed and does not
   const driverSession = await signIn('htr-wo-accept-driver@example.test')
   const address = 'htr-wo-accept-driver@example.test'
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   const later = await createLocation(dispatcher, { name: 'Hotel Excelsior', kind: 'hotel' })
   const driver = await createDriver(dispatcher, {
@@ -1924,7 +1924,7 @@ it('refuses a pickup correction that overlaps the Driver and writes nothing', as
   await addMember(created.tenantId, 'htr-ovlp-driver-dispatcher@example.test', 'Dino Dispatcher', 'dispatcher')
   const dispatcher = await signIn('htr-ovlp-driver-dispatcher@example.test')
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   const driver = await createDriver(dispatcher, {
     name: 'Drago Driver',
@@ -1992,7 +1992,7 @@ async function bookedOffice(slug: string) {
   await addMember(created.tenantId, `${slug}-dispatcher@example.test`, 'Dino Dispatcher', 'dispatcher')
   const dispatcher = await signIn(`${slug}-dispatcher@example.test`)
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   return { created, dispatcher, client, start, end }
 }
@@ -2362,7 +2362,7 @@ async function correctionOffice(slug: string) {
   const dispatcherId = await addMember(created.tenantId, `${slug}-dispatcher@example.test`, 'Dino Dispatcher', 'dispatcher')
   const dispatcher = await signIn(`${slug}-dispatcher@example.test`)
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
   const pickupAt = pickupInsideWindow()
   const recorded = await call('POST', '/api/transfers', dispatcher, createBody(client.id, start.id, end.id, pickupAt))

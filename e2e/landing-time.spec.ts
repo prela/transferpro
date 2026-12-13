@@ -79,7 +79,7 @@ test('the office Ride and the Driver Ride show a stored landing time in both lan
     data: { name: 'Klijent Let', kind: 'agency' },
   }))
   const startLocationId = await createdId(await page.request.post('/api/locations', {
-    data: { name: 'Zracna luka', kind: 'airport', iata: 'DBV' },
+    data: { name: 'Zracna luka', kind: 'airport', iata: 'ZZZ' },
   }))
   const endLocationId = await createdId(await page.request.post('/api/locations', {
     data: { name: 'Hotel Let', kind: 'hotel' },
