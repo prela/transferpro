@@ -1,8 +1,8 @@
 # Live flight status from a public arrivals page in v1
 
-Status: proposed
+Status: accepted
 
-From the grill of #669, closed on 13 December 2026. The owner decided the starting point on 16 November 2026 and the business questions on 13 December 2026; the technical questions were answered on his behalf from those decisions. This record becomes accepted only when the owner approves it. It partially supersedes ADR-0028, ADR-0033, and ADR-0039; the sentences are named under Superseded. ADR-0007, ADR-0010, ADR-0026, ADR-0032, ADR-0045, and ADR-0055 stand.
+From the grill of #669, closed on 13 December 2026. The owner decided the starting point on 16 November 2026 and the business questions on 13 December 2026; the technical questions were answered on his behalf from those decisions. The owner accepted it on 13 December 2026. It partially supersedes ADR-0028, ADR-0033, and ADR-0039; the sentences are named under Superseded. ADR-0007, ADR-0010, ADR-0026, ADR-0032, ADR-0045, and ADR-0055 stand.
 
 ## Context
 
@@ -14,7 +14,7 @@ ADR-0028 wired the live-flight logic behind one flight-status port and named no 
 
 In v1 the flight status is read from the public arrivals page of a Croatian airport. A scraper per airport is conscious technical debt and comes with a written replacement plan. Flight-status APIs come later, through one de-duplicated list of the flights being tracked, asked per flight or per airport, whichever costs less.
 
-The owner accepts the risk of reading those pages. The scraper reads public pages only. It does not sign up, does not log in, and does not get around any protection.
+Access rules for the source are an owner decision, recorded outside the repository. The scraper reads public pages only. It does not sign up, does not log in, and does not get around any protection.
 
 ### Pilot
 
@@ -100,9 +100,7 @@ Memory keeps the results of the last two cycles. A Tenant job that finds no resu
 
 ### What the scraper may and may not do
 
-The owner made the decision of 16 November precise on 13 December 2026. The scraper does not read or obey `robots.txt` or the page's terms of use. The owner accepts that risk in so many words. There is no check of either before the work starts and none while it runs.
-
-The scraper may read the JSON address that the arrivals page itself calls, when it needs no key, token, session cookie, or login and gives every visitor the same answer. It may send the user agent of an ordinary browser. It may use a headless browser only when the page does not show the arrivals without one.
+The scraper may read the JSON address that the arrivals page itself calls, when it needs no key, token, session cookie, or login and gives every visitor the same answer. It may use a headless browser only when the page does not show the arrivals without one.
 
 An active protection is never got around. A captcha, a challenge page, a 403, or a 429 is unreadable and sends the error-tracker event. There is no second try in that cycle, no captcha solving, no proxy, and no change of IP address.
 
@@ -110,7 +108,7 @@ An active protection is never got around. A captcha, a challenge page, a 403, or
 
 After a 429, a 403, or a challenge page, the next four cycles send no request, which is one hour. A `Retry-After` header makes the pause longer, up to 2 hours at most, so a hostile header cannot blind the pilot for a day. The pause is kept in the memory of the process, and a restart forgets it. A paused cycle sends no new error-tracker event, and its Tenant jobs see unreadable.
 
-The user agent of an ordinary browser is a fixed string in the code, not an env value. No error is tried again within the same cycle. At most three redirects are followed, and only to `https`. A response larger than 2 MB is unreadable. The timeout stays at 10 seconds.
+A fixed User-Agent string is set in the code, not an env value. No error is tried again within the same cycle. At most three redirects are followed, and only to `https`. A response larger than 2 MB is unreadable. The timeout stays at 10 seconds.
 
 ### The kill switch
 

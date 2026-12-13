@@ -85,4 +85,4 @@ Status: `proposed` → `accepted` (or `rejected`); later `deprecated` or `supers
 | ADR-0067 | The legacy export and the import's staging data outside the database | accepted |
 | ADR-0068 | People in a Tenant in v1, and releasing the Rides of a driver who leaves | accepted; partially superseded by ADR-0069 |
 | ADR-0069 | Password reset while a pending invitation is open | accepted |
-| ADR-0070 | Live flight status from a public arrivals page in v1 | proposed |
+| ADR-0070 | Live flight status from a public arrivals page in v1 | accepted |
