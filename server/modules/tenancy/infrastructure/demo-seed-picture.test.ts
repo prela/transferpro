@@ -21,7 +21,7 @@ const LONG_LOCATION_ADDRESS = 'Izmišljenaulicadugačkaadresabezrazmakaodaklejer
 const LONG_CLIENT_NAME = 'Izmišljeniklijentdugačkanazivbezrazmakaodaklejeredprelijevatelefonu360pxizmišlje'
 
 /** The id the office E2E picks. The demo seed must not reuse it. */
-const E2E_FAKE_PLACE_REF = 'ChIJfakeIzmišljena'
+const E2E_FAKE_PLACE_REF = 'ChIJfakeInvented'
 
 /**
  * The picture is the demo seed's Locations. The airport and the hotel

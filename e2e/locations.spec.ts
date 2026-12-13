@@ -224,7 +224,7 @@ test('the office picks a suggestion, a hand edit drops it, and a typed address s
     const pickedBody = await picked.json() as { locations: { id: string, name: string, address: string | null, place: { placeRef: string } | null }[] }
     const row = pickedBody.locations.find(location => location.name === 'Hotel Uzorak')
     expect(row?.address).toBe('Grad Proba')
-    expect(row?.place?.placeRef).toBe('ChIJfakeIzmišljena')
+    expect(row?.place?.placeRef).toBe('ChIJfakeInvented')
 
     await page.getByRole('button', { name: 'Hotel Uzorak', exact: true }).click()
     dialog = page.getByRole('dialog')
@@ -318,7 +318,7 @@ test.describe('@phone', () => {
 })
 
 /** The fake adapter's reference. The frame's fragment carries it, not the address. */
-const placeRef = 'ChIJfakeIzmišljena'
+const placeRef = 'ChIJfakeInvented'
 
 async function createdId(response: { ok: () => boolean, status: () => number, text: () => Promise<string>, json: () => Promise<unknown> }): Promise<string> {
   if (!response.ok())
