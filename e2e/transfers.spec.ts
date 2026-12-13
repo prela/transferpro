@@ -29,8 +29,8 @@ async function addPlace(page: Page, dialog: Locator, field: string, name: string
 const guest = 'Ana Anić'
 const tabla = 'GOSPOĐA HORVAT'
 const clientName = 'Agencija Mora'
-const startPlace = 'Zračna luka Dubrovnik'
-const endPlace = 'Hotel Excelsior'
+const startPlace = 'Zračna luka Izmišljena'
+const endPlace = 'Hotel Velen'
 
 test('dispatcher records a transfer and sees the ride on today\'s list', async ({ page }) => {
   const tenant = await seedTenant('transfers-disp')

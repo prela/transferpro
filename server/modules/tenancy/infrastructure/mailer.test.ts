@@ -16,23 +16,23 @@ const mail = {
   to: 'dora@example.com',
   inviteUrl,
   role: 'driver' as const,
-  tenantName: 'Prijevoz <Dubrovnik>',
+  tenantName: 'Prijevoz <Izmišljena>',
   locale: 'hr' as const,
 }
 
 it('writes the Croatian invite with the link and an escaped tenant name', () => {
   const message = invitationEmail(mail)
-  expect(message.subject).toBe('Pozivnica u Prijevoz <Dubrovnik>')
+  expect(message.subject).toBe('Pozivnica u Prijevoz <Izmišljena>')
   expect(message.text).toContain('vozač')
   expect(message.text).toContain(inviteUrl)
   expect(message.text).toContain('7 dana')
-  expect(message.html).toContain('Prijevoz &lt;Dubrovnik&gt;')
-  expect(message.html).not.toContain('Prijevoz <Dubrovnik>')
+  expect(message.html).toContain('Prijevoz &lt;Izmišljena&gt;')
+  expect(message.html).not.toContain('Prijevoz <Izmišljena>')
 })
 
 it('writes the English invite', () => {
-  const message = invitationEmail({ ...mail, locale: 'en', tenantName: 'Dubrovnik' })
-  expect(message.subject).toBe('Invitation to Dubrovnik')
+  const message = invitationEmail({ ...mail, locale: 'en', tenantName: 'Izmišljena' })
+  expect(message.subject).toBe('Invitation to Izmišljena')
   expect(message.text).toContain('as driver')
   expect(message.text).toContain('7 days')
 })
@@ -162,7 +162,7 @@ it('logs a work order without the subject, the address, or the body', async () =
   const mailer = createConsoleMailer(logs.logger)
   await mailer.sendWorkOrder({
     to: 'ana@example.test',
-    subject: 'Dodijeljeno · 16. 10. 2026. 00:30 · Zračna luka Dubrovnik',
+    subject: 'Dodijeljeno · 16. 10. 2026. 00:30 · Zračna luka Izmišljena',
     text: 'Gost: Ana Tajna',
     html: '<p>Gost: Ana Tajna</p>',
   })
@@ -183,7 +183,7 @@ it('logs only the subject and the recipient domain from the console mailer', asy
   await mailer.sendInvitation(mail)
   const [line] = logs.lines()
   expect(line?.event).toBe('mail.console')
-  expect(line?.subject).toBe('Pozivnica u Prijevoz <Dubrovnik>')
+  expect(line?.subject).toBe('Pozivnica u Prijevoz <Izmišljena>')
   expect(line?.domain).toBe('example.com')
   const text = JSON.stringify(line)
   expect(text).not.toContain('dora@example.com')
@@ -275,7 +275,7 @@ it('sends only allowlisted recipients through Resend', async () => {
   const lines = logs.lines()
   expect(lines[0]).toMatchObject({
     event: 'mail.console',
-    subject: 'Pozivnica u Prijevoz <Dubrovnik>',
+    subject: 'Pozivnica u Prijevoz <Izmišljena>',
     domain: 'example.com',
   })
   expect(lines[1]).toMatchObject({

@@ -19,7 +19,7 @@ const pickupAt = new Date('2026-10-11T14:00:00.000Z')
 const landedAt = '2026-10-11T11:30:00.000Z'
 const guest = 'Ana Anić'
 const flight = 'ou 384'
-const iata = 'DBV'
+const iata = 'ZZZ'
 
 interface StoredRide {
   rideId: string
@@ -231,7 +231,7 @@ it('stores the landing time when the aircraft has landed, leaves the Ride accept
 it('does not ask again once a landing time is stored', async () => {
   const stored = [ride()]
   await ask(stored, [landed()])
-  const again = await ask(stored, [landed('DBV', '2026-10-11T11:00:00.000Z')])
+  const again = await ask(stored, [landed('ZZZ', '2026-10-11T11:00:00.000Z')])
   expect(again.rows[0]?.landingAt?.toISOString()).toBe(landedAt)
   expect(again.log).not.toContain(rideId)
 })
@@ -646,7 +646,7 @@ it('uses the fake flight-status adapter in test and the adapter with no vendor o
       FLIGHT_STATUS_AIRPORT: 'XMP',
       FLIGHT_STATUS_PAGE_URL: 'https://board.example/arrivals',
     })).toBe(fakeFlightStatus)
-    expect(await fake.fetch({ airport: 'DBV' })).toEqual([])
+    expect(await fake.fetch({ airport: 'ZZZ' })).toEqual([])
     process.env.NODE_ENV = 'production'
     expect(flightStatusForApp({ FLIGHT_STATUS: 'none' })).toBe(noFlightStatusVendor)
     const live = flightStatusForApp({

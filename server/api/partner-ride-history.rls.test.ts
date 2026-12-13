@@ -247,8 +247,8 @@ async function office(slug: string): Promise<OfficeWorld> {
   const dispatcher = await signIn(`${slug}-dispatcher@example.test`)
   const admin = await signIn(`${slug}-admin@example.test`)
   const client = await createClient(dispatcher, { name: 'Agencija Jadran', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
-  const end = await createLocation(dispatcher, { name: 'Hotel Excelsior', kind: 'hotel' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
+  const end = await createLocation(dispatcher, { name: 'Hotel Velen', kind: 'hotel' })
   return { tenantId: created.tenantId, dispatcher, admin, client, start, end }
 }
 
@@ -404,8 +404,8 @@ it('lists open and closed Rides newest first, keeps an archived Partner, and cou
   expect(open).toMatchObject({
     pickupWall: historyWall('2026-10-23T09:00'),
     operationalDay: historyDay('2026-10-23'),
-    start: 'Zračna luka Dubrovnik',
-    end: 'Hotel Excelsior',
+    start: 'Zračna luka Izmišljena',
+    end: 'Hotel Velen',
     state: 'handed_off',
     driverName: null,
     partnerName: 'Mora Transfer',

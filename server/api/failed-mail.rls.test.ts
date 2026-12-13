@@ -222,8 +222,8 @@ it('lists only failed work orders that still matter, and a driver cannot read th
   const address = 'ana-fmail@example.test'
 
   const client = await createClient(admin, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(admin, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
-  const end = await createLocation(admin, { name: 'Hotel Excelsior', kind: 'hotel' })
+  const start = await createLocation(admin, { name: 'Zračna luka Izmišljena', kind: 'airport' })
+  const end = await createLocation(admin, { name: 'Hotel Velen', kind: 'hotel' })
   const driver = await createDriver(admin, {
     name: 'Ana Slobodna',
     kind: 'own',
@@ -413,8 +413,8 @@ it('lists only failed work orders that still matter, and a driver cannot read th
   expect(snapshot.failedMails.map(row => row.entryId).sort()).toEqual([current, notice, lost].sort())
   expect(snapshot.failedMails.find(row => row.entryId === lost)).toMatchObject({
     driverName: 'Ana Slobodna',
-    start: 'Zračna luka Dubrovnik',
-    end: 'Hotel Excelsior',
+    start: 'Zračna luka Izmišljena',
+    end: 'Hotel Velen',
     status: 'no_longer_yours',
   })
   expect(JSON.stringify(snapshot.failedMails)).not.toContain(address)
@@ -441,8 +441,8 @@ it('resends one failed work order, refuses the other roles, and does not audit',
   const address = 'ana-resend@example.test'
 
   const client = await createClient(admin, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(admin, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
-  const end = await createLocation(admin, { name: 'Hotel Excelsior', kind: 'hotel' })
+  const start = await createLocation(admin, { name: 'Zračna luka Izmišljena', kind: 'airport' })
+  const end = await createLocation(admin, { name: 'Hotel Velen', kind: 'hotel' })
   const driver = await createDriver(admin, {
     name: 'Ana Slobodna',
     kind: 'own',

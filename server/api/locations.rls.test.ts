@@ -38,8 +38,8 @@ function required(name: string): string {
 const authDatabaseUrl = required('AUTH_DATABASE_URL')
 const migrateDatabaseUrl = required('DATABASE_MIGRATE_URL')
 const password = 'locations-http-password'
-const place = 'Zračna luka Dubrovnik'
-const address = 'Dobrota bb, Čilipi'
+const place = 'Zračna luka Izmišljena'
+const address = 'Dobrota bb, Brčici'
 const authPool = new pg.Pool({ connectionString: authDatabaseUrl })
 const ownerPool = new pg.Pool({ connectionString: migrateDatabaseUrl })
 const authUrl = required('BETTER_AUTH_URL')
@@ -226,14 +226,14 @@ it('a dispatcher and an admin can add, correct, list, and archive a Location, an
   expect(await same.json()).toEqual(row)
 
   const corrected = await call('PATCH', `/api/locations/${row.id}`, admin, {
-    name: 'Hotel Excelsior',
+    name: 'Hotel Velen',
     kind: 'hotel',
     address: null,
   })
   expect(corrected.status).toBe(200)
   expect(await corrected.json()).toMatchObject({
     id: row.id,
-    name: 'Hotel Excelsior',
+    name: 'Hotel Velen',
     kind: 'hotel',
     address: null,
     archivedAt: null,
@@ -245,7 +245,7 @@ it('a dispatcher and an admin can add, correct, list, and archive a Location, an
   expect(await untouched.json()).toEqual({
     locations: [expect.objectContaining({
       id: row.id,
-      name: 'Hotel Excelsior',
+      name: 'Hotel Velen',
       kind: 'hotel',
       address: null,
       archivedAt: null,
@@ -260,7 +260,7 @@ it('a dispatcher and an admin can add, correct, list, and archive a Location, an
   const frozen = await call('PATCH', `/api/locations/${row.id}`, admin, { kind: 'address' })
   expect(frozen.status).toBe(409)
   const frozenText = await frozen.text()
-  expect(frozenText).not.toContain('Hotel Excelsior')
+  expect(frozenText).not.toContain('Hotel Velen')
   expect(frozenText).not.toContain(address)
 
   const hidden = await call('GET', '/api/locations', dispatcher)
@@ -270,7 +270,7 @@ it('a dispatcher and an admin can add, correct, list, and archive a Location, an
   expect(await withArchived.json()).toEqual({
     locations: [expect.objectContaining({
       id: row.id,
-      name: 'Hotel Excelsior',
+      name: 'Hotel Velen',
       kind: 'hotel',
       address: null,
       archivedAt: expect.any(String),
@@ -290,7 +290,7 @@ it('a dispatcher and an admin can add, correct, list, and archive a Location, an
   const text = JSON.stringify(rows)
   expect(text).not.toContain(place)
   expect(text).not.toContain(address)
-  expect(text).not.toContain('Hotel Excelsior')
+  expect(text).not.toContain('Hotel Velen')
   expect(rows.map(entry => entry.action)).toContain('location.created')
   expect(rows.map(entry => entry.action)).toContain('location.archived')
   const fieldChanges = rows.filter(entry => entry.action === 'location.field_changed').map(entry => entry.data)
@@ -313,10 +313,10 @@ it('another Tenant cannot read or change these Locations', async () => {
   const adminA = await signIn('hlc-iso-a-admin@example.test')
   const adminB = await signIn('hlc-iso-b-admin@example.test')
 
-  const added = await call('POST', '/api/locations', adminA, locationBody({ name: 'Hotel Park', address: null, iata: 'dbv' }))
+  const added = await call('POST', '/api/locations', adminA, locationBody({ name: 'Hotel Park', address: null, iata: 'zzz' }))
   expect(added.status).toBe(200)
   const row = await added.json()
-  expect(row.iata).toBe('DBV')
+  expect(row.iata).toBe('ZZZ')
 
   expect(await (await call('GET', '/api/locations', adminB)).json()).toEqual({ locations: [] })
   expect((await call('GET', '/api/locations?includeArchived=true', adminB)).status).toBe(200)
@@ -325,7 +325,7 @@ it('another Tenant cannot read or change these Locations', async () => {
   expect((await call('POST', `/api/locations/${row.id}/archive`, adminB)).status).toBe(404)
   expect((await call('PATCH', `/api/locations/${row.id}`, adminB, { iata: 'SPU' })).status).toBe(404)
   expect(await (await call('GET', '/api/locations', adminA)).json()).toEqual({
-    locations: [expect.objectContaining({ id: row.id, name: 'Hotel Park', iata: 'DBV' })],
+    locations: [expect.objectContaining({ id: row.id, name: 'Hotel Park', iata: 'ZZZ' })],
   })
 })
 
@@ -337,16 +337,16 @@ it('sets an airport code, refuses a bad code and a code on a hotel, clears it wh
   const dispatcher = await signIn('hlc-iata-dispatcher@example.test')
   const driver = await signIn('hlc-iata-driver@example.test')
 
-  const added = await call('POST', '/api/locations', dispatcher, locationBody({ iata: ' dbv ' }))
+  const added = await call('POST', '/api/locations', dispatcher, locationBody({ iata: ' zzz ' }))
   expect(added.status).toBe(200)
   const row = await added.json()
-  expect(row.iata).toBe('DBV')
+  expect(row.iata).toBe('ZZZ')
 
-  const bad = await call('PATCH', `/api/locations/${row.id}`, admin, { iata: 'Dubrovnik' })
+  const bad = await call('PATCH', `/api/locations/${row.id}`, admin, { iata: 'Izmišljena' })
   expect(bad.status).toBe(400)
   const badText = await bad.text()
-  expect(badText).not.toContain('Dubrovnik')
-  expect(badText).not.toContain('DBV')
+  expect(badText).not.toContain('Izmišljena')
+  expect(badText).not.toContain('ZZZ')
 
   const hotel = await call('POST', '/api/locations', dispatcher, { name: 'Hotel Park', kind: 'hotel', iata: 'SPU' })
   expect(hotel.status).toBe(400)
@@ -358,7 +358,7 @@ it('sets an airport code, refuses a bad code and a code on a hotel, clears it wh
   expect((await call('PATCH', `/api/locations/${row.id}`, driver, { iata: 'SPU' })).status).toBe(403)
   const untouched = await (await call('GET', '/api/locations', admin)).json()
   expect(untouched.locations).toEqual(expect.arrayContaining([
-    expect.objectContaining({ id: row.id, iata: 'DBV' }),
+    expect.objectContaining({ id: row.id, iata: 'ZZZ' }),
     expect.objectContaining({ id: hotelRow.id, iata: null }),
   ]))
   expect(await auditRows(created.tenantId)).toEqual(before)
@@ -367,8 +367,8 @@ it('sets an airport code, refuses a bad code and a code on a hotel, clears it wh
   expect(cleared.status).toBe(200)
   expect((await cleared.json()).iata).toBeNull()
 
-  const again = await call('PATCH', `/api/locations/${row.id}`, admin, { iata: 'dbv' })
-  expect((await again.json()).iata).toBe('DBV')
+  const again = await call('PATCH', `/api/locations/${row.id}`, admin, { iata: 'zzz' })
+  expect((await again.json()).iata).toBe('ZZZ')
 
   const moved = await call('PATCH', `/api/locations/${row.id}`, dispatcher, { kind: 'address' })
   expect(moved.status).toBe(200)
@@ -376,7 +376,7 @@ it('sets an airport code, refuses a bad code and a code on a hotel, clears it wh
 
   const airport = await (await call('POST', '/api/locations', admin, { name: 'Zračna luka Split', kind: 'airport', iata: 'SPU' })).json()
   expect((await call('POST', `/api/locations/${airport.id}/archive`, dispatcher)).status).toBe(200)
-  const frozen = await call('PATCH', `/api/locations/${airport.id}`, admin, { iata: 'DBV' })
+  const frozen = await call('PATCH', `/api/locations/${airport.id}`, admin, { iata: 'ZZZ' })
   expect(frozen.status).toBe(409)
   const listed = await (await call('GET', '/api/locations?includeArchived=true', admin)).json()
   expect(listed.locations).toEqual(expect.arrayContaining([
@@ -385,9 +385,9 @@ it('sets an airport code, refuses a bad code and a code on a hotel, clears it wh
 
   const rows = await auditRows(created.tenantId)
   const text = JSON.stringify(rows)
-  expect(text).not.toContain('DBV')
+  expect(text).not.toContain('ZZZ')
   expect(text).not.toContain('SPU')
-  expect(text).not.toContain('Dubrovnik')
+  expect(text).not.toContain('Izmišljena')
   const createdEntry = rows.find(entry => entry.action === 'location.created' && entry.data && typeof entry.data === 'object' && 'locationId' in entry.data && entry.data.locationId === row.id)
   expect(createdEntry?.data).toEqual({ locationId: row.id, fields: ['name', 'kind', 'address', 'iata'] })
   const fieldChanges = rows.filter(entry => entry.action === 'location.field_changed').map(entry => entry.data)
@@ -537,7 +537,7 @@ it('carries an Embed URL for an active google place, and null when there is no m
     const driver = await signIn('hlc-embed-driver@example.test')
     const placeRef = 'ChIJofficePlace'
     const placeName = 'Zračna luka Embed'
-    const placeAddress = 'Dobrota bb, Čilipi'
+    const placeAddress = 'Dobrota bb, Brčici'
 
     const typed = await call('POST', '/api/locations', dispatcher, {
       name: 'Kuća Mira',

@@ -216,7 +216,7 @@ it('a driver is 403, and an admin and a dispatcher download the calendar day inc
   const admin = await signIn('rxc-day-admin@example.test')
   const driver = await signIn('rxc-day-driver@example.test')
   const client = await createClient(dispatcher, { name: '=Čekić', kind: 'agency' })
-  const start = await createLocation(dispatcher, { name: 'Čačak; 1', kind: 'airport', iata: 'DBV' })
+  const start = await createLocation(dispatcher, { name: 'Izmišljeno; 1', kind: 'airport', iata: 'ZZZ' })
   const end = await createLocation(dispatcher, { name: 'Hotel "Park"', kind: 'hotel' })
   const person = await createDriver(dispatcher, {
     name: '+Marko',
@@ -286,7 +286,7 @@ it('a driver is 403, and an admin and a dispatcher download the calendar day inc
   const [year, month, date] = day.split('-')
   expect(lines[0]).toBe('Datum;Vrijeme;Polazište;Odredište;Naručitelj;Vozač;Registarska oznaka;Cijena;Plaćanje;Stanje')
   expect(lines[1]).toContain(`${date}.${month}.${year};02:00;`)
-  expect(lines[1]).toContain('"Čačak; 1 (DBV)";"Hotel ""Park""";\'=Čekić;;;42,50;Račun agenciji;Nedodijeljeno')
+  expect(lines[1]).toContain('"Izmišljeno; 1 (ZZZ)";"Hotel ""Park""";\'=Čekić;;;42,50;Račun agenciji;Nedodijeljeno')
   expect(lines[2]).toContain(';15:00;')
   expect(lines[2]).toContain(';\'+Marko;\'@ZG1;10,00;Gotovina;Dodijeljeno')
   expect(lines[3]).toContain(';18:00;')

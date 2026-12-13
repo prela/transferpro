@@ -192,8 +192,8 @@ it('returns one snapshot for an admin and a dispatcher, hides another Tenant, an
   const next = addCalendarDays(calendar, 1)
   const now = instantFromWallClock(`${calendar}T12:00`, zone)
   const client = await createClient(admin, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(admin, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
-  const end = await createLocation(admin, { name: 'Hotel Excelsior', kind: 'hotel' })
+  const start = await createLocation(admin, { name: 'Zračna luka Izmišljena', kind: 'airport' })
+  const end = await createLocation(admin, { name: 'Hotel Velen', kind: 'hotel' })
   const mustDriver = await createDriver(admin, {
     name: 'Marko Vozač',
     kind: 'own',
@@ -289,8 +289,8 @@ it('returns one snapshot for an admin and a dispatcher, hides another Tenant, an
     price: '42.50',
     payment: 'cash',
     flightNumber: 'OU 384',
-    start: 'Zračna luka Dubrovnik',
-    end: 'Hotel Excelsior',
+    start: 'Zračna luka Izmišljena',
+    end: 'Hotel Velen',
     driverName: null,
     vehiclePlate: null,
   })
@@ -394,8 +394,8 @@ it('counts the stored hour, and a pickup before that hour stays on the unassigne
   const calendar = calendarDateInTimeZone(zone, new Date())
   const now = instantFromWallClock(`${calendar}T12:00`, zone)
   const client = await createClient(admin, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(admin, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
-  const end = await createLocation(admin, { name: 'Hotel Excelsior', kind: 'hotel' })
+  const start = await createLocation(admin, { name: 'Zračna luka Izmišljena', kind: 'airport' })
+  const end = await createLocation(admin, { name: 'Hotel Velen', kind: 'hotel' })
 
   async function record(guestName: string, wall: string) {
     const recorded = await createTransfer(admin, {
@@ -436,8 +436,8 @@ it('turns the unclosed mark on from the stored landing plus the Tenant transfer 
   const calendar = calendarDateInTimeZone(zone, new Date())
   const now = instantFromWallClock(`${calendar}T12:00`, zone)
   const client = await createClient(admin, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(admin, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
-  const end = await createLocation(admin, { name: 'Hotel Excelsior', kind: 'hotel' })
+  const start = await createLocation(admin, { name: 'Zračna luka Izmišljena', kind: 'airport' })
+  const end = await createLocation(admin, { name: 'Hotel Velen', kind: 'hotel' })
   const driver = await createDriver(admin, {
     name: 'Ana Slobodna',
     kind: 'own',
@@ -504,8 +504,8 @@ it('carries a decline alert and the Driver name for any day, drops it when the R
   const later = addCalendarDays(calendar, 3)
   const now = instantFromWallClock(`${calendar}T12:00`, zone)
   const client = await createClient(admin, { name: 'Agencija Mora', kind: 'agency' })
-  const start = await createLocation(admin, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
-  const end = await createLocation(admin, { name: 'Hotel Excelsior', kind: 'hotel' })
+  const start = await createLocation(admin, { name: 'Zračna luka Izmišljena', kind: 'airport' })
+  const end = await createLocation(admin, { name: 'Hotel Velen', kind: 'hotel' })
   const driver = await createDriver(admin, {
     name: 'Marko Odbio',
     kind: 'own',

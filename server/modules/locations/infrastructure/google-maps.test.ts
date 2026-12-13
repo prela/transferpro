@@ -3,9 +3,9 @@ import { createGoogleMaps, GOOGLE_ATTRIBUTION } from './google-maps'
 
 const embedKey = 'embed-live-key'
 const embedName = 'Hotel & Spa'
-const embedAddress = 'Put 1, Čilipi'
+const embedAddress = 'Put 1, Brčici'
 
-const text = 'Villa Rosa 12, Čilipi'
+const text = 'Villa Rosa 12, Brčici'
 const sessionToken = 'a1b2c3d4-5555-4555-8555-555555555555'
 const placeRef = 'ChIJ68aBlEKuEmsRHUA9oME5Zh0'
 
@@ -359,8 +359,8 @@ it('builds a place-mode Embed URL from the reference, the key, and the language'
   expect(url).not.toContain(embedName)
   expect(url).not.toContain('Hotel')
   expect(url).not.toContain(embedAddress)
-  expect(url).not.toContain('Čilipi')
-  expect(url).not.toContain('Cilipi')
+  expect(url).not.toContain('Brčici')
+  expect(url).not.toContain('Brcici')
   expect(seen).toEqual([])
 })
 

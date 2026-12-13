@@ -218,11 +218,11 @@ it('returns only this Driver\'s assigned and accepted Rides, and hides card and 
   const unlinked = await signIn('hdrv-own-unlinked@example.test')
   const client = await createClient(admin, { name: 'Agencija Mora', kind: 'agency' })
   // No address on the start. The end keeps its address after it is archived.
-  const start = await createLocation(admin, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
+  const start = await createLocation(admin, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const addressedStart = await createLocation(admin, {
-    name: 'Zračna luka Dubrovnik',
+    name: 'Zračna luka Izmišljena',
     kind: 'airport',
-    address: 'Čilipi 1',
+    address: 'Brčici 1',
     place: { provider: 'google', placeRef: 'ChIJdriverMustNotSee' },
   })
   const end = await createLocation(admin, { name: 'Hotel Park', kind: 'hotel', address: 'Masarykov put 1' })
@@ -390,7 +390,7 @@ it('returns only this Driver\'s assigned and accepted Rides, and hides card and 
 
   const cash = listed.rides.find(row => row.guestName === 'Iva Cash')
   expect(cash).toMatchObject({
-    from: 'Zračna luka Dubrovnik',
+    from: 'Zračna luka Izmišljena',
     to: 'Hotel Park',
     fromAddress: null,
     toAddress: 'Masarykov put 1',
@@ -426,7 +426,7 @@ it('returns only this Driver\'s assigned and accepted Rides, and hides card and 
     airportMark: false,
     clientName: 'Agencija Mora',
     clientKind: 'agency',
-    fromAddress: 'Čilipi 1',
+    fromAddress: 'Brčici 1',
     toAddress: 'Masarykov put 1',
     luggageCount: 0,
     childSeatCount: 0,

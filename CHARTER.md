@@ -14,7 +14,7 @@ Glossary lives in `GLOSSARY.md`. Hard-to-reverse decisions live in `docs/adr/`. 
 
 Transferpro is a multi-tenant SaaS for transfer/taxi dispatch companies: take bookings in, get every Ride assigned to a Driver and Vehicle, and know that it actually happened (done or no-show).
 
-First Tenant: a Dubrovnik transfer company (3 vehicles, 3 drivers, ≤20 rides/day in season, almost none off-season). Bookings arrive from agencies and hotels via WhatsApp/phone. Main pains: **no-shows** (often) and **forgotten rides** (sometimes). Hard deadline for migrating him: **2027-01-07**; aim earlier.
+First Tenant: a transfer company (3 vehicles, 3 drivers, ≤20 rides/day in season, almost none off-season). Bookings arrive from agencies and hotels via WhatsApp/phone. Main pains: **no-shows** (often) and **forgotten rides** (sometimes). Hard deadline for migrating him: **2027-01-07**; aim earlier.
 
 Work is Domain-Driven (ubiquitous language, Tiers, ports) and Test-Driven (red–green–refactor). Keep ceremony light and v1 thin.
 
@@ -46,7 +46,7 @@ All roles on all devices (mobile-first). Driver UX is a PWA.
 3. **Alerts** — unassigned Rides and Rides not accepted by the Driver, before pickup time.
 4. **No-show records** — per Client (agency/hotel); history and counts.
 5. **Channel manager (booking-source import)** — every source is an adapter behind one `BookingSource` port. Each imported booking stores `source` + `external_id`; import is idempotent; changes and cancellations update the existing Transfer/Ride. First sources: manual entry, email. Platform APIs (GetTransfer, Booking.com taxi, …) only after research confirms partner access.
-6. **Price list & money** — zones/routes (airport → Dubrovnik, Župa, Konavle, Pelješac), Partners and commissions, invoicing; fiscalization later.
+6. **Price list & money** — zones/routes (airport → town and nearby areas), Partners and commissions, invoicing; fiscalization later.
 
 Cross-cutting from day one: tenant isolation, audit log, i18n hr/en. GDPR export/delete before the first paying tenant beyond the pilot.
 

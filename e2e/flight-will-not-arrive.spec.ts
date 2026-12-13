@@ -81,7 +81,7 @@ test('the office and the Driver show a flight that will not arrive here, and an 
     data: { name: 'Klijent Let', kind: 'agency' },
   }))
   const startLocationId = await createdId(await page.request.post('/api/locations', {
-    data: { name: 'Zracna luka', kind: 'airport', iata: 'DBV' },
+    data: { name: 'Zracna luka', kind: 'airport', iata: 'ZZZ' },
   }))
   const endLocationId = await createdId(await page.request.post('/api/locations', {
     data: { name: 'Hotel Let', kind: 'hotel' },

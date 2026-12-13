@@ -9,7 +9,7 @@ const nextName = 'Jug Prijevoz'
 const phone = '+385911110099'
 const nextPhone = '+385921110088'
 const email = 'mora.partner@example.test'
-const note = 'Stoji na Čilipima'
+const note = 'Stoji na Brčicima'
 
 function isPhone(page: Page): boolean {
   return (page.viewportSize()?.width ?? 1280) < 1024
@@ -80,7 +80,7 @@ test('admin adds a subcontractor, corrects it, archives it, and restores it', as
   await expect(page.getByRole('button', { name: `Radnje: ${nextName}` })).toBeVisible()
   await expect(page.getByRole('cell', { name: nextPhone })).toBeVisible()
 
-  await page.getByRole('searchbox', { name: 'Traži' }).fill('Čilipima')
+  await page.getByRole('searchbox', { name: 'Traži' }).fill('Brčicima')
   await expect(page.getByRole('button', { name: nextName, exact: true })).toBeVisible()
   await page.getByRole('searchbox', { name: 'Traži' }).fill('nema-ovog')
   await expect(page.getByText('Nema zapisa za ovu pretragu. Promijenite tekst ili dodajte novi.')).toBeVisible()

@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
 import { fillLocationFromPick, LOCATION_ADDRESS_MAX_LENGTH, LOCATION_KINDS, LOCATION_NAME_MAX_LENGTH, locationAddressError, locationIataError, LocationInputError, locationKindError, locationLabel, locationListSchema, locationNameError, locationNameMaySuggest, locationPanelEmbedUrl, parseCreateLocation, parseLocationPatch, parseSuggestAddresses } from './location'
 
-const name = 'Zračna luka Dubrovnik'
-const address = 'Dobrota bb, Čilipi'
+const name = 'Zračna luka Izmišljena'
+const address = 'Dobrota bb, Brčici'
 
 const createBody = {
   name: `  ${name}  `,
@@ -40,37 +40,37 @@ it('refuses an empty name, a long name, an unknown kind, and a key that is not a
 })
 
 it('shows an airport code beside the name, and a Location with no code by name alone', () => {
-  expect(locationLabel({ name, iata: 'DBV' })).toBe('Zračna luka Dubrovnik (DBV)')
+  expect(locationLabel({ name, iata: 'ZZZ' })).toBe('Zračna luka Izmišljena (ZZZ)')
   expect(locationLabel({ name, iata: null })).toBe(name)
 })
 
 it('stores an airport code in uppercase and treats a blank as no code', () => {
-  expect(parseCreateLocation({ ...createBody, iata: ' dbv ' }).iata).toBe('DBV')
-  expect(parseCreateLocation({ ...createBody, iata: 'DBV' }).iata).toBe('DBV')
+  expect(parseCreateLocation({ ...createBody, iata: ' zzz ' }).iata).toBe('ZZZ')
+  expect(parseCreateLocation({ ...createBody, iata: 'ZZZ' }).iata).toBe('ZZZ')
   expect(parseCreateLocation(createBody).iata).toBeNull()
   expect(parseCreateLocation({ ...createBody, iata: '   ' }).iata).toBeNull()
   expect(parseCreateLocation({ ...createBody, iata: null }).iata).toBeNull()
-  expect(parseLocationPatch({ iata: 'dbv' })).toEqual({ iata: 'DBV' })
+  expect(parseLocationPatch({ iata: 'zzz' })).toEqual({ iata: 'ZZZ' })
   expect(parseLocationPatch({ iata: '' })).toEqual({ iata: null })
   expect(parseLocationPatch({ iata: null })).toEqual({ iata: null })
 })
 
 it('refuses a code that is not three letters, and a code on a hotel, address, or other Location', () => {
   expect(() => parseCreateLocation({ ...createBody, iata: 'DB' })).toThrow(LocationInputError)
-  expect(() => parseCreateLocation({ ...createBody, iata: 'DBVX' })).toThrow(LocationInputError)
+  expect(() => parseCreateLocation({ ...createBody, iata: 'ZZZX' })).toThrow(LocationInputError)
   expect(() => parseCreateLocation({ ...createBody, iata: 'DB1' })).toThrow(LocationInputError)
   expect(() => parseCreateLocation({ ...createBody, iata: 'D B' })).toThrow(LocationInputError)
   expect(() => parseCreateLocation({ ...createBody, iata: 'ßa' })).toThrow(LocationInputError)
   expect(() => parseCreateLocation({ ...createBody, iata: 'ﬃ' })).toThrow(LocationInputError)
-  expect(() => parseCreateLocation({ ...createBody, kind: 'hotel', iata: 'DBV' })).toThrow(LocationInputError)
-  expect(() => parseCreateLocation({ ...createBody, kind: 'address', iata: 'DBV' })).toThrow(LocationInputError)
-  expect(() => parseCreateLocation({ ...createBody, kind: 'other', iata: 'DBV' })).toThrow(LocationInputError)
+  expect(() => parseCreateLocation({ ...createBody, kind: 'hotel', iata: 'ZZZ' })).toThrow(LocationInputError)
+  expect(() => parseCreateLocation({ ...createBody, kind: 'address', iata: 'ZZZ' })).toThrow(LocationInputError)
+  expect(() => parseCreateLocation({ ...createBody, kind: 'other', iata: 'ZZZ' })).toThrow(LocationInputError)
   expect(parseCreateLocation({ ...createBody, kind: 'hotel' }).iata).toBeNull()
-  expect(() => parseLocationPatch({ kind: 'hotel', iata: 'DBV' })).toThrow(LocationInputError)
-  expect(() => parseLocationPatch({ iata: 'Dubrovnik' })).toThrow(LocationInputError)
+  expect(() => parseLocationPatch({ kind: 'hotel', iata: 'ZZZ' })).toThrow(LocationInputError)
+  expect(() => parseLocationPatch({ iata: 'Izmišljena' })).toThrow(LocationInputError)
   expect(locationIataError('DB')).toBe('invalid')
   expect(locationIataError('   ')).toBeNull()
-  expect(locationIataError('dbv')).toBeNull()
+  expect(locationIataError('zzz')).toBeNull()
 })
 
 it('accepts a correction of one field and an empty patch', () => {
@@ -161,7 +161,7 @@ it('accepts a suggestion lookup and refuses a short text, a bad token, or an ext
 it('shows the saved Embed URL only while the address field is untouched', () => {
   // A null URL is what a typed Location, an archived Location, and Embed
   // switched off already produce. The panel then has no button.
-  const embedUrl = 'about:blank#placeRef=ChIJfakeDubrovnik&language=hr'
+  const embedUrl = 'about:blank#placeRef=ChIJfakeInvented&language=hr'
   expect(locationPanelEmbedUrl(embedUrl, true)).toBe(embedUrl)
   expect(locationPanelEmbedUrl(null, true)).toBeNull()
   expect(locationPanelEmbedUrl(embedUrl, false)).toBeNull()
@@ -236,7 +236,7 @@ it('reads a list of Locations, including one that is archived', () => {
       name,
       kind: 'airport',
       address,
-      iata: 'DBV',
+      iata: 'ZZZ',
       place: null,
       archivedAt: '2026-10-05T10:00:00.000Z',
     }],

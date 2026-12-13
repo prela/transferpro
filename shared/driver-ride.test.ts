@@ -5,7 +5,7 @@ const ride = {
   rideId: 'e1e1e1e1-2222-4222-8222-222222222222',
   pickupAt: '2026-10-06T22:30:00.000Z',
   guestName: 'Ana Anić',
-  from: 'Zračna luka Dubrovnik',
+  from: 'Zračna luka Izmišljena',
   to: 'Hotel Park',
   passengerCount: 3,
   flightNumber: 'OU 384',
@@ -28,7 +28,7 @@ const ride = {
   payment: 'cash' as const,
   state: 'assigned' as const,
   mustAccept: false,
-  fromMapsUrl: 'https://www.google.com/maps/dir/?api=1&destination=Zra%C4%8Dna+luka+Dubrovnik',
+  fromMapsUrl: 'https://www.google.com/maps/dir/?api=1&destination=Zra%C4%8Dna+luka+Izmi%C5%A1ljena',
   toMapsUrl: 'https://www.google.com/maps/dir/?api=1&destination=Masarykov+put+1',
 }
 

@@ -203,7 +203,7 @@ test('quick add picks a place from the name or the address', async ({ page }) =>
     }
     expect(saved.locations.find(location => location.name === 'Hotel Brziq')?.place).toEqual({
       provider: 'google',
-      placeRef: 'ChIJfakeDubrovnik',
+      placeRef: 'ChIJfakeInvented',
     })
     expect(saved.locations.find(location => location.name === 'Gost Anica')?.place).toBeNull()
 

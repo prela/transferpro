@@ -10,8 +10,8 @@ import { addLocation, archiveStoredLocation, correctLocation, loadLocation, load
 
 const actorUserId = '7c2f1d4b-3333-4333-8333-333333333333'
 const locationId = 'a1b2c3d4-5555-4555-8555-555555555555'
-const name = 'Zračna luka Dubrovnik'
-const address = 'Dobrota bb, Čilipi'
+const name = 'Zračna luka Izmišljena'
+const address = 'Dobrota bb, Brčici'
 const dialect = new PgDialect()
 
 const stored: Location = {
@@ -144,7 +144,7 @@ it('omits address from the created fields when the line is blank', async () => {
 })
 
 it('refuses a second active Location with the same airport code, and the message does not keep the code', async () => {
-  const code = 'DBV'
+  const code = 'ZZZ'
   const { transaction } = fakeTransaction([], {
     code: '23505',
     constraint: 'locations_iata_active',
@@ -188,8 +188,8 @@ it('loads an archived Location by id, and a missing id is not found', async () =
 })
 
 it('records each corrected field by name, and not the name or the address', async () => {
-  const nextName = 'Hotel Excelsior'
-  const nextAddress = 'Frana Supila 12'
+  const nextName = 'Hotel Velen'
+  const nextAddress = 'Ulica Primjera 12'
   const { transaction, queries } = fakeTransaction([stored])
   await expect(correctLocation(transaction, actorUserId, locationId, {
     name: nextName,
@@ -254,30 +254,30 @@ it('does not find a Location the session cannot see', async () => {
 
 it('stores an airport code in uppercase and names the field, not the code', async () => {
   const { transaction, queries } = fakeTransaction([])
-  await expect(addLocation(transaction, actorUserId, { ...input, iata: 'DBV' })).resolves.toMatchObject({
-    iata: 'DBV',
+  await expect(addLocation(transaction, actorUserId, { ...input, iata: 'ZZZ' })).resolves.toMatchObject({
+    iata: 'ZZZ',
   })
   expect(auditPayloads(queries)).toEqual([
     JSON.stringify({ locationId, fields: ['name', 'kind', 'iata'] }),
   ])
-  expect(JSON.stringify(auditPayloads(queries))).not.toContain('DBV')
+  expect(JSON.stringify(auditPayloads(queries))).not.toContain('ZZZ')
 })
 
 it('clears a blank code and records the field name', async () => {
-  const { transaction, queries } = fakeTransaction([{ ...stored, iata: 'DBV' }])
+  const { transaction, queries } = fakeTransaction([{ ...stored, iata: 'ZZZ' }])
   await expect(correctLocation(transaction, actorUserId, locationId, { iata: null })).resolves.toMatchObject({
     iata: null,
   })
   expect(auditPayloads(queries)).toEqual([
     JSON.stringify({ locationId, field: 'iata' }),
   ])
-  expect(JSON.stringify(auditPayloads(queries))).not.toContain('DBV')
+  expect(JSON.stringify(auditPayloads(queries))).not.toContain('ZZZ')
 })
 
 it('writes nothing when the code is already the same', async () => {
-  const { transaction, queries } = fakeTransaction([{ ...stored, iata: 'DBV' }])
-  await expect(correctLocation(transaction, actorUserId, locationId, { iata: 'DBV' })).resolves.toMatchObject({
-    iata: 'DBV',
+  const { transaction, queries } = fakeTransaction([{ ...stored, iata: 'ZZZ' }])
+  await expect(correctLocation(transaction, actorUserId, locationId, { iata: 'ZZZ' })).resolves.toMatchObject({
+    iata: 'ZZZ',
   })
   expect(queries.filter(query => query.sql.includes('update') && !query.sql.includes('for update'))).toEqual([])
   expect(auditPayloads(queries)).toEqual([])
@@ -286,13 +286,13 @@ it('writes nothing when the code is already the same', async () => {
 it('refuses a code on a hotel and writes nothing', async () => {
   const hotel = { ...stored, kind: 'hotel' as const }
   const { transaction, queries } = fakeTransaction([hotel])
-  await expect(correctLocation(transaction, actorUserId, locationId, { iata: 'DBV' })).rejects.toBeInstanceOf(LocationInputError)
+  await expect(correctLocation(transaction, actorUserId, locationId, { iata: 'ZZZ' })).rejects.toBeInstanceOf(LocationInputError)
   expect(queries.filter(query => query.sql.includes('update') && !query.sql.includes('for update'))).toEqual([])
   expect(auditPayloads(queries)).toEqual([])
 })
 
 it('clears the code when the kind leaves airport, in that same change', async () => {
-  const { transaction, queries } = fakeTransaction([{ ...stored, iata: 'DBV' }])
+  const { transaction, queries } = fakeTransaction([{ ...stored, iata: 'ZZZ' }])
   await expect(correctLocation(transaction, actorUserId, locationId, { kind: 'hotel' })).resolves.toMatchObject({
     kind: 'hotel',
     iata: null,
@@ -301,7 +301,7 @@ it('clears the code when the kind leaves airport, in that same change', async ()
     JSON.stringify({ locationId, field: 'kind' }),
     JSON.stringify({ locationId, field: 'iata' }),
   ])
-  expect(JSON.stringify(auditPayloads(queries))).not.toContain('DBV')
+  expect(JSON.stringify(auditPayloads(queries))).not.toContain('ZZZ')
 })
 
 it('stores a picked place with the address and records placeRef by name only', async () => {
@@ -323,7 +323,7 @@ it('stores a picked place with the address and records placeRef by name only', a
 })
 
 it('drops the place when the address is edited by hand', async () => {
-  const nextAddress = 'Frana Supila 12'
+  const nextAddress = 'Ulica Primjera 12'
   const { transaction, queries } = fakeTransaction([{ ...stored, address, place: picked }])
   await expect(correctLocation(transaction, actorUserId, locationId, { address: nextAddress })).resolves.toMatchObject({
     address: nextAddress,
@@ -384,8 +384,8 @@ it('refuses a place without an address and writes nothing', async () => {
 
 it('keeps the place when the correction does not change the address', async () => {
   const { transaction, queries } = fakeTransaction([{ ...stored, address, place: picked }])
-  await expect(correctLocation(transaction, actorUserId, locationId, { name: 'Hotel Excelsior' })).resolves.toMatchObject({
-    name: 'Hotel Excelsior',
+  await expect(correctLocation(transaction, actorUserId, locationId, { name: 'Hotel Velen' })).resolves.toMatchObject({
+    name: 'Hotel Velen',
     address,
     place: picked,
   })
@@ -432,13 +432,13 @@ it('stamps a new pick, clears a hand edit, and keeps the time when the reference
   expect(pickedSql.params).toContain(replacement.placeRef)
 
   const edited = fakeTransaction([{ ...stored, address, place: picked }])
-  await correctLocation(edited.transaction, actorUserId, locationId, { address: 'Frana Supila 12' })
+  await correctLocation(edited.transaction, actorUserId, locationId, { address: 'Ulica Primjera 12' })
   const clearedSql = writeSql(edited.queries, 'update')
   expect(clearedSql.params).toContain(null)
   expect(clearedSql.params).not.toContain(picked.placeRef)
 
   const kept = fakeTransaction([{ ...stored, address, place: picked }])
-  await correctLocation(kept.transaction, actorUserId, locationId, { name: 'Hotel Excelsior' })
+  await correctLocation(kept.transaction, actorUserId, locationId, { name: 'Hotel Velen' })
   const keptSql = writeSql(kept.queries, 'update')
   expect(keptSql.sql).toContain('is not distinct from')
   expect(keptSql.params).toContain(picked.placeRef)
@@ -447,7 +447,7 @@ it('stamps a new pick, clears a hand edit, and keeps the time when the reference
 it('refuses a correction of an archived Location and writes nothing', async () => {
   const archived = { ...stored, archivedAt: '2026-10-05T10:00:00.000Z' }
   const { transaction, queries } = fakeTransaction([archived])
-  await expect(correctLocation(transaction, actorUserId, locationId, { iata: 'DBV' })).rejects.toBeInstanceOf(LocationArchivedError)
+  await expect(correctLocation(transaction, actorUserId, locationId, { iata: 'ZZZ' })).rejects.toBeInstanceOf(LocationArchivedError)
   expect(queries.filter(query => query.sql.includes('update') && !query.sql.includes('for update'))).toEqual([])
   expect(auditPayloads(queries)).toEqual([])
 })

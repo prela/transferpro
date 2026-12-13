@@ -79,7 +79,7 @@ test('the office Ride and the Driver Ride show an expected arrival in both langu
     data: { name: 'Klijent Dolazak', kind: 'agency' },
   }))
   const startLocationId = await createdId(await page.request.post('/api/locations', {
-    data: { name: 'Zracna luka', kind: 'airport', iata: 'DBV' },
+    data: { name: 'Zracna luka', kind: 'airport', iata: 'ZZZ' },
   }))
   const endLocationId = await createdId(await page.request.post('/api/locations', {
     data: { name: 'Hotel Dolazak', kind: 'hotel' },

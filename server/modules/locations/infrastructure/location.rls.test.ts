@@ -79,7 +79,7 @@ it('forces row level security on app.locations', async () => {
 
 it('tenant B cannot read or change Tenant A locations', async () => {
   await withTenant(tenantA, async (client) => {
-    await client.query(insert, ['Zračna luka Dubrovnik', 'airport', 'Dobrota bb'])
+    await client.query(insert, ['Zračna luka Izmišljena', 'airport', 'Dobrota bb'])
   })
 
   const seenByB = await withTenant(tenantB, async (client) => {
@@ -104,7 +104,7 @@ it('tenant B cannot read or change Tenant A locations', async () => {
     return client.query(`select name, kind, address, iata from app.locations`)
   })
   expect(seenByA.rows).toEqual([{
-    name: 'Zračna luka Dubrovnik',
+    name: 'Zračna luka Izmišljena',
     kind: 'airport',
     address: 'Dobrota bb',
     iata: null,
@@ -120,7 +120,7 @@ it('stores an airport code and hides it from the other Tenant', async () => {
 
   const seenByB = await withTenant(tenantB, async (client) => {
     const selected = await client.query('select iata from app.locations')
-    const updated = await client.query(`update app.locations set iata = 'DBV'`)
+    const updated = await client.query(`update app.locations set iata = 'ZZZ'`)
     return { rows: selected.rows, updated: updated.rowCount }
   })
   expect(seenByB.rows).toEqual([])
@@ -134,11 +134,11 @@ it('stores an airport code and hides it from the other Tenant', async () => {
 
 it('refuses a code that is not three uppercase letters, and a code on a hotel', async () => {
   await expect(withTenant(tenantA, client =>
-    client.query(`insert into app.locations (name, kind, iata) values ('Zračna luka Pula', 'airport', 'dbv')`))).rejects.toMatchObject({ code: '23514' })
+    client.query(`insert into app.locations (name, kind, iata) values ('Zračna luka Izmišljena', 'airport', 'zzz')`))).rejects.toMatchObject({ code: '23514' })
   await expect(withTenant(tenantA, client =>
-    client.query(`insert into app.locations (name, kind, iata) values ('Zračna luka Pula', 'airport', 'DB')`))).rejects.toMatchObject({ code: '23514' })
+    client.query(`insert into app.locations (name, kind, iata) values ('Zračna luka Izmišljena', 'airport', 'DB')`))).rejects.toMatchObject({ code: '23514' })
   await expect(withTenant(tenantA, client =>
-    client.query(`insert into app.locations (name, kind, iata) values ('Hotel Park', 'hotel', 'DBV')`))).rejects.toMatchObject({ code: '23514' })
+    client.query(`insert into app.locations (name, kind, iata) values ('Hotel Park', 'hotel', 'ZZZ')`))).rejects.toMatchObject({ code: '23514' })
 })
 
 it('refuses an empty name, surrounding spaces, a long name, an unknown kind, and a long or blank address', async () => {
@@ -160,16 +160,16 @@ it('refuses an empty name, surrounding spaces, a long name, an unknown kind, and
 
 it('keeps an archived Location readable by id inside the Tenant', async () => {
   await withTenant(tenantA, async (client) => {
-    await client.query(insert, ['Hotel Excelsior', 'hotel', null])
-    await client.query(`update app.locations set archived_at = now() where name = 'Hotel Excelsior'`)
+    await client.query(insert, ['Hotel Velen', 'hotel', null])
+    await client.query(`update app.locations set archived_at = now() where name = 'Hotel Velen'`)
   })
 
   const seen = await withTenant(tenantA, async (client) => {
     return client.query(
-      `select name, archived_at is not null as archived from app.locations where name = 'Hotel Excelsior'`,
+      `select name, archived_at is not null as archived from app.locations where name = 'Hotel Velen'`,
     )
   })
-  expect(seen.rows).toEqual([{ name: 'Hotel Excelsior', archived: true }])
+  expect(seen.rows).toEqual([{ name: 'Hotel Velen', archived: true }])
 })
 
 it('tenant B cannot read or change Tenant A place references', async () => {

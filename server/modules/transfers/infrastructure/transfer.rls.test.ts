@@ -176,7 +176,7 @@ it('tenant B cannot read or change Tenant A transfers or rides, and a second Rid
       `insert into app.clients (name, kind) values ('Agencija Mora', 'agency') returning id`,
     )
     const start = await client.query<{ id: string }>(
-      `insert into app.locations (name, kind) values ('Zračna luka Dubrovnik', 'airport') returning id`,
+      `insert into app.locations (name, kind) values ('Zračna luka Izmišljena', 'airport') returning id`,
     )
     const end = await client.query<{ id: string }>(
       `insert into app.locations (name, kind) values ('Hotel Park', 'hotel') returning id`,
@@ -514,7 +514,7 @@ it('tenant B cannot read or write Tenant A landing time, and the ask lists only 
       `insert into app.clients (name, kind) values ('Agencija Let', 'agency') returning id`,
     )
     const start = await client.query<{ id: string }>(
-      `insert into app.locations (name, kind, iata) values ('Zracna luka Dubrovnik', 'airport', 'DBV') returning id`,
+      `insert into app.locations (name, kind, iata) values ('Zracna luka Izmišljena', 'airport', 'ZZZ') returning id`,
     )
     const end = await client.query<{ id: string }>(
       `insert into app.locations (name, kind) values ('Hotel Let', 'hotel') returning id`,
@@ -603,7 +603,7 @@ it('tenant B cannot read or write Tenant A landing time, and the ask lists only 
     expect(listed.rows.map(row => row.tenant_id)).toContain(tenantA)
     expect(listed.rows.map(row => row.tenant_id)).not.toContain(tenantB)
     expect(JSON.stringify(listed.rows)).not.toContain('OU 384')
-    expect(JSON.stringify(listed.rows)).not.toContain('DBV')
+    expect(JSON.stringify(listed.rows)).not.toContain('ZZZ')
     expect(JSON.stringify(listed.rows)).not.toContain('Ana')
   }
   finally {

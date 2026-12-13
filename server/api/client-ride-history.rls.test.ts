@@ -273,8 +273,8 @@ it('lists every state newest first, in the Tenant time zone, with whole-history 
   const dispatcher = await signIn('crh-rows-dispatcher@example.test')
   const client = await createClient(dispatcher, { name: 'Agencija Jadran', kind: 'agency' })
   const otherClient = await createClient(dispatcher, { name: 'Drugi naručitelj', kind: 'individual' })
-  const start = await createLocation(dispatcher, { name: 'Zračna luka Dubrovnik', kind: 'airport' })
-  const end = await createLocation(dispatcher, { name: 'Hotel Excelsior', kind: 'hotel' })
+  const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
+  const end = await createLocation(dispatcher, { name: 'Hotel Velen', kind: 'hotel' })
   const driver = await createDriver(dispatcher, {
     name: 'Ivo Vozač',
     kind: 'own',
@@ -388,8 +388,8 @@ it('lists every state newest first, in the Tenant time zone, with whole-history 
   expect(early).toMatchObject({
     pickupWall: earlyWall,
     operationalDay: '2026-01-14',
-    start: 'Zračna luka Dubrovnik',
-    end: 'Hotel Excelsior',
+    start: 'Zračna luka Izmišljena',
+    end: 'Hotel Velen',
     state: 'unassigned',
     driverName: null,
     partnerName: null,

@@ -7,7 +7,7 @@ import { navigationLink } from './navigation-link'
 import { createNoneMaps } from './none-maps'
 
 /** Stable reference the office e2e can pick and the Driver link can assert. */
-export const FAKE_PLACE_REF = 'ChIJfakeDubrovnik'
+export const FAKE_PLACE_REF = 'ChIJfakeInvented'
 
 /** The street-address row. Distinct from {@link FAKE_PLACE_REF} so a test can pick either. */
 export const FAKE_STREET_PLACE_REF = 'ChIJfakeStreet'

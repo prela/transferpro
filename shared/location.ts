@@ -77,7 +77,7 @@ export const locationAddressSchema = z.union([
 
 /**
  * Three ASCII letters, or empty. Blank and null are the same: no code.
- * The stored value is uppercase, so `dbv` and `DBV` are one code.
+ * The stored value is uppercase, so `zzz` and `ZZZ` are one code.
  */
 export const locationIataSchema = z.union([
   z.null(),

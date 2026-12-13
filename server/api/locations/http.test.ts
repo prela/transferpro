@@ -28,6 +28,6 @@ describe('locationHttpError', () => {
       statusCode: 409,
       data: { code: 'location_iata_taken' },
     })
-    expect(JSON.stringify(error)).not.toContain('DBV')
+    expect(JSON.stringify(error)).not.toContain('ZZZ')
   })
 })

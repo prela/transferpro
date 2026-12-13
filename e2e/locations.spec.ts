@@ -6,10 +6,10 @@ import { recordTransfer } from './fixtures/record-transfer'
 import { seedMember, seedTenant } from './fixtures/seed'
 import { chooseOption, openAudit, signIn, signOut, switchLocale, switchTheme } from './fixtures/ui'
 
-const place = 'Zračna luka Dubrovnik'
-const address = 'Dobrota bb, Čilipi'
-const nextPlace = 'Hotel Excelsior'
-const nextAddress = 'Frana Supila 12'
+const place = 'Zračna luka Izmišljena'
+const address = 'Dobrota bb, Brčici'
+const nextPlace = 'Hotel Velen'
+const nextAddress = 'Ulica Primjera 12'
 
 test('admin adds a location, corrects it, archives it, and the audit log does not show the address', async ({ page }) => {
   const tenant = await seedTenant('locations-admin')
@@ -66,7 +66,7 @@ test('admin adds a location, corrects it, archives it, and the audit log does no
   await expect(page.getByRole('button', { name: `Radnje: ${nextPlace}` })).toBeVisible()
   await expect(page.getByRole('cell', { name: 'Hotel', exact: true })).toBeVisible()
   await expect(page.getByRole('cell', { name: nextAddress })).toBeVisible()
-  await page.getByRole('searchbox', { name: 'Traži' }).fill('Supila')
+  await page.getByRole('searchbox', { name: 'Traži' }).fill('Primjera')
   await expect(page.getByRole('button', { name: nextPlace, exact: true })).toBeVisible()
   await page.getByRole('searchbox', { name: 'Traži' }).fill('nema-ovog')
   await expect(page.getByText('Nema zapisa za ovu pretragu. Promijenite tekst ili dodajte novi.')).toBeVisible()
@@ -139,15 +139,15 @@ test('an airport code is stored, and a hotel has no code field, in both language
   dialog = page.getByRole('dialog')
   await dialog.getByLabel('Name').fill(place)
   await chooseOption(page, dialog.getByRole('combobox', { name: 'Kind' }), 'Airport')
-  await dialog.getByLabel('IATA code (airport)').fill('dbv')
+  await dialog.getByLabel('IATA code (airport)').fill('zzz')
   await expectNoAxeViolations(page)
   await dialog.getByRole('button', { name: 'Add location', exact: true }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByRole('cell', { name: 'DBV', exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'ZZZ', exact: true })).toBeVisible()
 
   await switchTheme(page, 'light')
   await expect(page.locator('html')).not.toHaveClass(/dark/)
-  await expect(page.getByRole('cell', { name: 'DBV', exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'ZZZ', exact: true })).toBeVisible()
 
   await switchLocale(page, 'hr')
   await page.getByRole('button', { name: '+ Dodaj', exact: true }).click()
@@ -161,19 +161,19 @@ test('an airport code is stored, and a hotel has no code field, in both language
 
   await page.getByRole('button', { name: place, exact: true }).click()
   dialog = page.getByRole('dialog')
-  await expect(dialog.getByLabel('IATA kod (aerodrom)')).toHaveValue('DBV')
+  await expect(dialog.getByLabel('IATA kod (aerodrom)')).toHaveValue('ZZZ')
   await expectNoAxeViolations(page)
   await dialog.getByLabel('IATA kod (aerodrom)').fill('')
   await dialog.getByRole('button', { name: 'Spremi', exact: true }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByRole('cell', { name: 'DBV', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('cell', { name: 'ZZZ', exact: true })).toHaveCount(0)
 
   await page.getByRole('button', { name: place, exact: true }).click()
   dialog = page.getByRole('dialog')
-  await dialog.getByLabel('IATA kod (aerodrom)').fill('dbv')
+  await dialog.getByLabel('IATA kod (aerodrom)').fill('zzz')
   await dialog.getByRole('button', { name: 'Spremi', exact: true }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByRole('cell', { name: 'DBV', exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'ZZZ', exact: true })).toBeVisible()
 
   await page.getByRole('button', { name: place, exact: true }).click()
   dialog = page.getByRole('dialog')
@@ -182,7 +182,7 @@ test('an airport code is stored, and a hotel has no code field, in both language
   await expect(dialog.getByLabel('IATA kod (aerodrom)')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Spremi', exact: true }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByRole('cell', { name: 'DBV', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('cell', { name: 'ZZZ', exact: true })).toHaveCount(0)
 })
 
 test('dispatcher adds a location and the screen shows the tenant name', async ({ page }) => {
@@ -224,7 +224,7 @@ test('the office picks a suggestion, a hand edit drops it, and a typed address s
     const pickedBody = await picked.json() as { locations: { id: string, name: string, address: string | null, place: { placeRef: string } | null }[] }
     const row = pickedBody.locations.find(location => location.name === 'Hotel Uzorak')
     expect(row?.address).toBe('Grad Proba')
-    expect(row?.place?.placeRef).toBe('ChIJfakeDubrovnik')
+    expect(row?.place?.placeRef).toBe('ChIJfakeInvented')
 
     await page.getByRole('button', { name: 'Hotel Uzorak', exact: true }).click()
     dialog = page.getByRole('dialog')
@@ -318,7 +318,7 @@ test.describe('@phone', () => {
 })
 
 /** The fake adapter's reference. The frame's fragment carries it, not the address. */
-const placeRef = 'ChIJfakeDubrovnik'
+const placeRef = 'ChIJfakeInvented'
 
 async function createdId(response: { ok: () => boolean, status: () => number, text: () => Promise<string>, json: () => Promise<unknown> }): Promise<string> {
   if (!response.ok())
@@ -735,8 +735,8 @@ test('the driver card has no map button', async ({ page }) => {
     data: {
       name: 'Polazak Karta',
       kind: 'airport',
-      iata: 'DBV',
-      address: 'Čilipi 1',
+      iata: 'ZZZ',
+      address: 'Brčici 1',
       place: { provider: 'google', placeRef },
     },
   }))

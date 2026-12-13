@@ -97,10 +97,10 @@ test('the lists show the alarm, every price, and the flight as text, in both loc
     data: { name: 'Agencija Mora', kind: 'agency' },
   }))
   const startLocationId = await createdId(await page.request.post('/api/locations', {
-    data: { name: 'Zračna luka Dubrovnik', kind: 'airport' },
+    data: { name: 'Zračna luka Izmišljena', kind: 'airport' },
   }))
   const endLocationId = await createdId(await page.request.post('/api/locations', {
-    data: { name: 'Hotel Excelsior', kind: 'hotel' },
+    data: { name: 'Hotel Velen', kind: 'hotel' },
   }))
   const driverId = await createdId(await page.request.post('/api/drivers', {
     data: {
@@ -189,8 +189,8 @@ test('the lists show the alarm, every price, and the flight as text, in both loc
   await expect(alarm).toContainText('Nedodijeljeno < 4 h')
   await expect(alarm).toContainText('Agencija Mora')
   await expect(alarm).toContainText('1 putnika')
-  await expect(alarm).toContainText('Zračna luka Dubrovnik')
-  await expect(alarm).toContainText('Hotel Excelsior')
+  await expect(alarm).toContainText('Zračna luka Izmišljena')
+  await expect(alarm).toContainText('Hotel Velen')
   await expect(alarm.getByRole('link', { name: /Dodijeli/ })).toHaveAttribute('href', /ride=/)
   await expect(attention.getByRole('listitem').filter({ hasText: 'Old Luka' })).toContainText('Prošlo preuzimanje')
   await expect(page.getByRole('region', { name: 'Nedodijeljeno' })).toContainText('Nema nedodijeljenih vožnji. Novi transfer otvorite na Transferima.')
@@ -729,8 +729,8 @@ test('a failed work order sits below Attention and Send again clears it, in both
   const block = page.getByRole('region', { name: /Neuspjeli mailovi \(1\)/ })
   await expect(block).toBeVisible()
   await expect(block).toContainText('Ana Slobodna')
-  await expect(block).toContainText('Zračna luka Dubrovnik')
-  await expect(block).toContainText('Hotel Excelsior')
+  await expect(block).toContainText('Zračna luka Izmišljena')
+  await expect(block).toContainText('Hotel Velen')
   await expect(block).not.toContainText(address)
   await expect(page.getByRole('navigation', { name: 'Odjeljci' }).getByRole('link', { name: 'Početna, 0', exact: true })).toBeVisible()
 
@@ -797,10 +797,10 @@ async function placesFor(page: Page) {
     data: { name: 'Agencija Mora', kind: 'agency' },
   }))
   const startLocationId = await createdId(await page.request.post('/api/locations', {
-    data: { name: 'Zračna luka Dubrovnik', kind: 'airport' },
+    data: { name: 'Zračna luka Izmišljena', kind: 'airport' },
   }))
   const endLocationId = await createdId(await page.request.post('/api/locations', {
-    data: { name: 'Hotel Excelsior', kind: 'hotel' },
+    data: { name: 'Hotel Velen', kind: 'hotel' },
   }))
   return { clientId, startLocationId, endLocationId }
 }

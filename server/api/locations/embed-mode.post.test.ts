@@ -14,7 +14,7 @@ const call = toWebHandler(app)
 
 const target = {
   name: 'Hotel & Spa',
-  address: 'Put 1, Čilipi',
+  address: 'Put 1, Brčici',
   archivedAt: null,
   place: { provider: 'google' as const, placeRef: 'ChIJembedPlace' },
 }

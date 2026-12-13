@@ -10,7 +10,7 @@ function arrival(partial: {
   landedAt?: string | null
 }) {
   return {
-    arrivalAirport: partial.arrivalAirport ?? 'DBV',
+    arrivalAirport: partial.arrivalAirport ?? 'ZZZ',
     status: partial.status ?? 'landed',
     expectedArrival: partial.expectedArrival === undefined || partial.expectedArrival === null
       ? null
@@ -58,7 +58,7 @@ it('keeps the closest arrival inside 6 hours and drops one further away', () => 
   const chosen = chooseFlightArrival([
     arrival({ landedAt: '2026-10-11T07:00:00.000Z' }),
     arrival({ landedAt: '2026-10-11T11:00:00.000Z' }),
-  ], pickup, 'DBV')
+  ], pickup, 'ZZZ')
   expect(chosen).toEqual({
     kind: 'landed',
     landedAt: new Date('2026-10-11T11:00:00.000Z'),
@@ -67,12 +67,12 @@ it('keeps the closest arrival inside 6 hours and drops one further away', () => 
 
   const far = chooseFlightArrival([
     arrival({ landedAt: '2026-10-11T05:59:59.999Z' }),
-  ], pickup, 'DBV')
+  ], pickup, 'ZZZ')
   expect(far).toEqual({ kind: 'none' })
 
   const edge = chooseFlightArrival([
     arrival({ landedAt: '2026-10-11T06:00:00.000Z' }),
-  ], pickup, 'DBV')
+  ], pickup, 'ZZZ')
   expect(edge).toEqual({
     kind: 'landed',
     landedAt: new Date('2026-10-11T06:00:00.000Z'),
@@ -84,14 +84,14 @@ it('stores nothing when two arrivals are equally close', () => {
   const chosen = chooseFlightArrival([
     arrival({ landedAt: '2026-10-11T11:00:00.000Z' }),
     arrival({ landedAt: '2026-10-11T13:00:00.000Z' }),
-  ], pickup, 'DBV')
+  ], pickup, 'ZZZ')
   expect(chosen).toEqual({ kind: 'tie' })
 })
 
 it('treats an arrival at another airport as a flight that will not arrive here', () => {
   const chosen = chooseFlightArrival([
     arrival({ arrivalAirport: 'SPU', landedAt: '2026-10-11T11:30:00.000Z' }),
-  ], pickup, 'DBV')
+  ], pickup, 'ZZZ')
   expect(chosen).toEqual({ kind: 'will-not-arrive' })
 })
 
@@ -166,7 +166,7 @@ it('measures the next movement from the estimate the Driver was told, not from a
 it('keeps an expected arrival at this airport, and does not treat a cancelled estimate as one', () => {
   const expected = chooseFlightArrival([
     arrival({ status: 'expected', expectedArrival: '2026-10-11T12:10:00.000Z', landedAt: null }),
-  ], pickup, 'DBV')
+  ], pickup, 'ZZZ')
   expect(expected).toEqual({
     kind: 'expected',
     expectedArrival: new Date('2026-10-11T12:10:00.000Z'),
@@ -174,7 +174,7 @@ it('keeps an expected arrival at this airport, and does not treat a cancelled es
 
   const cancelled = chooseFlightArrival([
     arrival({ status: 'cancelled', expectedArrival: '2026-10-11T12:10:00.000Z', landedAt: null }),
-  ], pickup, 'DBV')
+  ], pickup, 'ZZZ')
   expect(cancelled).toEqual({ kind: 'will-not-arrive' })
 
   const diverted = chooseFlightArrival([
@@ -184,7 +184,7 @@ it('keeps an expected arrival at this airport, and does not treat a cancelled es
       expectedArrival: '2026-10-11T12:10:00.000Z',
       landedAt: null,
     }),
-  ], pickup, 'DBV')
+  ], pickup, 'ZZZ')
   expect(diverted).toEqual({ kind: 'will-not-arrive' })
 })
 
@@ -216,12 +216,12 @@ it('refuses a landing time that is still ahead of now, and accepts now', () => {
 
 it('reads a status list and rejects a payload that is not one', () => {
   expect(parseFlightArrivals([{
-    arrivalAirport: 'DBV',
+    arrivalAirport: 'ZZZ',
     status: 'landed',
     expectedArrival: null,
     landedAt: '2026-10-11T11:30:00.000Z',
   }])).toEqual([{
-    arrivalAirport: 'DBV',
+    arrivalAirport: 'ZZZ',
     status: 'landed',
     expectedArrival: null,
     landedAt: new Date('2026-10-11T11:30:00.000Z'),
@@ -229,13 +229,13 @@ it('reads a status list and rejects a payload that is not one', () => {
   expect(parseFlightArrivals([])).toEqual([])
   expect(parseFlightArrivals({ flight: 'OU 384' })).toBeNull()
   expect(parseFlightArrivals([{
-    arrivalAirport: 'DBV',
+    arrivalAirport: 'ZZZ',
     status: 'landed',
     expectedArrival: null,
     landedAt: '2026-10-11T11:30:00.000Z',
     designators: ['ou 384', 'OU 100'],
   }])).toEqual([{
-    arrivalAirport: 'DBV',
+    arrivalAirport: 'ZZZ',
     status: 'landed',
     expectedArrival: null,
     landedAt: new Date('2026-10-11T11:30:00.000Z'),
