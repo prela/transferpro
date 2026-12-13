@@ -43,18 +43,18 @@ Status: `proposed` → `accepted` (or `rejected`); later `deprecated` or `supers
 | ADR-0025 | Operational-day start | accepted |
 | ADR-0026 | Driver work-order email | accepted; partially superseded by ADR-0045, ADR-0054, and ADR-0058 |
 | ADR-0027 | Unclosed mark | accepted; partially superseded by ADR-0039 and ADR-0055 |
-| ADR-0028 | Live flight | accepted; partially superseded by ADR-0055 |
+| ADR-0028 | Live flight | accepted; partially superseded by ADR-0055 and ADR-0070 |
 | ADR-0029 | Ride occupation | accepted; partially superseded by ADR-0034 and ADR-0058 |
 | ADR-0030 | Landing alarm | superseded by ADR-0055 |
 | ADR-0031 | Maps for Locations behind a port | accepted; partially superseded by ADR-0052, ADR-0061, and ADR-0063 |
 | ADR-0032 | Board warnings are derived on read | accepted |
-| ADR-0033 | v1 scope: price list, invoices through a provider, Client card, and Partner record | accepted |
+| ADR-0033 | v1 scope: price list, invoices through a provider, Client card, and Partner record | accepted; partially superseded by ADR-0070 |
 | ADR-0034 | Capacity as a module | accepted; partially superseded by ADR-0058 and ADR-0059 |
 | ADR-0035 | Idempotent manual entry, and reactions to a change without an event log | accepted |
 | ADR-0036 | The Transfer is the order, and who owns the v1 modules | accepted; partially superseded by ADR-0051 |
 | ADR-0037 | Console mailer on preview | accepted; partially superseded by ADR-0042 |
 | ADR-0038 | Office and driver UI: layouts, navigation, and density | accepted; partially superseded by ADR-0041, ADR-0042, ADR-0055, ADR-0056, ADR-0058, ADR-0060, and ADR-0064 |
-| ADR-0039 | Urgent and warning tiers, and live refresh | accepted; partially superseded by ADR-0045, ADR-0046, ADR-0051, ADR-0055, and ADR-0062 |
+| ADR-0039 | Urgent and warning tiers, and live refresh | accepted; partially superseded by ADR-0045, ADR-0046, ADR-0051, ADR-0055, ADR-0062, and ADR-0070 |
 | ADR-0040 | Theme tokens and contrast rules | accepted |
 | ADR-0041 | Revoke a pending invitation | accepted |
 | ADR-0042 | Password change and password reset | accepted; partially superseded by ADR-0044 and ADR-0069 |
@@ -85,3 +85,4 @@ Status: `proposed` → `accepted` (or `rejected`); later `deprecated` or `supers
 | ADR-0067 | The legacy export and the import's staging data outside the database | accepted |
 | ADR-0068 | People in a Tenant in v1, and releasing the Rides of a driver who leaves | accepted; partially superseded by ADR-0069 |
 | ADR-0069 | Password reset while a pending invitation is open | accepted |
+| ADR-0070 | Live flight status from a public arrivals page in v1 | accepted |
