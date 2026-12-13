@@ -149,8 +149,9 @@ function toTracked(row: z.infer<typeof trackedRowSchema>): TrackedRide | null {
  * landing time, and a pickup inside the ask window. A row outside that set
  * is not asked. The guest name is not read. A designator already known not
  * to arrive here is not matched against the cycle result.
- * The covered-code check and the end at pickup plus 6 hours live only here.
- * The function that lists due Tenants does not know either filter.
+ * The covered-code check lives only here. The due-Tenant function bounds
+ * the fetch from 12 hours before the pickup to 6 hours after it. Matching
+ * still stops once the pickup is more than 6 hours in the past.
  */
 function isTrackable(ride: TrackedRide, now: Date, coveredAirports: readonly string[]): boolean {
   // A handed-off Ride is not asked. Landing time stays on a Ride the office still runs.

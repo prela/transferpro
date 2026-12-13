@@ -505,6 +505,13 @@
       "when": 1793278912959,
       "tag": "0071_operating_area",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1793278913959,
+      "tag": "0072_flight_landing_window",
+      "breakpoints": true
     }
   ]
 }
