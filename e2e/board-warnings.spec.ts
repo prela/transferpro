@@ -28,7 +28,7 @@ test('the day board shows an expired document, a roster mismatch, and an overlap
     data: { name: 'Zračna luka Izmišljena', kind: 'airport' },
   }))
   const endLocationId = await createdId(await page.request.post('/api/locations', {
-    data: { name: 'Hotel Excelsior', kind: 'hotel' },
+    data: { name: 'Hotel Velen', kind: 'hotel' },
   }))
   const warnedDriverId = await createdId(await page.request.post('/api/drivers', {
     data: {

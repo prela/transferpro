@@ -177,7 +177,7 @@ test('a driver sees only their own rides, cash shows the fare, and the app is in
     data: { name: 'Polazak', kind: 'airport' },
   }))
   const addressedStartId = await createdId(await page.request.post('/api/locations', {
-    data: { name: 'Čilipi', kind: 'airport', address: 'Čilipi 1' },
+    data: { name: 'Brčici', kind: 'airport', address: 'Brčici 1' },
   }))
   const placed = await page.request.patch(`/api/locations/${addressedStartId}`, {
     data: { place: { provider: 'google', placeRef: 'ChIJexactGate' } },
@@ -277,7 +277,7 @@ test('a driver sees only their own rides, cash shows the fare, and the app is in
   await expect(cashCard.getByText('Tabla')).toHaveCount(0)
   await expect(cashCard.getByText('Napomena')).toHaveCount(0)
   await expect(cashCard.getByText('Arhivirano')).toHaveCount(0)
-  await expect(cardCard.getByText('Čilipi 1')).toBeVisible()
+  await expect(cardCard.getByText('Brčici 1')).toBeVisible()
   await expect(cardCard.getByText('Masarykov put 1')).toBeVisible()
   const cardStartLink = cardCard.getByRole('link', { name: 'Otvori u kartama' }).first()
   const cardEndLink = cardCard.getByRole('link', { name: 'Otvori u kartama' }).nth(1)
@@ -373,7 +373,7 @@ test('a driver sees only their own rides, cash shows the fare, and the app is in
   await expect(cashCard.getByRole('heading', { name: 'Nika Sunce' })).toBeVisible()
   await expect(cashCard.getByText('Masarykov put 1')).toBeVisible()
   await expect(cardCard.getByText('GOSPOĐA HORVAT')).toBeVisible()
-  await expect(cardCard.getByText('Čilipi 1')).toBeVisible()
+  await expect(cardCard.getByText('Brčici 1')).toBeVisible()
   await expect(cardCard.getByText('Price', { exact: true })).toHaveCount(0)
   await expect(cardCard.getByText('99.00 EUR')).toHaveCount(0)
 

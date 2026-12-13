@@ -1117,7 +1117,7 @@ it('returns an accepted Ride to assigned when the trip changes, alerts the Drive
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
   const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
-  const later = await createLocation(dispatcher, { name: 'Hotel Excelsior', kind: 'hotel' })
+  const later = await createLocation(dispatcher, { name: 'Hotel Velen', kind: 'hotel' })
   const driver = await createDriver(dispatcher, {
     name: 'Drago Driver',
     kind: 'own',
@@ -1564,7 +1564,7 @@ it('emails one changed work order for each mailed fact, and a quiet save sends n
   const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const split = await createLocation(dispatcher, { name: 'Zračna luka Split', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
-  const later = await createLocation(dispatcher, { name: 'Hotel Excelsior', kind: 'hotel' })
+  const later = await createLocation(dispatcher, { name: 'Hotel Velen', kind: 'hotel' })
   const driver = await createDriver(dispatcher, {
     name: 'Ana Correct',
     kind: 'own',
@@ -1637,7 +1637,7 @@ it('emails one changed work order for each mailed fact, and a quiet save sends n
   expect(sent.at(-1)?.subject).toBe(`Promijenjeno · ${nextMidnightDeparture} · Zračna luka Izmišljena`)
   await expectOne({ startLocationId: split.id }, 'Polazište: Zračna luka Split')
   expect(sent.at(-1)?.subject).toBe(`Promijenjeno · ${nextMidnightDeparture} · Zračna luka Split`)
-  await expectOne({ endLocationId: later.id }, 'Odredište: Hotel Excelsior')
+  await expectOne({ endLocationId: later.id }, 'Odredište: Hotel Velen')
   await expectOne({ clientId: other.id }, 'Klijent: Hotel Sunce')
 
   const beforeSeveral = sent.length
@@ -1860,7 +1860,7 @@ it('a change that returns an accepted Ride to assigned uses changed and does not
   const client = await createClient(dispatcher, { name: 'Agencija Mora', kind: 'agency' })
   const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
   const end = await createLocation(dispatcher, { name: 'Hotel Park', kind: 'hotel' })
-  const later = await createLocation(dispatcher, { name: 'Hotel Excelsior', kind: 'hotel' })
+  const later = await createLocation(dispatcher, { name: 'Hotel Velen', kind: 'hotel' })
   const driver = await createDriver(dispatcher, {
     name: 'Drago Accept',
     kind: 'own',
@@ -1904,7 +1904,7 @@ it('a change that returns an accepted Ride to assigned uses changed and does not
   expect(sent).toHaveLength(2)
   expect(sent[1]?.text.startsWith('Promijenjeno\n')).toBe(true)
   expect(sent[1]?.text).toContain('Let: OU392')
-  expect(sent[1]?.text).toContain('Odredište: Hotel Excelsior')
+  expect(sent[1]?.text).toContain('Odredište: Hotel Velen')
   expect(sent[1]?.text).not.toContain('Dodijeljeno')
   expect(sent[1]?.text).not.toContain('Prihvati')
   expect(sent[1]?.text).not.toContain('http')
@@ -2095,7 +2095,7 @@ it('does not judge a correction that leaves the occupied window where it was', a
   await createDriver(office.dispatcher, driverInput('Leo Slobodni', '+385911112234'))
   const vehicle = await createVehicle(office.dispatcher, vehicleInput('ZG2134AA'))
   const otherVehicle = await createVehicle(office.dispatcher, vehicleInput('ZG2134BB'))
-  const later = await createLocation(office.dispatcher, { name: 'Hotel Excelsior', kind: 'hotel' })
+  const later = await createLocation(office.dispatcher, { name: 'Hotel Velen', kind: 'hotel' })
   const heldAt = overlapAt('2026-11-02T10:00:00.000Z')
   const movingAt = overlapAt('2026-11-02T10:30:00.000Z')
   const held = await recordRide(office.dispatcher, office.client.id, office.start.id, office.end.id, heldAt)

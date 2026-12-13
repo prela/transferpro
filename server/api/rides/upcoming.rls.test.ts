@@ -222,7 +222,7 @@ it('returns only this Driver\'s assigned and accepted Rides, and hides card and 
   const addressedStart = await createLocation(admin, {
     name: 'Zračna luka Izmišljena',
     kind: 'airport',
-    address: 'Čilipi 1',
+    address: 'Brčici 1',
     place: { provider: 'google', placeRef: 'ChIJdriverMustNotSee' },
   })
   const end = await createLocation(admin, { name: 'Hotel Park', kind: 'hotel', address: 'Masarykov put 1' })
@@ -426,7 +426,7 @@ it('returns only this Driver\'s assigned and accepted Rides, and hides card and 
     airportMark: false,
     clientName: 'Agencija Mora',
     clientKind: 'agency',
-    fromAddress: 'Čilipi 1',
+    fromAddress: 'Brčici 1',
     toAddress: 'Masarykov put 1',
     luggageCount: 0,
     childSeatCount: 0,

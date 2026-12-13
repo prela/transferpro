@@ -39,7 +39,7 @@ const authDatabaseUrl = required('AUTH_DATABASE_URL')
 const migrateDatabaseUrl = required('DATABASE_MIGRATE_URL')
 const password = 'locations-http-password'
 const place = 'Zračna luka Izmišljena'
-const address = 'Dobrota bb, Čilipi'
+const address = 'Dobrota bb, Brčici'
 const authPool = new pg.Pool({ connectionString: authDatabaseUrl })
 const ownerPool = new pg.Pool({ connectionString: migrateDatabaseUrl })
 const authUrl = required('BETTER_AUTH_URL')
@@ -226,14 +226,14 @@ it('a dispatcher and an admin can add, correct, list, and archive a Location, an
   expect(await same.json()).toEqual(row)
 
   const corrected = await call('PATCH', `/api/locations/${row.id}`, admin, {
-    name: 'Hotel Excelsior',
+    name: 'Hotel Velen',
     kind: 'hotel',
     address: null,
   })
   expect(corrected.status).toBe(200)
   expect(await corrected.json()).toMatchObject({
     id: row.id,
-    name: 'Hotel Excelsior',
+    name: 'Hotel Velen',
     kind: 'hotel',
     address: null,
     archivedAt: null,
@@ -245,7 +245,7 @@ it('a dispatcher and an admin can add, correct, list, and archive a Location, an
   expect(await untouched.json()).toEqual({
     locations: [expect.objectContaining({
       id: row.id,
-      name: 'Hotel Excelsior',
+      name: 'Hotel Velen',
       kind: 'hotel',
       address: null,
       archivedAt: null,
@@ -260,7 +260,7 @@ it('a dispatcher and an admin can add, correct, list, and archive a Location, an
   const frozen = await call('PATCH', `/api/locations/${row.id}`, admin, { kind: 'address' })
   expect(frozen.status).toBe(409)
   const frozenText = await frozen.text()
-  expect(frozenText).not.toContain('Hotel Excelsior')
+  expect(frozenText).not.toContain('Hotel Velen')
   expect(frozenText).not.toContain(address)
 
   const hidden = await call('GET', '/api/locations', dispatcher)
@@ -270,7 +270,7 @@ it('a dispatcher and an admin can add, correct, list, and archive a Location, an
   expect(await withArchived.json()).toEqual({
     locations: [expect.objectContaining({
       id: row.id,
-      name: 'Hotel Excelsior',
+      name: 'Hotel Velen',
       kind: 'hotel',
       address: null,
       archivedAt: expect.any(String),
@@ -290,7 +290,7 @@ it('a dispatcher and an admin can add, correct, list, and archive a Location, an
   const text = JSON.stringify(rows)
   expect(text).not.toContain(place)
   expect(text).not.toContain(address)
-  expect(text).not.toContain('Hotel Excelsior')
+  expect(text).not.toContain('Hotel Velen')
   expect(rows.map(entry => entry.action)).toContain('location.created')
   expect(rows.map(entry => entry.action)).toContain('location.archived')
   const fieldChanges = rows.filter(entry => entry.action === 'location.field_changed').map(entry => entry.data)
@@ -537,7 +537,7 @@ it('carries an Embed URL for an active google place, and null when there is no m
     const driver = await signIn('hlc-embed-driver@example.test')
     const placeRef = 'ChIJofficePlace'
     const placeName = 'Zračna luka Embed'
-    const placeAddress = 'Dobrota bb, Čilipi'
+    const placeAddress = 'Dobrota bb, Brčici'
 
     const typed = await call('POST', '/api/locations', dispatcher, {
       name: 'Kuća Mira',

@@ -160,16 +160,16 @@ it('refuses an empty name, surrounding spaces, a long name, an unknown kind, and
 
 it('keeps an archived Location readable by id inside the Tenant', async () => {
   await withTenant(tenantA, async (client) => {
-    await client.query(insert, ['Hotel Excelsior', 'hotel', null])
-    await client.query(`update app.locations set archived_at = now() where name = 'Hotel Excelsior'`)
+    await client.query(insert, ['Hotel Velen', 'hotel', null])
+    await client.query(`update app.locations set archived_at = now() where name = 'Hotel Velen'`)
   })
 
   const seen = await withTenant(tenantA, async (client) => {
     return client.query(
-      `select name, archived_at is not null as archived from app.locations where name = 'Hotel Excelsior'`,
+      `select name, archived_at is not null as archived from app.locations where name = 'Hotel Velen'`,
     )
   })
-  expect(seen.rows).toEqual([{ name: 'Hotel Excelsior', archived: true }])
+  expect(seen.rows).toEqual([{ name: 'Hotel Velen', archived: true }])
 })
 
 it('tenant B cannot read or change Tenant A place references', async () => {

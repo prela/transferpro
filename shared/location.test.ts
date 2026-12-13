@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { fillLocationFromPick, LOCATION_ADDRESS_MAX_LENGTH, LOCATION_KINDS, LOCATION_NAME_MAX_LENGTH, locationAddressError, locationIataError, LocationInputError, locationKindError, locationLabel, locationListSchema, locationNameError, locationNameMaySuggest, locationPanelEmbedUrl, parseCreateLocation, parseLocationPatch, parseSuggestAddresses } from './location'
 
 const name = 'Zračna luka Izmišljena'
-const address = 'Dobrota bb, Čilipi'
+const address = 'Dobrota bb, Brčici'
 
 const createBody = {
   name: `  ${name}  `,

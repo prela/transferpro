@@ -148,7 +148,7 @@ it('refuses to build the Google adapter when the key is missing', () => {
 
 const embedTarget = {
   name: 'Hotel & Spa',
-  address: 'Put 1, Čilipi',
+  address: 'Put 1, Brčici',
   archivedAt: null,
   place: { provider: 'google' as const, placeRef: 'ChIJembedPlace' },
 }
@@ -167,7 +167,7 @@ it('returns an about:blank Embed URL in test under the server MAPS config, and n
     expect(new URLSearchParams(parsed.hash.slice(1)).get('placeRef')).toBe('ChIJembedPlace')
     expect(new URLSearchParams(parsed.hash.slice(1)).get('language')).toBe('hr')
     expect(url).not.toContain('Hotel')
-    expect(url).not.toContain('Čilipi')
+    expect(url).not.toContain('Brčici')
     expect(url).not.toContain('key=')
     const withoutKey = mapsForApp({ MAPS: 'google', MAPS_API_KEY: 'live-key' }).embedUrl(embedTarget, 'en')
     expect(withoutKey).toContain('placeRef=ChIJembedPlace')

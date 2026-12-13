@@ -6,13 +6,13 @@ const placeRef = 'ChIJ68aBlEKuEmsRHUA9oME5Zh0'
 it('prefers a matching place reference over the address, and the address over the name', () => {
   const url = navigationLink({
     name: 'Hotel & Spa',
-    address: 'Put 1, Čilipi',
+    address: 'Put 1, Brčici',
     place: { provider: 'google', placeRef },
   })
   const parsed = new URL(url)
   expect(`${parsed.origin}${parsed.pathname}`).toBe('https://www.google.com/maps/dir/')
   expect(parsed.searchParams.get('api')).toBe('1')
-  expect(parsed.searchParams.get('destination')).toBe('Put 1, Čilipi')
+  expect(parsed.searchParams.get('destination')).toBe('Put 1, Brčici')
   expect(parsed.searchParams.get('destination_place_id')).toBe(placeRef)
   expect(parsed.searchParams.get('destination')).not.toBe('Hotel & Spa')
   expect(url).not.toContain('Hotel & Spa')
@@ -21,12 +21,12 @@ it('prefers a matching place reference over the address, and the address over th
 
 it('uses the address when the reference is from another provider', () => {
   const url = navigationLink({
-    name: 'Hotel Excelsior',
-    address: 'Frana Supila 12',
+    name: 'Hotel Velen',
+    address: 'Ulica Primjera 12',
     place: { provider: 'photon', placeRef },
   })
   const parsed = new URL(url)
-  expect(parsed.searchParams.get('destination')).toBe('Frana Supila 12')
+  expect(parsed.searchParams.get('destination')).toBe('Ulica Primjera 12')
   expect(parsed.searchParams.has('destination_place_id')).toBe(false)
   expect(url).not.toContain(placeRef)
 })

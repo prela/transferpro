@@ -54,7 +54,7 @@ it('redacts charter personal-data and secret fields at any key shape', () => {
     price: '42.00 EUR',
     notes: 'allergic to nuts',
     tabla: 'GOSPOĐA HORVAT',
-    text: 'Villa Rosa 12, Čilipi',
+    text: 'Villa Rosa 12, Brčici',
     label: 'Hotel Primjer, Ulica Primjera 1',
     placeRef: 'ChIJsecretPlace',
     MAPS_API_KEY: 'maps-live-key',

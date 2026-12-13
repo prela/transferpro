@@ -11,7 +11,7 @@ import { addLocation, archiveStoredLocation, correctLocation, loadLocation, load
 const actorUserId = '7c2f1d4b-3333-4333-8333-333333333333'
 const locationId = 'a1b2c3d4-5555-4555-8555-555555555555'
 const name = 'Zračna luka Izmišljena'
-const address = 'Dobrota bb, Čilipi'
+const address = 'Dobrota bb, Brčici'
 const dialect = new PgDialect()
 
 const stored: Location = {
@@ -188,8 +188,8 @@ it('loads an archived Location by id, and a missing id is not found', async () =
 })
 
 it('records each corrected field by name, and not the name or the address', async () => {
-  const nextName = 'Hotel Excelsior'
-  const nextAddress = 'Frana Supila 12'
+  const nextName = 'Hotel Velen'
+  const nextAddress = 'Ulica Primjera 12'
   const { transaction, queries } = fakeTransaction([stored])
   await expect(correctLocation(transaction, actorUserId, locationId, {
     name: nextName,
@@ -323,7 +323,7 @@ it('stores a picked place with the address and records placeRef by name only', a
 })
 
 it('drops the place when the address is edited by hand', async () => {
-  const nextAddress = 'Frana Supila 12'
+  const nextAddress = 'Ulica Primjera 12'
   const { transaction, queries } = fakeTransaction([{ ...stored, address, place: picked }])
   await expect(correctLocation(transaction, actorUserId, locationId, { address: nextAddress })).resolves.toMatchObject({
     address: nextAddress,
@@ -384,8 +384,8 @@ it('refuses a place without an address and writes nothing', async () => {
 
 it('keeps the place when the correction does not change the address', async () => {
   const { transaction, queries } = fakeTransaction([{ ...stored, address, place: picked }])
-  await expect(correctLocation(transaction, actorUserId, locationId, { name: 'Hotel Excelsior' })).resolves.toMatchObject({
-    name: 'Hotel Excelsior',
+  await expect(correctLocation(transaction, actorUserId, locationId, { name: 'Hotel Velen' })).resolves.toMatchObject({
+    name: 'Hotel Velen',
     address,
     place: picked,
   })
@@ -432,13 +432,13 @@ it('stamps a new pick, clears a hand edit, and keeps the time when the reference
   expect(pickedSql.params).toContain(replacement.placeRef)
 
   const edited = fakeTransaction([{ ...stored, address, place: picked }])
-  await correctLocation(edited.transaction, actorUserId, locationId, { address: 'Frana Supila 12' })
+  await correctLocation(edited.transaction, actorUserId, locationId, { address: 'Ulica Primjera 12' })
   const clearedSql = writeSql(edited.queries, 'update')
   expect(clearedSql.params).toContain(null)
   expect(clearedSql.params).not.toContain(picked.placeRef)
 
   const kept = fakeTransaction([{ ...stored, address, place: picked }])
-  await correctLocation(kept.transaction, actorUserId, locationId, { name: 'Hotel Excelsior' })
+  await correctLocation(kept.transaction, actorUserId, locationId, { name: 'Hotel Velen' })
   const keptSql = writeSql(kept.queries, 'update')
   expect(keptSql.sql).toContain('is not distinct from')
   expect(keptSql.params).toContain(picked.placeRef)

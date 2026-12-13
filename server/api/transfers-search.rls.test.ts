@@ -184,7 +184,7 @@ it('finds a guest, a Client reference, and a flight on past, current, and future
   const dispatcher = await signIn('xsr-find-dispatcher@example.test')
   const client = await createClient(admin, { name: 'Agencija Mora', kind: 'agency' })
   const start = await createLocation(admin, { name: 'Zračna luka Izmišljena', kind: 'airport' })
-  const end = await createLocation(admin, { name: 'Hotel Excelsior', kind: 'hotel' })
+  const end = await createLocation(admin, { name: 'Hotel Velen', kind: 'hotel' })
 
   const calendar = calendarDateInTimeZone(zone, new Date())
   const earlier = addCalendarDays(calendar, -2)
@@ -289,7 +289,7 @@ it('finds a guest, a Client reference, and a flight on past, current, and future
     pickupAt: guestToday.pickupAt,
     guestName: 'Anić Xsr',
     start: 'Zračna luka Izmišljena',
-    end: 'Hotel Excelsior',
+    end: 'Hotel Velen',
     clientName: 'Agencija Mora',
     state: 'unassigned',
   })

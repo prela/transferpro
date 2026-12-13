@@ -274,7 +274,7 @@ it('lists every state newest first, in the Tenant time zone, with whole-history 
   const client = await createClient(dispatcher, { name: 'Agencija Jadran', kind: 'agency' })
   const otherClient = await createClient(dispatcher, { name: 'Drugi naručitelj', kind: 'individual' })
   const start = await createLocation(dispatcher, { name: 'Zračna luka Izmišljena', kind: 'airport' })
-  const end = await createLocation(dispatcher, { name: 'Hotel Excelsior', kind: 'hotel' })
+  const end = await createLocation(dispatcher, { name: 'Hotel Velen', kind: 'hotel' })
   const driver = await createDriver(dispatcher, {
     name: 'Ivo Vozač',
     kind: 'own',
@@ -389,7 +389,7 @@ it('lists every state newest first, in the Tenant time zone, with whole-history 
     pickupWall: earlyWall,
     operationalDay: '2026-01-14',
     start: 'Zračna luka Izmišljena',
-    end: 'Hotel Excelsior',
+    end: 'Hotel Velen',
     state: 'unassigned',
     driverName: null,
     partnerName: null,

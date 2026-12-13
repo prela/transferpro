@@ -150,7 +150,7 @@ test('the ride detail shows both maps on a desktop, in both languages and both t
     name: 'Polazak Karta',
     kind: 'airport',
     iata: 'ZZZ',
-    address: 'Čilipi 1',
+    address: 'Brčici 1',
     place: { provider: 'google', placeRef: startRef },
   })
   const endLocationId = await createdLocation(page, {

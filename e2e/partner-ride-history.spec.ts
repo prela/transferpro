@@ -130,7 +130,7 @@ test.describe('@phone', () => {
       name: partnerName,
       phone: partnerPhone,
       email: partnerEmail,
-      note: 'Stoji na Čilipima',
+      note: 'Stoji na Brčicima',
     })
     const clientId = await createdId(page, '/api/clients', { name: 'Agencija Povijest', kind: 'agency' })
     const startLocationId = await createdId(page, '/api/locations', { name: 'Polazak Povijest', kind: 'address' })

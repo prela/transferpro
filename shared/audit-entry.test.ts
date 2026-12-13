@@ -220,7 +220,7 @@ it('records a Vehicle by id and field names, and refuses the plate and the dates
 it('records a Location by id and field names, and refuses the name and the address', () => {
   const locationId = 'd1d1d1d1-5555-4555-8555-555555555555'
   const place = 'Zračna luka Izmišljena'
-  const address = 'Dobrota bb, Čilipi'
+  const address = 'Dobrota bb, Brčici'
   const created = {
     action: 'location.created' as const,
     subjectUserId: null,

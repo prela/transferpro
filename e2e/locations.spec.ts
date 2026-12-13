@@ -7,9 +7,9 @@ import { seedMember, seedTenant } from './fixtures/seed'
 import { chooseOption, openAudit, signIn, signOut, switchLocale, switchTheme } from './fixtures/ui'
 
 const place = 'Zračna luka Izmišljena'
-const address = 'Dobrota bb, Čilipi'
-const nextPlace = 'Hotel Excelsior'
-const nextAddress = 'Frana Supila 12'
+const address = 'Dobrota bb, Brčici'
+const nextPlace = 'Hotel Velen'
+const nextAddress = 'Ulica Primjera 12'
 
 test('admin adds a location, corrects it, archives it, and the audit log does not show the address', async ({ page }) => {
   const tenant = await seedTenant('locations-admin')
@@ -66,7 +66,7 @@ test('admin adds a location, corrects it, archives it, and the audit log does no
   await expect(page.getByRole('button', { name: `Radnje: ${nextPlace}` })).toBeVisible()
   await expect(page.getByRole('cell', { name: 'Hotel', exact: true })).toBeVisible()
   await expect(page.getByRole('cell', { name: nextAddress })).toBeVisible()
-  await page.getByRole('searchbox', { name: 'Traži' }).fill('Supila')
+  await page.getByRole('searchbox', { name: 'Traži' }).fill('Primjera')
   await expect(page.getByRole('button', { name: nextPlace, exact: true })).toBeVisible()
   await page.getByRole('searchbox', { name: 'Traži' }).fill('nema-ovog')
   await expect(page.getByText('Nema zapisa za ovu pretragu. Promijenite tekst ili dodajte novi.')).toBeVisible()
@@ -736,7 +736,7 @@ test('the driver card has no map button', async ({ page }) => {
       name: 'Polazak Karta',
       kind: 'airport',
       iata: 'ZZZ',
-      address: 'Čilipi 1',
+      address: 'Brčici 1',
       place: { provider: 'google', placeRef },
     },
   }))
