@@ -71,8 +71,8 @@ export async function registerFlightLanding(
   await queue.workScheduled(FLIGHT_LANDING_TICK, async (_job, publish) => {
     const askedAt = now()
     const tenantIds = await options.listTenantIds(askedAt)
-    // Nothing due: no request. The due list is unchanged and does not
-    // know which codes are covered or which pickups are past the window.
+    // Nothing due: no request. The due list already leaves out a pickup
+    // more than 6 hours past. It still does not know which codes are covered.
     if (tenantIds.length === 0)
       return
     // Outside every tenant transaction, and before the jobs are published,

@@ -26,7 +26,7 @@ v1 covers only the pilot Tenant's airport. The adapter holds an explicit list of
 
 Tracking stays keyed by the IATA code on the Location, as ADR-0028 has it. Every Tenant whose airport Location carries a covered code is tracked. There is no new setting and no per-Tenant switch.
 
-The uncovered code is filtered where a Ride is judged trackable, and nowhere else. The function that lists the due Tenants is not changed, so this adds no migration. A Tenant that has only uncovered codes still gets its job every 15 minutes, and that job sends no request outside.
+The uncovered code is filtered where a Ride is judged trackable, and nowhere else. The function that lists the due Tenants does not filter uncovered codes. A Tenant that has only uncovered codes still gets its job every 15 minutes, and that job sends no request outside.
 
 ### Names and configuration
 
@@ -84,7 +84,7 @@ The page is fetched at most once per cycle for the whole process, and every Tena
 
 This assumes that the app runs as one process on production. A second process would fetch the page a second time in each cycle.
 
-A Ride is no longer asked once its pickup is more than 6 hours in the past. An arrival is matched only within 6 hours of the pickup, so after that no new arrival can match. The filter is where a Ride is judged trackable, with no migration. An unfinished Ride left open keeps its unclosed mark (ADR-0055).
+A Ride is no longer asked once its pickup is more than 6 hours in the past. An arrival is matched only within 6 hours of the pickup, so after that no new arrival can match. The fetch is bounded from 12 hours before the pickup to 6 hours after it, inclusive: the due-Tenant list includes a pickup on either edge and leaves out one more than 6 hours past. The same edges are where a Ride is judged trackable. An unfinished Ride left open keeps its unclosed mark (ADR-0055).
 
 ### The port and where the page is fetched
 
@@ -92,7 +92,7 @@ The flight-status port names the IATA codes it covers, and a query names the air
 
 The page is fetched in the cycle itself, outside every database transaction and before the Tenant jobs are published, and only when at least one Tenant is due. The fetch has a hard timeout of 10 seconds. A Tenant job reads only the result kept in memory for its cycle instant. No database transaction waits on the network. If every job of a cycle waited on one shared fetch inside its own transaction, all of them would hold a transaction open for that time.
 
-This refines the cycle rule above: the fetch is lazy for the cycle, not for each Ride. The list of due Tenants does not filter uncovered codes or pickups more than 6 hours past, so a cycle may now and then fetch the page with nothing to match. That stays within the 96 fetches a day.
+This refines the cycle rule above: the fetch is lazy for the cycle, not for each Ride. The fetch is bounded from 12 hours before the pickup to 6 hours after it, so a pickup more than 6 hours past does not keep the cycle fetching. The list of due Tenants still does not filter uncovered codes, so a cycle may still fetch when every listed Ride uses an uncovered code and then match nothing. That uncovered fetch stays within the 96 fetches a day.
 
 When the page has an address for each day, the cycle fetches yesterday, today, and tomorrow in `Europe/Zagreb`, only the days the page offers, and never more than three. A Ride is asked from 12 hours before its pickup to 6 hours after it, so no other day can hold an arrival within 6 hours of the pickup.
 
@@ -147,7 +147,7 @@ This assumes that the pilot day has at least one airport pickup with a tracked f
 
 ### Tests
 
-Under `NODE_ENV=test` the app always gets a fake flight-status adapter, whatever `FLIGHT_STATUS` says, as the maps port does. CI and E2E never reach a real page. The adapter receives its `fetch` from outside, so its unit tests use invented HTML and JSON, one case for each rule above: each status, a landed row with and without a time, the estimate and the scheduled time, a codeshare row, a row with no date, a broken structure, a block with its pause and the 2-hour cap, the timeout, the redirects, the size limit, and the one error-tracker event with no address, code, or flight number. The ask is tested for the covered codes, the end at pickup plus 6 hours, a cycle followed by its job, `status-missing`, the two cycles in memory, and the fields of `landing-stored`. The env refuses `arrivals-page` without both values and never prints them. The office and Driver reads carry will not arrive here, and Tenant A cannot read it on Tenant B's Rides. The Warning shows on the four unfinished states and not on a finished Ride. "Nije potvrđeno" is off at exactly 30 minutes and on after that. E2E stores the facts in the database, as it does today, and checks the text, "Upozorenja (n)", and "nije potvrđeno" in both languages and both themes.
+Under `NODE_ENV=test` the app always gets a fake flight-status adapter, whatever `FLIGHT_STATUS` says, as the maps port does. CI and E2E never reach a real page. The adapter receives its `fetch` from outside, so its unit tests use invented HTML and JSON, one case for each rule above: each status, a landed row with and without a time, the estimate and the scheduled time, a codeshare row, a row with no date, a broken structure, a block with its pause and the 2-hour cap, the timeout, the redirects, the size limit, and the one error-tracker event with no address, code, or flight number. The ask is tested for the covered codes, the due-Tenant list from 12 hours before the pickup to 6 hours after it, the end at pickup plus 6 hours, a cycle followed by its job, `status-missing`, the two cycles in memory, and the fields of `landing-stored`. The env refuses `arrivals-page` without both values and never prints them. The office and Driver reads carry will not arrive here, and Tenant A cannot read it on Tenant B's Rides. The Warning shows on the four unfinished states and not on a finished Ride. "Nije potvrđeno" is off at exactly 30 minutes and on after that. E2E stores the facts in the database, as it does today, and checks the text, "Upozorenja (n)", and "nije potvrđeno" in both languages and both themes.
 
 ### Audit
 
