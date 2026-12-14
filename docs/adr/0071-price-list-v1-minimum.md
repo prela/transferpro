@@ -8,7 +8,7 @@ The owner confirmed the decisions on 14 December 2026, in the grill of #635 (ste
 
 ADR-0033 brings a price list into v1: it suggests the Price of a Transfer, the office may override it by hand, and the Price is stored on the Transfer as a snapshot. It left to this step what an article is, zones, a price per Client or Partner, and the return journey. ADR-0036 gives `price-list` the price list, the zones, and the lookup, lets it hold which zone a Location is in, and keeps it ignorant of Transfers. ADR-0051 makes the Price the gross amount the Client pays, at the VAT rate of the invoicing settings, 25 to start. On 13 December 2026 the owner decided, for #31, that the office types the Price, that it reaches the invoice unchanged, and that it is locked once invoiced.
 
-The pilot Tenant charges a fixed amount per named route and vehicle, the same in both directions and the same all year, in a list of a few rows. It prices a vehicle by what the Client orders, not by its seats: a four-seat car may be an ordinary estate car or a premium saloon, and a van may be a standard or a premium van. Those groups differ from one Tenant to the next. The ends of a named route are areas, such as a town, while the office picks a specific hotel or address as the Location. The pilot Tenant's VAT rate is 0 %. A return journey gets a discount and some Clients get special prices, but neither has a rule or an amount yet, and the add-ons have no amounts. The zones and the prices between them are still to be agreed between the owner and the pilot Tenant. A booking from the online booking channel carries its own total.
+A transfer company commonly charges a fixed amount per route and vehicle, and the amount is often the same in both directions. A vehicle is priced by what the Client orders, not by its seats: a four-seat car may be an ordinary estate car or a premium saloon, and a van may be a standard or a premium van. Such classes differ from one Tenant to the next. The ends of a route are often areas, such as a town, while the office picks a specific hotel or address as the Location. No rule is known yet for a return-journey discount, a Client price, or an add-on. The zones and the prices between them are still to be agreed between the owner and the pilot Tenant. A booking from an online booking channel carries its own total.
 
 The model had no vehicle class. A Vehicle has a kind and a seat count (ADR-0059), and a Transfer has a passenger count and no vehicle field. The map gives no geometry (ADR-0052). The Transfer's Price is already an exact amount, required, and refused for change while the Transfer is invoiced (ADR-0051).
 
@@ -72,7 +72,7 @@ The audit log records a class created, renamed, or archived; a zone created or r
 
 ### VAT
 
-A Tenant whose VAT rate is 0 % needs nothing different from the price list, because its gross amount equals its net amount. The invoicing settings keep their default of 25. Provisioning the pilot Tenant (#206 step 37) sets its VAT rate to 0. Whether an invoice at 0 % from an issuer outside the VAT register needs a note of the exemption, and whether the current tool adds that note, joins the questions for the accountant in ADR-0051 and the checks of #206 step 28.
+The VAT rate is an existing setting of the Tenant's invoicing settings (ADR-0051), which already allow 0, 5, 13, or 25 (`db/invoicing-settings.ts`). The price list stores the Price VAT included and does not read or change that rate. The invoicing settings keep their default of 25. The pilot Tenant's rate is set during provisioning (#206 step 37).
 
 ### Schedule
 
@@ -84,7 +84,7 @@ ADR-0038: "Its basic fields are always shown: Client, date and time, from, to, g
 
 ## Consequences
 
-A short list of rows covers the pilot Tenant: one per pair of zones and class, with the reverse direction for free. Every Location the office adds later, by the quick add included, has no zone and gets no suggestion until an Admin puts it in one. If the agreed zones turn out to be areas on a map rather than lists of places, this model does not fit, and that needs a new record.
+A short list of rows can cover a Tenant: one per pair of zones and class, with the reverse direction for free. Every Location the office adds later, by the quick add included, has no zone and gets no suggestion until an Admin puts it in one. If the agreed zones turn out to be areas on a map rather than lists of places, this model does not fit, and that needs a new record.
 
 The office sees which class the Client ordered, but nothing warns when the assigned Vehicle is of another kind, because a Vehicle has no class. A class rename also renames it on past Transfers.
 
@@ -92,6 +92,6 @@ The Cjenik shows only today's amounts. What was charged is the Price stored on e
 
 The audit check lists the field names of a Transfer correction in SQL, so the migration that adds the class to the Transfer rewrites that check. Each audit action of the price list adds a case to it as well.
 
-Client prices, a return discount, and add-ons are typed by hand, and nothing warns when the office forgets one. A VAT rate left at 25 for the pilot Tenant would carve VAT out of every invoice total, so the provisioning checklist carries it.
+Client prices, a return discount, and add-ons are typed by hand, and nothing warns when the office forgets one. A wrong VAT rate in a Tenant's invoicing settings shows on every invoice, so the provisioning checklist carries the pilot Tenant's rate.
 
 The later freeze leaves less time between it and the preview trial on 4 January 2027 for the security gate, the cut-over rehearsal, and provisioning. The zones, the classes, and the rows are data that the pilot Tenant's Admin enters before 7 January 2027, once the owner and the pilot Tenant have agreed the zones.
