@@ -316,16 +316,12 @@ const clientsTransfersImport = {
   },
 }
 
-/**
- * Transfers may name a Client, a Location, a Vehicle, or a Partner only through that module's index.
- * A deep import of infrastructure would couple the booking to the catalog's internals.
- */
-const transfersCatalogDeepImport = {
+const priceListBoundaryImport = {
   meta: {
     type: 'problem',
     schema: [],
     messages: {
-      banned: 'Transfers reach Clients, Locations, Vehicles, Partners, and Invoicing through their index.ts only (ADR-0018).',
+      banned: 'The price list does not import transfers or the Locations module. It knows a Location by id (ADR-0036, ADR-0071).',
     },
   },
   create(context) {
@@ -334,7 +330,54 @@ const transfersCatalogDeepImport = {
      * @param {unknown} source
      */
     function check(node, source) {
-      if (typeof source !== 'string' || !/(?:^|\/)(?:clients|locations|vehicles|partners|invoicing)\/infrastructure(?:\/|$)/.test(source))
+      if (typeof source !== 'string' || !(/(?:^|\/)(?:transfers|locations)(?:\/|$)/).test(source))
+        return
+      const filename = `/${(context.filename ?? '').replaceAll('\\', '/')}`.replaceAll(/\/+/g, '/')
+      if (!filename.includes('/server/modules/price-list/'))
+        return
+      context.report({ node, messageId: 'banned' })
+    }
+
+    return {
+      ImportDeclaration(node) {
+        if (node.source.type === 'Literal')
+          check(node.source, node.source.value)
+      },
+      ImportExpression(node) {
+        if (node.source.type === 'Literal')
+          check(node.source, node.source.value)
+      },
+      ExportNamedDeclaration(node) {
+        if (node.source?.type === 'Literal')
+          check(node.source, node.source.value)
+      },
+      ExportAllDeclaration(node) {
+        if (node.source.type === 'Literal')
+          check(node.source, node.source.value)
+      },
+    }
+  },
+}
+
+/**
+ * Transfers may name a Client, a Location, a Vehicle, a Partner, or the price list only through that module's index.
+ * A deep import of infrastructure would couple the booking to the catalog's internals.
+ */
+const transfersCatalogDeepImport = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      banned: 'Transfers reach Clients, Locations, Vehicles, Partners, Invoicing, and the price list through their index.ts only (ADR-0018).',
+    },
+  },
+  create(context) {
+    /**
+     * @param {import('estree').Node} node
+     * @param {unknown} source
+     */
+    function check(node, source) {
+      if (typeof source !== 'string' || !/(?:^|\/)(?:clients|locations|vehicles|partners|invoicing|price-list)\/infrastructure(?:\/|$)/.test(source))
         return
       const filename = `/${(context.filename ?? '').replaceAll('\\', '/')}`.replaceAll(/\/+/g, '/')
       if (!filename.includes('/server/modules/transfers/'))
@@ -1202,6 +1245,7 @@ export default antfu(
           'no-clients-transfers-import': clientsTransfersImport,
           'invoicing-boundary-import': invoicingBoundaryImport,
           'no-partners-transfers-import': partnersTransfersImport,
+          'price-list-boundary-import': priceListBoundaryImport,
           'no-transfers-catalog-deep-import': transfersCatalogDeepImport,
           'no-roster-transfers-import': rosterTransfersImport,
           'no-expiring-documents-transfers-import': expiringDocumentsTransfersImport,
@@ -1222,6 +1266,7 @@ export default antfu(
       'transferpro/no-clients-transfers-import': 'error',
       'transferpro/invoicing-boundary-import': 'error',
       'transferpro/no-partners-transfers-import': 'error',
+      'transferpro/price-list-boundary-import': 'error',
       'transferpro/no-transfers-catalog-deep-import': 'error',
       'transferpro/no-roster-transfers-import': 'error',
       'transferpro/no-expiring-documents-transfers-import': 'error',
@@ -1261,6 +1306,30 @@ export default antfu(
     ignores: ['**/*.test.ts'],
     rules: {
       'no-restricted-imports': ['error', capacityCoreImports],
+    },
+  },
+  {
+    // ADR-0071: the price list's domain and application tiers know the port,
+    // not Drizzle, Nuxt, or the queue.
+    files: ['server/modules/price-list/domain/**/*.ts', 'server/modules/price-list/application/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        paths: [
+          ...driverImports.paths,
+          ...['drizzle-orm', 'nuxt', '#app', '#imports', 'h3'].map(name => ({
+            name,
+            message: `The price list's domain and application do not import ${name}; use a port (ADR-0071).`,
+          })),
+        ],
+        patterns: [
+          ...driverImports.patterns,
+          {
+            group: ['drizzle-orm/*', 'nuxt/*', 'pg-boss', 'pg-boss/*'],
+            message: 'The price list\'s domain and application do not import Drizzle, Nuxt, or the queue; use a port (ADR-0071).',
+          },
+        ],
+      }],
     },
   },
   {

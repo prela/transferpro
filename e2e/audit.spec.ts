@@ -76,6 +76,18 @@ test('a revoked invitation shows the role on the audit log and not the email', a
   await expect(row).not.toContainText(invitationId)
 })
 
+test('a vehicle class on the audit log shows the action and the field, and not the name', async ({ page }) => {
+  const tenant = await seedTenant('audit-class')
+  await signIn(page, tenant.adminEmail, tenant.password, tenant.name)
+  const created = await page.request.post('/api/vehicle-classes', { data: { name: 'Karavan' } })
+  expect(created.ok()).toBe(true)
+
+  await openAudit(page)
+  const row = page.getByRole('row').filter({ hasText: 'Klasa vozila dodana' })
+  await expect(row).toContainText('Naziv')
+  await expect(row).not.toContainText('Karavan')
+})
+
 test('a dispatcher has no audit item in the sidebar', async ({ page }) => {
   const tenant = await seedTenant('audit-disp-nav')
   const dispatcher = await seedMember(tenant.tenantId, 'dispatcher', 'Dispecer')

@@ -1000,3 +1000,62 @@ it('records a Partner by id and field names, and refuses the name, the phone, th
   expect(auditFactSchema.safeParse({ ...archived, data: { partnerId, name: 'Mora Transfer' } }).success).toBe(false)
   expect(auditFactSchema.safeParse({ ...created, subjectUserId: memberId }).success).toBe(false)
 })
+
+it('records a price-list change as ids and field names, and refuses a name or an amount', () => {
+  const classId = '33333333-3333-4333-8333-333333333333'
+  const zoneId = '11111111-1111-4111-8111-111111111111'
+  const locationId = '55555555-5555-4555-8555-555555555555'
+  const rowId = '66666666-6666-4666-8666-666666666666'
+  const createdClass = {
+    action: 'vehicle_class.created' as const,
+    subjectUserId: null,
+    data: { vehicleClassId: classId, fields: ['name'] as const },
+  }
+  expect(auditFactSchema.parse(createdClass)).toEqual(createdClass)
+  expect(auditFactSchema.safeParse({ ...createdClass, data: { ...createdClass.data, name: 'Estate car' } }).success).toBe(false)
+  const renamedZone = {
+    action: 'price_zone.renamed' as const,
+    subjectUserId: null,
+    data: { priceZoneId: zoneId, fields: ['name'] as const },
+  }
+  expect(auditFactSchema.parse(renamedZone)).toEqual(renamedZone)
+  const added = {
+    action: 'price_zone.location_added' as const,
+    subjectUserId: null,
+    data: { priceZoneId: zoneId, locationId },
+  }
+  expect(auditFactSchema.parse(added)).toEqual(added)
+  expect(auditFactSchema.safeParse({ ...added, data: { ...added.data, name: 'Airport' } }).success).toBe(false)
+  const createdRow = {
+    action: 'price_row.created' as const,
+    subjectUserId: null,
+    data: {
+      priceRowId: rowId,
+      fields: ['fromZoneId', 'toZoneId', 'vehicleClassId', 'amount', 'currency'] as const,
+    },
+  }
+  expect(auditFactSchema.parse(createdRow)).toEqual(createdRow)
+  expect(auditFactSchema.safeParse({ ...createdRow, data: { ...createdRow.data, amount: '40.00' } }).success).toBe(false)
+  const changed = {
+    action: 'price_row.changed' as const,
+    subjectUserId: null,
+    data: { priceRowId: rowId, fields: ['amount'] as const },
+  }
+  expect(auditFactSchema.parse(changed)).toEqual(changed)
+  expect(auditFactSchema.safeParse({ ...changed, data: { priceRowId: rowId, fields: ['amount'], amount: '40.00' } }).success).toBe(false)
+  expect(auditFactSchema.parse({
+    action: 'vehicle_class.archived',
+    subjectUserId: null,
+    data: { vehicleClassId: classId },
+  })).toMatchObject({ action: 'vehicle_class.archived' })
+  expect(auditFactSchema.parse({
+    action: 'price_row.archived',
+    subjectUserId: null,
+    data: { priceRowId: rowId },
+  })).toMatchObject({ action: 'price_row.archived' })
+  expect(auditFactSchema.parse({
+    action: 'price_zone.location_removed',
+    subjectUserId: null,
+    data: { priceZoneId: zoneId, locationId },
+  })).toMatchObject({ action: 'price_zone.location_removed' })
+})

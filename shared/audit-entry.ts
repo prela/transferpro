@@ -7,6 +7,7 @@ import { invoicingSettingsFieldsSchema } from './invoicing-settings'
 import { locationFieldSchema } from './location'
 import { operatingAreaArchivedFieldsSchema, operatingAreaFieldsSchema } from './operating-area'
 import { partnerChangedFieldsSchema, partnerCreatedFieldsSchema } from './partner'
+import { priceListNameFieldsSchema, priceRowChangedFieldsSchema, priceRowCreatedFieldsSchema } from './price-list'
 import { RIDE_ASSIGNMENT_FIELDS, RIDE_VEHICLE_CHANGE_FIELDS, rideAssignmentFieldSchema, rideVehicleChangeFieldSchema } from './ride-assignment'
 import { RIDE_HANDOFF_CLEAR_FIELDS, RIDE_HANDOFF_OPEN_FIELDS, RIDE_PARTNER_CHANGED_FIELDS, RIDE_PARTNER_CONFIRMATION_FIELDS, RIDE_TAKEN_BACK_FIELDS } from './ride-handoff'
 import { rosterDateSchema } from './roster'
@@ -92,6 +93,16 @@ export const auditActions = [
   'settings.operating_area_set',
   'settings.operating_area_archived',
   'settings.country_changed',
+  'vehicle_class.created',
+  'vehicle_class.renamed',
+  'vehicle_class.archived',
+  'price_zone.created',
+  'price_zone.renamed',
+  'price_zone.location_added',
+  'price_zone.location_removed',
+  'price_row.created',
+  'price_row.changed',
+  'price_row.archived',
 ] as const
 
 export const auditActionSchema = z.enum(auditActions)
@@ -917,6 +928,98 @@ const settingsCountryChanged = z.object({
   }).refine(value => value.from !== value.to),
 })
 
+/*
+ * Price list (ADR-0071). The id says which row. A create or a rename names
+ * the field `name` and does not store the text. A row create names the
+ * fields and does not store the amount. Membership names the zone id and
+ * the Location id.
+ */
+const priceListId = z.uuid()
+
+const vehicleClassCreated = z.object({
+  action: z.literal('vehicle_class.created'),
+  subjectUserId: z.null(),
+  data: z.strictObject({
+    vehicleClassId: priceListId,
+    fields: priceListNameFieldsSchema,
+  }),
+})
+
+const vehicleClassRenamed = z.object({
+  action: z.literal('vehicle_class.renamed'),
+  subjectUserId: z.null(),
+  data: z.strictObject({
+    vehicleClassId: priceListId,
+    fields: priceListNameFieldsSchema,
+  }),
+})
+
+const vehicleClassArchived = z.object({
+  action: z.literal('vehicle_class.archived'),
+  subjectUserId: z.null(),
+  data: z.strictObject({ vehicleClassId: priceListId }),
+})
+
+const priceZoneCreated = z.object({
+  action: z.literal('price_zone.created'),
+  subjectUserId: z.null(),
+  data: z.strictObject({
+    priceZoneId: priceListId,
+    fields: priceListNameFieldsSchema,
+  }),
+})
+
+const priceZoneRenamed = z.object({
+  action: z.literal('price_zone.renamed'),
+  subjectUserId: z.null(),
+  data: z.strictObject({
+    priceZoneId: priceListId,
+    fields: priceListNameFieldsSchema,
+  }),
+})
+
+const priceZoneLocationAdded = z.object({
+  action: z.literal('price_zone.location_added'),
+  subjectUserId: z.null(),
+  data: z.strictObject({
+    priceZoneId: priceListId,
+    locationId: priceListId,
+  }),
+})
+
+const priceZoneLocationRemoved = z.object({
+  action: z.literal('price_zone.location_removed'),
+  subjectUserId: z.null(),
+  data: z.strictObject({
+    priceZoneId: priceListId,
+    locationId: priceListId,
+  }),
+})
+
+const priceRowCreated = z.object({
+  action: z.literal('price_row.created'),
+  subjectUserId: z.null(),
+  data: z.strictObject({
+    priceRowId: priceListId,
+    fields: priceRowCreatedFieldsSchema,
+  }),
+})
+
+const priceRowChanged = z.object({
+  action: z.literal('price_row.changed'),
+  subjectUserId: z.null(),
+  data: z.strictObject({
+    priceRowId: priceListId,
+    fields: priceRowChangedFieldsSchema,
+  }),
+})
+
+const priceRowArchived = z.object({
+  action: z.literal('price_row.archived'),
+  subjectUserId: z.null(),
+  data: z.strictObject({ priceRowId: priceListId }),
+})
+
 /** What happened: the action, the member it was done to, and its data. */
 export const auditFactSchema = z.discriminatedUnion('action', [
   memberInvited,
@@ -989,6 +1092,16 @@ export const auditFactSchema = z.discriminatedUnion('action', [
   settingsOperatingAreaSet,
   settingsOperatingAreaArchived,
   settingsCountryChanged,
+  vehicleClassCreated,
+  vehicleClassRenamed,
+  vehicleClassArchived,
+  priceZoneCreated,
+  priceZoneRenamed,
+  priceZoneLocationAdded,
+  priceZoneLocationRemoved,
+  priceRowCreated,
+  priceRowChanged,
+  priceRowArchived,
 ])
 
 export type AuditFact = z.infer<typeof auditFactSchema>
@@ -1153,6 +1266,16 @@ export const auditEntrySchema = z.discriminatedUnion('action', [
   settingsOperatingAreaSet.extend(listed),
   settingsOperatingAreaArchived.extend(listed),
   settingsCountryChanged.extend(listed),
+  vehicleClassCreated.extend(listed),
+  vehicleClassRenamed.extend(listed),
+  vehicleClassArchived.extend(listed),
+  priceZoneCreated.extend(listed),
+  priceZoneRenamed.extend(listed),
+  priceZoneLocationAdded.extend(listed),
+  priceZoneLocationRemoved.extend(listed),
+  priceRowCreated.extend(listed),
+  priceRowChanged.extend(listed),
+  priceRowArchived.extend(listed),
 ])
 
 export type AuditEntry = z.infer<typeof auditEntrySchema>

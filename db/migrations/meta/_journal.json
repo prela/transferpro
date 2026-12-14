@@ -512,6 +512,13 @@
       "when": 1793278913959,
       "tag": "0072_flight_landing_window",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1793278914959,
+      "tag": "0073_price_list",
+      "breakpoints": true
     }
   ]
 }

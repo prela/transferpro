@@ -302,7 +302,31 @@
         "changed": "Podizvođač ispravljen",
         "archived": "Podizvođač arhiviran",
         "restored": "Podizvođač vraćen"
+      },
+      "vehicle_class": {
+        "created": "Klasa vozila dodana",
+        "renamed": "Klasa vozila preimenovana",
+        "archived": "Klasa vozila arhivirana"
+      },
+      "price_zone": {
+        "created": "Cjenovna zona dodana",
+        "renamed": "Cjenovna zona preimenovana",
+        "location_added": "Lokacija dodana u zonu",
+        "location_removed": "Lokacija uklonjena iz zone"
+      },
+      "price_row": {
+        "created": "Cijena dodana",
+        "changed": "Cijena promijenjena",
+        "archived": "Cijena arhivirana"
       }
+    },
+    "priceListFields": {
+      "name": "Naziv",
+      "fromZoneId": "Polazna zona",
+      "toZoneId": "Odredišna zona",
+      "vehicleClassId": "Klasa vozila",
+      "amount": "Iznos",
+      "currency": "Valuta"
     }
   },
   "settings": {
