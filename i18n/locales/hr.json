@@ -311,19 +311,19 @@
       "price_zone": {
         "created": "Cjenovna zona dodana",
         "renamed": "Cjenovna zona preimenovana",
-        "location_added": "Lokacija dodana u zonu",
-        "location_removed": "Lokacija uklonjena iz zone"
+        "location_added": "Lokacija dodana u cjenovnu zonu",
+        "location_removed": "Lokacija uklonjena iz cjenovne zone"
       },
       "price_row": {
-        "created": "Cijena dodana",
-        "changed": "Cijena promijenjena",
-        "archived": "Cijena arhivirana"
+        "created": "Redak cjenika dodan",
+        "changed": "Redak cjenika promijenjen",
+        "archived": "Redak cjenika arhiviran"
       }
     },
     "priceListFields": {
       "name": "Naziv",
-      "fromZoneId": "Polazna zona",
-      "toZoneId": "Odredišna zona",
+      "fromZoneId": "Polazna cjenovna zona",
+      "toZoneId": "Odredišna cjenovna zona",
       "vehicleClassId": "Klasa vozila",
       "amount": "Iznos",
       "currency": "Valuta"

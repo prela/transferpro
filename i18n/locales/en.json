@@ -322,8 +322,8 @@
     },
     "priceListFields": {
       "name": "Name",
-      "fromZoneId": "From zone",
-      "toZoneId": "To zone",
+      "fromZoneId": "From price zone",
+      "toZoneId": "To price zone",
       "vehicleClassId": "Vehicle class",
       "amount": "Amount",
       "currency": "Currency"
