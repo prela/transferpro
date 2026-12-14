@@ -18,7 +18,7 @@ The alternatives were: routes keyed on pairs of Locations; a zone drawn on a map
 
 ### Vehicle class
 
-A vehicle class is a Tenant's name for what a Client orders and is priced by. `price-list` keeps the Tenant's catalogue of classes. A class has a name only, unique per Tenant among active classes, ignoring case. It has no seat count, no price, and no sort order; the list is alphabetical. It is archived, never deleted. An archived class keeps its rows and the Transfers that name it. It cannot be picked for a new Transfer or a correction, and its rows stop suggesting. A rename shows on every Transfer that names the class.
+A vehicle class is a Tenant's name for what a Client orders and is priced by. `price-list` keeps the Tenant's catalogue of classes. A class has a name only, unique per Tenant among active classes, ignoring case. It has no seat count, no price, and no sort order; the list is alphabetical. It is archived, never deleted. An archived class keeps its rows and the Transfers that name it. It cannot be picked for a new Transfer or a correction, and its rows stop suggesting. As with an archived Location, a create or a correction that carries an archived class is refused even when the class is unchanged, including an extra vehicle that starts with its main Transfer's archived class, so the office first clears or changes it. A rename shows on every Transfer that names the class.
 
 A Vehicle does not change: it has no class, and assignment compares none. ADR-0059 stands.
 
