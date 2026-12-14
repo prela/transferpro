@@ -53,7 +53,7 @@ Status: `proposed` → `accepted` (or `rejected`); later `deprecated` or `supers
 | ADR-0035 | Idempotent manual entry, and reactions to a change without an event log | accepted |
 | ADR-0036 | The Transfer is the order, and who owns the v1 modules | accepted; partially superseded by ADR-0051 |
 | ADR-0037 | Console mailer on preview | accepted; partially superseded by ADR-0042 |
-| ADR-0038 | Office and driver UI: layouts, navigation, and density | accepted; partially superseded by ADR-0041, ADR-0042, ADR-0055, ADR-0056, ADR-0058, ADR-0060, and ADR-0064 |
+| ADR-0038 | Office and driver UI: layouts, navigation, and density | accepted; partially superseded by ADR-0041, ADR-0042, ADR-0055, ADR-0056, ADR-0058, ADR-0060, ADR-0064, and ADR-0071 |
 | ADR-0039 | Urgent and warning tiers, and live refresh | accepted; partially superseded by ADR-0045, ADR-0046, ADR-0051, ADR-0055, ADR-0062, and ADR-0070 |
 | ADR-0040 | Theme tokens and contrast rules | accepted |
 | ADR-0041 | Revoke a pending invitation | accepted |
@@ -86,3 +86,4 @@ Status: `proposed` → `accepted` (or `rejected`); later `deprecated` or `supers
 | ADR-0068 | People in a Tenant in v1, and releasing the Rides of a driver who leaves | accepted; partially superseded by ADR-0069 |
 | ADR-0069 | Password reset while a pending invitation is open | accepted |
 | ADR-0070 | Live flight status from a public arrivals page in v1 | accepted |
+| ADR-0071 | The price list v1 minimum | accepted |
