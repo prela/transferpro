@@ -47,6 +47,7 @@ const icons: Record<OfficeNavLink['id'], string> = {
   locations: 'i-lucide-map-pin',
   drivers: 'i-lucide-id-card',
   vehicles: 'i-lucide-car',
+  priceList: 'i-lucide-receipt',
   audit: 'i-lucide-scroll-text',
   companySettings: 'i-lucide-settings',
 }
@@ -88,6 +89,7 @@ function labels(): OfficeNavLabels {
     locations: t('locations.nav'),
     drivers: t('drivers.nav'),
     vehicles: t('vehicles.nav'),
+    priceList: t('priceList.nav'),
     audit: t('audit.nav'),
     companySettings: t('shell.companySettings'),
   }

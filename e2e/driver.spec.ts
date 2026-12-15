@@ -13,6 +13,7 @@ const officeVisits = [
   { path: '/locations', collection: '/api/locations' },
   { path: '/drivers', collection: '/api/drivers' },
   { path: '/vehicles', collection: '/api/vehicles' },
+  { path: '/price-list', collection: '/api/vehicle-classes' },
   { path: '/roster', collection: '/api/roster' },
   { path: '/transfers', collection: '/api/transfers' },
 ] as const
@@ -31,6 +32,7 @@ test('a driver who opens an office address lands on Driver Home before office da
   await expect(page.getByRole('link', { name: 'Lokacije' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Vozila' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Vozači' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Cjenik' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Članovi' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Spremi', exact: true })).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Dokumenti koji istječu' })).toHaveCount(0)

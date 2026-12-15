@@ -4,7 +4,7 @@ import { expect, test } from './fixtures/playwright'
 import { seedMember, seedTenant } from './fixtures/seed'
 import { openUserMenu, signIn, signOut, switchLocale, switchTheme, useTheme } from './fixtures/ui'
 
-const sections = ['Početna', 'Transferi', 'Raspored', 'Naručitelji', 'Podizvođači', 'Lokacije', 'Vozači', 'Vozila', 'Revizija', 'Postavke tvrtke'] as const
+const sections = ['Početna', 'Transferi', 'Raspored', 'Naručitelji', 'Podizvođači', 'Lokacije', 'Vozači', 'Vozila', 'Cjenik', 'Revizija', 'Postavke tvrtke'] as const
 
 test('an admin moves through the sidebar, sees the current item, and the office page fills the panel', async ({ page }) => {
   const tenant = await seedTenant('shell-admin')
@@ -28,6 +28,7 @@ test('an admin moves through the sidebar, sees the current item, and the office 
     ['Lokacije', 'Lokacije'],
     ['Vozači', 'Vozači'],
     ['Vozila', 'Vozila'],
+    ['Cjenik', 'Cjenik'],
     ['Raspored', 'Raspored vozila'],
   ] as const
   for (const [link, heading] of pages) {
