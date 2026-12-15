@@ -526,6 +526,13 @@
       "when": 1793278915959,
       "tag": "0074_transfer_vehicle_class",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1793278916959,
+      "tag": "0075_tenant_settings_revoke_delete",
+      "breakpoints": true
     }
   ]
 }

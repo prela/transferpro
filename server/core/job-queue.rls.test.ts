@@ -54,7 +54,12 @@ const settingsRows = z.object({
   })),
 })
 
+const migrateUrl = process.env.DATABASE_MIGRATE_URL
+if (!migrateUrl)
+  throw new Error('DATABASE_MIGRATE_URL is required (the transferpro_owner role)')
+
 const appPool = new pg.Pool({ connectionString: databaseUrl })
+const ownerPool = new pg.Pool({ connectionString: migrateUrl })
 const appDb = drizzle(appPool)
 
 let queue: JobQueue
@@ -66,6 +71,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await queue?.close()
   await appPool.end()
+  await ownerPool.end()
 })
 
 /** Thrown to abort the caller's transaction. Drizzle rolls it back. */
@@ -109,8 +115,12 @@ it('a rolled-back tenant transaction leaves no job', async () => {
 })
 
 it('handles the job inside the tenant session stamped at enqueue', async () => {
+  // The app role cannot delete settings. The owner clears the fixture.
+  await ownerPool.query(
+    'delete from app.tenant_settings where tenant_id = any($1::uuid[])',
+    [[tenantA, tenantB]],
+  )
   await tenantTransaction(tenantA, async (transaction) => {
-    await transaction.execute(sql`delete from app.tenant_settings`)
     await transaction.execute(sql`
       insert into app.tenant_settings (default_locale, time_zone)
       values ('hr', 'Europe/Zagreb')
@@ -120,7 +130,6 @@ it('handles the job inside the tenant session stamped at enqueue', async () => {
   }, true)
 
   await tenantTransaction(tenantB, async (transaction) => {
-    await transaction.execute(sql`delete from app.tenant_settings`)
     await transaction.execute(sql`
       insert into app.tenant_settings (default_locale, time_zone)
       values ('en', 'Europe/London')
