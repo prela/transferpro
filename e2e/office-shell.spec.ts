@@ -303,8 +303,8 @@ test('the user menu is reachable and operable from the keyboard', async ({ page 
     if (document.activeElement instanceof HTMLElement)
       document.activeElement.blur()
   })
-  // The skip link, one tab per sidebar item, then the top bar, through the Tenant menu.
-  for (let step = 0; step < 14 && !(await trigger.evaluate(el => el === document.activeElement)); step++)
+  // Skip link, one tab per sidebar link (Cjenik included), collapse, Novi transfer, then the Tenant menu.
+  for (let step = 0; step < 15 && !(await trigger.evaluate(el => el === document.activeElement)); step++)
     await page.keyboard.press('Tab')
   await expect(trigger).toBeFocused()
   await page.keyboard.press('Enter')
