@@ -483,7 +483,7 @@ it('counts email sign-in attempts per resolved client address', async () => {
   const signInClientA = '192.0.2.21'
   const signInClientB = '192.0.2.22'
   const chain = (client: string, spoofHost: number) =>
-    `203.0.113.${spoofHost}, ${client}, ${signInProxy}`
+    forwardedChain(`203.0.113.${spoofHost}`, client, signInProxy)
   const limited = createAuth({
     ...env,
     TRUSTED_PROXIES: [signInProxy],
@@ -562,12 +562,14 @@ async function signIn(email: string, password = adminPassword) {
   return { cookie, headers: new Headers({ cookie }) }
 }
 
-function forwardedFor(client: string, spoofHost: number): string {
-  return `198.51.100.${spoofHost}, ${client}, ${trustedProxy}`
+function forwardedChain(spoof: string, client: string, proxy: string): string {
+  return `${spoof}, ${client}, ${proxy}`
 }
 
 function forwarded(client: string, spoofHost: number): Headers {
-  return new Headers({ 'x-forwarded-for': forwardedFor(client, spoofHost) })
+  return new Headers({
+    'x-forwarded-for': forwardedChain(`198.51.100.${spoofHost}`, client, trustedProxy),
+  })
 }
 
 async function acceptStatus(auth: AuthHandle, headers: Headers): Promise<number> {
