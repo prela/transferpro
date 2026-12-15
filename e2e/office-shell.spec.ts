@@ -4,7 +4,7 @@ import { expect, test } from './fixtures/playwright'
 import { seedMember, seedTenant } from './fixtures/seed'
 import { openUserMenu, signIn, signOut, switchLocale, switchTheme, useTheme } from './fixtures/ui'
 
-const sections = ['Početna', 'Transferi', 'Raspored', 'Naručitelji', 'Podizvođači', 'Lokacije', 'Vozači', 'Vozila', 'Revizija', 'Postavke tvrtke'] as const
+const sections = ['Početna', 'Transferi', 'Raspored', 'Naručitelji', 'Podizvođači', 'Lokacije', 'Vozači', 'Vozila', 'Cjenik', 'Revizija', 'Postavke tvrtke'] as const
 
 test('an admin moves through the sidebar, sees the current item, and the office page fills the panel', async ({ page }) => {
   const tenant = await seedTenant('shell-admin')
@@ -28,6 +28,7 @@ test('an admin moves through the sidebar, sees the current item, and the office 
     ['Lokacije', 'Lokacije'],
     ['Vozači', 'Vozači'],
     ['Vozila', 'Vozila'],
+    ['Cjenik', 'Cjenik'],
     ['Raspored', 'Raspored vozila'],
   ] as const
   for (const [link, heading] of pages) {
@@ -302,8 +303,8 @@ test('the user menu is reachable and operable from the keyboard', async ({ page 
     if (document.activeElement instanceof HTMLElement)
       document.activeElement.blur()
   })
-  // The skip link, one tab per sidebar item, then the top bar, through the Tenant menu.
-  for (let step = 0; step < 14 && !(await trigger.evaluate(el => el === document.activeElement)); step++)
+  // Skip link, one tab per sidebar link (Cjenik included), collapse, Novi transfer, then the Tenant menu.
+  for (let step = 0; step < 15 && !(await trigger.evaluate(el => el === document.activeElement)); step++)
     await page.keyboard.press('Tab')
   await expect(trigger).toBeFocused()
   await page.keyboard.press('Enter')

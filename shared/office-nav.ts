@@ -1,6 +1,9 @@
 /**
  * The office frame's navigation (ADR-0038).
- * Cjenik and Računi stay out until those modules exist. Podizvođači is the Partner catalog.
+ * Računi stays out until that module exists. Cjenik is the price list
+ * (ADR-0071), under Katalozi, for an Admin and a Dispatcher. A Driver has
+ * no office role here, so this list is never built for one.
+ * Podizvođači is the Partner catalog.
  * The urgent count on Home is the number of Rides in Pozornost (ADR-0039).
  * Null until that read arrives. Other items never carry it.
  */
@@ -19,12 +22,13 @@ export interface OfficeNavLabels {
   readonly locations: string
   readonly drivers: string
   readonly vehicles: string
+  readonly priceList: string
   readonly audit: string
   readonly companySettings: string
 }
 
 export interface OfficeNavLink {
-  readonly id: 'home' | 'transfers' | 'roster' | 'clients' | 'partners' | 'locations' | 'drivers' | 'vehicles' | 'audit' | 'companySettings'
+  readonly id: 'home' | 'transfers' | 'roster' | 'clients' | 'partners' | 'locations' | 'drivers' | 'vehicles' | 'priceList' | 'audit' | 'companySettings'
   readonly label: string
   readonly to: string
   readonly exact: boolean
@@ -61,6 +65,7 @@ export function officeNav(
       link('locations', labels.locations, '/locations', false),
       link('drivers', labels.drivers, '/drivers', false),
       link('vehicles', labels.vehicles, '/vehicles', false),
+      link('priceList', labels.priceList, '/price-list', false),
     ],
   }
   if (role === 'dispatcher')
