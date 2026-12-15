@@ -205,6 +205,17 @@ it('the table refuses data that does not match its action, for every writer', as
     ['partner.changed', null, '{"partnerId":"2e3d4c5b-7777-4777-8777-777777777777","fields":["email","name"]}'],
     ['partner.archived', null, '{"partnerId":"2e3d4c5b-7777-4777-8777-777777777777","name":"Mora Transfer"}'],
     ['partner.restored', subject, '{"partnerId":"2e3d4c5b-7777-4777-8777-777777777777"}'],
+    // A price list records ids and field names. Never a class name, a zone name, or an amount.
+    ['vehicle_class.created', null, '{"vehicleClassId":"33333333-3333-4333-8333-333333333333","fields":["name"],"name":"Estate"}'],
+    ['vehicle_class.renamed', null, '{"vehicleClassId":"33333333-3333-4333-8333-333333333333","fields":["name"],"name":"Van"}'],
+    ['vehicle_class.archived', null, '{"vehicleClassId":"33333333-3333-4333-8333-333333333333","name":"Estate"}'],
+    ['price_zone.created', null, '{"priceZoneId":"11111111-1111-4111-8111-111111111111","fields":["name"],"name":"Airport"}'],
+    ['price_zone.location_added', null, '{"priceZoneId":"11111111-1111-4111-8111-111111111111","locationId":"55555555-5555-4555-8555-555555555555","name":"Split"}'],
+    ['price_zone.location_removed', null, '{"priceZoneId":"11111111-1111-4111-8111-111111111111","locationId":"55555555-5555-4555-8555-555555555555","name":"Split"}'],
+    ['price_row.created', null, '{"priceRowId":"66666666-6666-4666-8666-666666666666","fields":["fromZoneId","toZoneId","vehicleClassId","amount","currency"],"amount":"40.00"}'],
+    ['price_row.changed', null, '{"priceRowId":"66666666-6666-4666-8666-666666666666","fields":["amount"],"amount":"41.00"}'],
+    ['price_row.archived', null, '{"priceRowId":"66666666-6666-4666-8666-666666666666","amount":"40.00"}'],
+    ['price_row.created', null, '{"priceRowId":"66666666-6666-4666-8666-666666666666","fields":["amount"]}'],
   ]
   for (const values of mismatches) {
     expect(await refusal(appPool, tenant, append, [values[0], actor, ...values.slice(1)]), values.join(' ')).toMatchObject({ code: '23514' })
@@ -705,4 +716,50 @@ it('append_entry may name a main Transfer and the group count field, and refuses
   ])
   expect(correctedCount).toMatchObject({ code: '23514' })
   expect(await entriesOf(tenant)).toHaveLength(3)
+})
+
+it('append_entry accepts a price-list change with ids and field names, and refuses a name or an amount', async () => {
+  const tenant = crypto.randomUUID()
+  const actor = crypto.randomUUID()
+  const vehicleClassId = '33333333-3333-4333-8333-333333333333'
+  const priceZoneId = '11111111-1111-4111-8111-111111111111'
+  const locationId = '55555555-5555-4555-8555-555555555555'
+  const priceRowId = '66666666-6666-4666-8666-666666666666'
+  const append = `select audit.append_entry($1, $2, null, $3::jsonb)`
+  const createdClass = { vehicleClassId, fields: ['name'] }
+  const renamedZone = { priceZoneId, fields: ['name'] }
+  const added = { priceZoneId, locationId }
+  const createdRow = { priceRowId, fields: ['fromZoneId', 'toZoneId', 'vehicleClassId', 'amount', 'currency'] }
+  const changedRow = { priceRowId, fields: ['amount'] }
+  const archivedClass = { vehicleClassId }
+  const archivedRow = { priceRowId }
+  await inSession(appPool, tenant, async (client) => {
+    await client.query(append, ['vehicle_class.created', actor, JSON.stringify(createdClass)])
+    await client.query(append, ['price_zone.renamed', actor, JSON.stringify(renamedZone)])
+    await client.query(append, ['price_zone.location_added', actor, JSON.stringify(added)])
+    await client.query(append, ['price_row.created', actor, JSON.stringify(createdRow)])
+    await client.query(append, ['price_row.changed', actor, JSON.stringify(changedRow)])
+    await client.query(append, ['vehicle_class.archived', actor, JSON.stringify(archivedClass)])
+    await client.query(append, ['price_row.archived', actor, JSON.stringify(archivedRow)])
+  })
+  const text = JSON.stringify(await entriesOf(tenant))
+  expect(text).not.toContain('Estate')
+  expect(text).not.toContain('40.00')
+  expect(text).toContain(vehicleClassId)
+  expect(text).toContain('"fields":["name"]')
+  expect(text).toContain('"fields":["amount"]')
+
+  const named = await refusal(appPool, tenant, append, [
+    'vehicle_class.created',
+    actor,
+    JSON.stringify({ ...createdClass, name: 'Estate' }),
+  ])
+  expect(named).toMatchObject({ code: '23514' })
+  const priced = await refusal(appPool, tenant, append, [
+    'price_row.changed',
+    actor,
+    JSON.stringify({ ...changedRow, amount: '41.00' }),
+  ])
+  expect(priced).toMatchObject({ code: '23514' })
+  expect(await entriesOf(tenant)).toHaveLength(7)
 })

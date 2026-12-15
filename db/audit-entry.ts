@@ -1,7 +1,7 @@
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { check, index, jsonb, text, timestamp, uuid } from 'drizzle-orm/pg-core'
-import { auditActions, BILLING_DETAILS_FIELD_LISTS, CLIENT_KINDS, CONTACT_PERSON_ADDED_FIELD_LISTS, CONTACT_PERSON_CHANGED_FIELD_LISTS, DRIVER_FIELDS, INVOICING_SETTINGS_FIELD_LISTS, ISO_3166_1_ALPHA_2, LOCATION_FIELDS, OPERATIONAL_DAY_START_MAX, OPERATIONAL_DAY_START_MIN, PARTNER_CHANGED_FIELD_LISTS, PARTNER_CREATED_FIELD_LISTS, RIDE_ACCEPTED_FIELDS, RIDE_ASSIGNMENT_FIELDS, RIDE_HANDOFF_CLEAR_FIELDS, RIDE_HANDOFF_OPEN_FIELDS, RIDE_LANDING_FIELDS, RIDE_PARTNER_CHANGED_FIELDS, RIDE_PARTNER_CONFIRMATION_FIELDS, RIDE_TAKEN_BACK_FIELDS, RIDE_VEHICLE_CHANGE_FIELDS, tenantRoleSchema, TIME_ZONE_MAX_LENGTH, TRANSFER_CORRECTION_FIELDS, TRANSFER_FIELDS, VEHICLE_FIELDS, WAIT_MINUTES_MAX, WAIT_MINUTES_MIN } from '../shared'
+import { auditActions, BILLING_DETAILS_FIELD_LISTS, CLIENT_KINDS, CONTACT_PERSON_ADDED_FIELD_LISTS, CONTACT_PERSON_CHANGED_FIELD_LISTS, DRIVER_FIELDS, INVOICING_SETTINGS_FIELD_LISTS, ISO_3166_1_ALPHA_2, LOCATION_FIELDS, OPERATIONAL_DAY_START_MAX, OPERATIONAL_DAY_START_MIN, PARTNER_CHANGED_FIELD_LISTS, PARTNER_CREATED_FIELD_LISTS, PRICE_LIST_NAME_FIELDS, PRICE_ROW_CHANGED_FIELDS, PRICE_ROW_CREATED_FIELDS, RIDE_ACCEPTED_FIELDS, RIDE_ASSIGNMENT_FIELDS, RIDE_HANDOFF_CLEAR_FIELDS, RIDE_HANDOFF_OPEN_FIELDS, RIDE_LANDING_FIELDS, RIDE_PARTNER_CHANGED_FIELDS, RIDE_PARTNER_CONFIRMATION_FIELDS, RIDE_TAKEN_BACK_FIELDS, RIDE_VEHICLE_CHANGE_FIELDS, tenantRoleSchema, TIME_ZONE_MAX_LENGTH, TRANSFER_CORRECTION_FIELDS, TRANSFER_FIELDS, VEHICLE_FIELDS, WAIT_MINUTES_MAX, WAIT_MINUTES_MIN } from '../shared'
 import { appSchema, tenantTable } from './tenant-table'
 
 export const auditAction = appSchema.enum('audit_action', auditActions)
@@ -477,5 +477,15 @@ export const auditEntry = tenantTable('audit_entry', {
     when 'settings.operating_area_set' then ${table.subjectUserId} is null and ${operatingAreaFields(table.data)}
     when 'settings.operating_area_archived' then ${table.subjectUserId} is null and ${operatingAreaFields(table.data)}
     when 'settings.country_changed' then ${table.subjectUserId} is null and ${countryFromTo(table.data)}
+    when 'vehicle_class.created' then ${table.subjectUserId} is null and ${keysOnly(table.data, 'vehicleClassId', 'fields')} and ${uuidText(table.data, 'vehicleClassId')} and ${fieldsEqual(table.data, PRICE_LIST_NAME_FIELDS)}
+    when 'vehicle_class.renamed' then ${table.subjectUserId} is null and ${keysOnly(table.data, 'vehicleClassId', 'fields')} and ${uuidText(table.data, 'vehicleClassId')} and ${fieldsEqual(table.data, PRICE_LIST_NAME_FIELDS)}
+    when 'vehicle_class.archived' then ${table.subjectUserId} is null and ${keysOnly(table.data, 'vehicleClassId')} and ${uuidText(table.data, 'vehicleClassId')}
+    when 'price_zone.created' then ${table.subjectUserId} is null and ${keysOnly(table.data, 'priceZoneId', 'fields')} and ${uuidText(table.data, 'priceZoneId')} and ${fieldsEqual(table.data, PRICE_LIST_NAME_FIELDS)}
+    when 'price_zone.renamed' then ${table.subjectUserId} is null and ${keysOnly(table.data, 'priceZoneId', 'fields')} and ${uuidText(table.data, 'priceZoneId')} and ${fieldsEqual(table.data, PRICE_LIST_NAME_FIELDS)}
+    when 'price_zone.location_added' then ${table.subjectUserId} is null and ${keysOnly(table.data, 'priceZoneId', 'locationId')} and ${uuidText(table.data, 'priceZoneId')} and ${uuidText(table.data, 'locationId')}
+    when 'price_zone.location_removed' then ${table.subjectUserId} is null and ${keysOnly(table.data, 'priceZoneId', 'locationId')} and ${uuidText(table.data, 'priceZoneId')} and ${uuidText(table.data, 'locationId')}
+    when 'price_row.created' then ${table.subjectUserId} is null and ${keysOnly(table.data, 'priceRowId', 'fields')} and ${uuidText(table.data, 'priceRowId')} and ${fieldsEqual(table.data, PRICE_ROW_CREATED_FIELDS)}
+    when 'price_row.changed' then ${table.subjectUserId} is null and ${keysOnly(table.data, 'priceRowId', 'fields')} and ${uuidText(table.data, 'priceRowId')} and ${fieldsEqual(table.data, PRICE_ROW_CHANGED_FIELDS)}
+    when 'price_row.archived' then ${table.subjectUserId} is null and ${keysOnly(table.data, 'priceRowId')} and ${uuidText(table.data, 'priceRowId')}
     else false end) is true`),
 ], { oneRowPerTenant: false })

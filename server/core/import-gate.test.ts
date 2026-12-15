@@ -184,6 +184,21 @@ async function clientsTransfersImport(filePath: string, source: string) {
   )
 }
 
+async function priceListBoundary(filePath: string, source: string) {
+  const [result] = await eslint.lintText(source, { filePath })
+  return (result?.messages ?? []).filter(message =>
+    message.ruleId === 'transferpro/price-list-boundary-import',
+  )
+}
+
+it('rejects a price-list import of transfers or the Locations module', async () => {
+  const transfers = `import { bookRide } from '../../transfers'\n`
+  const locations = `import { loadLocation } from '../../locations'\n`
+  expect(await priceListBoundary('server/modules/price-list/infrastructure/store.ts', transfers)).not.toEqual([])
+  expect(await priceListBoundary('server/modules/price-list/index.ts', locations)).not.toEqual([])
+  expect(await priceListBoundary('server/modules/partners/index.ts', transfers)).toEqual([])
+})
+
 it('rejects a Clients import of the transfers module', async () => {
   const source = `import { bookRide } from '../../transfers'\n`
   const dynamic = `await import('../transfers/index')\n`

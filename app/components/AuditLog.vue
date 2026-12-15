@@ -224,6 +224,20 @@ function detailText(entry: AuditEntry): string {
     case 'partner.restored':
       // The id stays on the row. The name does not.
       return ''
+    case 'vehicle_class.created':
+    case 'vehicle_class.renamed':
+    case 'price_zone.created':
+    case 'price_zone.renamed':
+    case 'price_row.created':
+    case 'price_row.changed':
+      // Field names only. A class name, a zone name, and an amount stay off the row (ADR-0071).
+      return entry.data.fields.map(field => t(`audit.priceListFields.${field}`)).join(', ')
+    case 'vehicle_class.archived':
+    case 'price_zone.location_added':
+    case 'price_zone.location_removed':
+    case 'price_row.archived':
+      // The ids stay on the row. A name, an amount, and a location id are not shown.
+      return ''
     case 'tenant.renamed':
     case 'tenant.suspended':
     case 'tenant.reactivated':

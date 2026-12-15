@@ -302,7 +302,31 @@
         "changed": "Subcontractor corrected",
         "archived": "Subcontractor archived",
         "restored": "Subcontractor restored"
+      },
+      "vehicle_class": {
+        "created": "Vehicle class added",
+        "renamed": "Vehicle class renamed",
+        "archived": "Vehicle class archived"
+      },
+      "price_zone": {
+        "created": "Price zone added",
+        "renamed": "Price zone renamed",
+        "location_added": "Location added to a price zone",
+        "location_removed": "Location removed from a price zone"
+      },
+      "price_row": {
+        "created": "Price row added",
+        "changed": "Price row changed",
+        "archived": "Price row archived"
       }
+    },
+    "priceListFields": {
+      "name": "Name",
+      "fromZoneId": "From price zone",
+      "toZoneId": "To price zone",
+      "vehicleClassId": "Vehicle class",
+      "amount": "Amount",
+      "currency": "Currency"
     }
   },
   "settings": {

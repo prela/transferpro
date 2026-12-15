@@ -107,6 +107,8 @@ it('grants DELETE on the outbox to the app role, and on no other new table', asy
   expect(grants.rows.map(row => row.grant)).toEqual([
     'app.client_contact_persons transferpro_app',
     'app.mail_outbox transferpro_app',
+    // A Location leaves its price zone by deleting the membership row (ADR-0071).
+    'app.price_zone_membership transferpro_app',
     'app.roster transferpro_app',
     'app.tenant_settings transferpro_app',
     'app.unavailability_windows transferpro_app',
