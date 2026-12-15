@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { closeTenantRuntime, readSessionShell, removeTenantMember } from '..'
 import { inviteLink } from '../../../../shared'
 import { parseAppEnv } from '../../../core/index'
-import { createAuth, signInRateLimit } from './auth'
+import { acceptAttemptLimit, createAuth, signInRateLimit } from './auth'
 import { createTenant } from './create-tenant'
 import { acceptInvitation, createInvitation, InvitationAccessError, previewInvitation } from './invitation'
 
@@ -442,6 +442,68 @@ it('accepts four new accounts while the production sign-in limit is on', async (
   }
 })
 
+/**
+ * RFC 5737 documentation addresses. Not a configured proxy.
+ * The leftmost hop is a spoofed address. The middle hop is the client.
+ * The rightmost hop is the proxy the list trusts.
+ */
+const trustedProxy = '192.0.2.10'
+const clientA = '203.0.113.8'
+const clientB = '203.0.113.9'
+
+/**
+ * A different leftmost hop must not open a new counter, and one client
+ * must not spend the other's.
+ */
+it('counts invitation accept attempts per resolved client address', async () => {
+  const limited = createAuth({
+    ...env,
+    TRUSTED_PROXIES: [trustedProxy],
+  }, {
+    acceptLimit: acceptAttemptLimit('production'),
+  })
+  try {
+    const rule = acceptAttemptLimit('production')
+    for (let nth = 1; nth <= rule.max; nth++) {
+      expect(await acceptStatus(limited, forwarded(clientA, nth))).toBe(400)
+    }
+    expect(await acceptStatus(limited, forwarded(clientA, rule.max + 1))).toBe(429)
+    expect(await acceptStatus(limited, forwarded(clientB, 1))).toBe(400)
+  }
+  finally {
+    await limited.close()
+  }
+})
+
+it('counts email sign-in attempts per resolved client address', async () => {
+  // Not the 203.0.113 range other suites put in a single forwarded header.
+  // The auth library's counter is one map for the process, and that window
+  // is ten seconds, so this test keeps its own client addresses.
+  const signInProxy = '198.51.100.10'
+  const signInClientA = '192.0.2.21'
+  const signInClientB = '192.0.2.22'
+  const chain = (client: string, spoofHost: number) =>
+    `203.0.113.${spoofHost}, ${client}, ${signInProxy}`
+  const limited = createAuth({
+    ...env,
+    TRUSTED_PROXIES: [signInProxy],
+  }, {
+    rateLimit: signInRateLimit('production'),
+  })
+  try {
+    const rule = signInRateLimit('production').customRules['/sign-in/email']
+    const allowed: number[] = []
+    for (let nth = 1; nth <= rule.max; nth++)
+      allowed.push(await signInStatus(limited, chain(signInClientA, nth)))
+    expect(allowed.every(status => status !== 429)).toBe(true)
+    expect(await signInStatus(limited, chain(signInClientA, rule.max + 1))).toBe(429)
+    expect(await signInStatus(limited, chain(signInClientB, 1))).not.toBe(429)
+  }
+  finally {
+    await limited.close()
+  }
+})
+
 /** Better Auth's create, and the link the invite call would return. */
 async function createInvite(auth: AuthHandle, headers: Headers, input: Parameters<typeof createInvitation>[2]) {
   const id = await createInvitation(auth, headers, input)
@@ -498,6 +560,43 @@ async function signIn(email: string, password = adminPassword) {
     throw new Error('sign-in did not set a session cookie')
   const cookie = setCookie.split(';')[0] ?? ''
   return { cookie, headers: new Headers({ cookie }) }
+}
+
+function forwardedFor(client: string, spoofHost: number): string {
+  return `198.51.100.${spoofHost}, ${client}, ${trustedProxy}`
+}
+
+function forwarded(client: string, spoofHost: number): Headers {
+  return new Headers({ 'x-forwarded-for': forwardedFor(client, spoofHost) })
+}
+
+async function acceptStatus(auth: AuthHandle, headers: Headers): Promise<number> {
+  try {
+    await acceptInvitation(auth, {}, headers)
+    return 200
+  }
+  catch (error) {
+    if (error instanceof InvitationAccessError)
+      return error.statusCode
+    throw error
+  }
+}
+
+async function signInStatus(auth: AuthHandle, forwardedHeader: string): Promise<number> {
+  const response = await auth.auth.handler(new Request(`${baseUrl}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'origin': baseUrl,
+      'x-forwarded-for': forwardedHeader,
+    },
+    body: JSON.stringify({
+      email: 'nobody@example.com',
+      password: 'not-a-real-password',
+    }),
+  }))
+  await response.arrayBuffer()
+  return response.status
 }
 
 function cookieHeaders(cookies: readonly string[]): Headers {

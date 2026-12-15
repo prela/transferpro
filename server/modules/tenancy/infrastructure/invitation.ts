@@ -3,9 +3,9 @@ import type { AuthHandle } from './auth'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { z } from 'zod'
 import { invitationAcceptBodySchema, invitationPreviewBodySchema, inviteInputSchema, passwordLengthRule, pendingInvitationListSchema, tenantRoleSchema } from '../../../../shared'
-import { nodeEnv, openTenantSession } from '../../../core/index'
+import { openTenantSession } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
-import { acceptAttemptLimit, createAttemptLimiter } from './auth'
+import { acceptClientAddress } from './auth'
 
 /**
  * Fixed phrases. The id, the email, and the password never go in the message:
@@ -48,13 +48,6 @@ export interface AcceptCookies {
 interface AcceptAttempt {
   readonly key: string
 }
-
-/**
- * Production uses the sign-in limit, keyed by the client address the route
- * passes. Tests run with NODE_ENV=test, which disables it. This is the only
- * limit on accept: the new-account sign-in does not go through the HTTP handler.
- */
-const allowAcceptAttempt = createAttemptLimiter(acceptAttemptLimit(nodeEnv()))
 
 export function parseInviteInput(raw: unknown): { email: string, role: TenantRole } {
   const parsed = inviteInputSchema.safeParse(raw)
@@ -254,7 +247,9 @@ export async function previewInvitation(
 /**
  * New account: name and password, email copied from the invitation.
  * Existing account: a session whose email matches, then Better Auth accept.
- * The HTTP route passes the sign-in rate limit. This function applies it.
+ * The limit matches email sign-in. The key is the client address the auth
+ * library resolves, unless a caller passes one. The new-account sign-in
+ * does not go through the HTTP handler, so this is the only limit on accept.
  */
 export async function acceptInvitation(
   handle: AuthHandle,
@@ -262,8 +257,8 @@ export async function acceptInvitation(
   headers: Headers,
   attempt?: AcceptAttempt,
 ): Promise<AcceptCookies> {
-  const key = attempt?.key ?? 'local'
-  if (!allowAcceptAttempt(key, Date.now()))
+  const key = attempt?.key ?? acceptClientAddress(headers, handle.trustedProxies)
+  if (!handle.allowAcceptAttempt(key, Date.now()))
     throw new InvitationAccessError(429)
 
   const body = parseAccept(raw)

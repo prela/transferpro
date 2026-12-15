@@ -3,7 +3,7 @@ import type { AppEnv, Logger } from '../../../core/index'
 import type { Mailer } from './mailer'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
 import { betterAuth } from 'better-auth'
-import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api'
+import { APIError, createAuthMiddleware, getIP, isAPIError } from 'better-auth/api'
 import { hashPassword } from 'better-auth/crypto'
 import { organization as organizationPlugin } from 'better-auth/plugins'
 import { drizzle } from 'drizzle-orm/node-postgres'
@@ -88,6 +88,24 @@ export function signInRateLimit(nodeEnv: string | undefined) {
       '/sign-in/email': emailAttemptRule,
     },
   }
+}
+
+/**
+ * The client address Better Auth would use for its own limits.
+ * Trusted hops are stripped from the right of the forwarded header.
+ * An unresolved request shares one bucket. The key matches the library's
+ * unresolved key, so sign-in and invitation accept agree when the header
+ * cannot be trusted. ADR-0072.
+ */
+export function acceptClientAddress(headers: Headers, trustedProxies: readonly string[]): string {
+  const resolved = getIP(headers, {
+    advanced: {
+      ipAddress: {
+        trustedProxies: [...trustedProxies],
+      },
+    },
+  })
+  return resolved ?? 'no-trusted-ip'
 }
 
 /** Same window and max as email sign-in. Disabled outside production, same as that rule. */
@@ -268,8 +286,24 @@ async function capSession(
 }
 
 export function createAuth(
-  env: Pick<AppEnv, 'AUTH_DATABASE_URL' | 'BETTER_AUTH_SECRET' | 'BETTER_AUTH_URL'>,
-  options?: { mailer?: Mailer, rateLimit?: ReturnType<typeof signInRateLimit>, logger?: Logger },
+  env: Pick<AppEnv, 'AUTH_DATABASE_URL' | 'BETTER_AUTH_SECRET' | 'BETTER_AUTH_URL'> & {
+    /**
+     * Optional so a test that builds the auth role directly can omit it.
+     * Boot always passes the parsed list. Empty leaves the library on its
+     * single-address header rule.
+     */
+    readonly TRUSTED_PROXIES?: readonly string[]
+  },
+  options?: {
+    mailer?: Mailer
+    rateLimit?: ReturnType<typeof signInRateLimit>
+    /**
+     * Invitation accept. Tests pass the production rule. The app uses
+     * `NODE_ENV`, which leaves the limit off in test.
+     */
+    acceptLimit?: ReturnType<typeof acceptAttemptLimit>
+    logger?: Logger
+  },
 ) {
   const pool = new pg.Pool({ connectionString: env.AUTH_DATABASE_URL })
   const db = drizzle(pool, { schema })
@@ -277,6 +311,11 @@ export function createAuth(
   // The name prefix `__Secure-` is tied to that flag by Better Auth.
   const secureCookies = nodeEnv() === 'production'
   const allowResetMail = createResetMailLimiter()
+  const trustedProxies = [...(env.TRUSTED_PROXIES ?? [])]
+  // One counter per auth handle. Production has one handle for the process.
+  // A test can pass the production rule without turning the limit on for
+  // every other handle in the same process.
+  const allowAcceptAttempt = createAttemptLimiter(options?.acceptLimit ?? acceptAttemptLimit(nodeEnv()))
   const auth = betterAuth({
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
@@ -343,6 +382,11 @@ export function createAuth(
       // set. Development and production already check. The RLS suite uses
       // NODE_ENV=test, so leave the check on so sign-out stays origin-bound.
       disableOriginCheck: false,
+      // Empty leaves the single-address header rule. A set list is what
+      // lets the sign-in limit see the client behind the proxy (ADR-0072).
+      ipAddress: {
+        trustedProxies,
+      },
       database: {
         // Organization id is text, and app.current_tenant_id() is a uuid.
         generateId: () => crypto.randomUUID(),
@@ -486,6 +530,8 @@ export function createAuth(
     auth,
     authPool: pool,
     baseURL: env.BETTER_AUTH_URL,
+    trustedProxies,
+    allowAcceptAttempt,
     close: () => pool.end(),
     /**
      * Drops one session row. The cap refuses the next use by deleting it,
