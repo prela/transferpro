@@ -1,7 +1,7 @@
 import { hashPassword } from 'better-auth/crypto'
 import pg from 'pg'
 import { z } from 'zod'
-import { passwordLengthLimits, tenantNameSchema } from '../../../../shared'
+import { commonPasswordRefusal, commonPasswordRule, passwordLengthLimits, tenantNameSchema } from '../../../../shared'
 import { appendPlatformAudit } from './audit'
 
 /**
@@ -63,6 +63,9 @@ export async function createSuperadmin(input: CreateSuperadminInput): Promise<vo
       throw new PlatformOperatorError('DATABASE_MIGRATE_URL must be set. It is the transferpro_owner role.')
     throw new PlatformOperatorError('Name and email must be valid.')
   }
+  // After the length rule, before any connection. A common password writes nothing.
+  if (commonPasswordRule(parsed.data.password) !== null)
+    throw new PlatformOperatorError(commonPasswordRefusal)
   const email = parsed.data.email.toLowerCase()
   const pool = new pg.Pool({ connectionString: parsed.data.migrateDatabaseUrl, max: 1 })
   try {
@@ -133,6 +136,9 @@ export async function setSuperadminPassword(input: SetSuperadminPasswordInput): 
       throw new PlatformOperatorError('DATABASE_MIGRATE_URL must be set. It is the transferpro_owner role.')
     throw new PlatformOperatorError('Email must be valid.')
   }
+  // After the length rule, before any connection. A common password writes nothing.
+  if (commonPasswordRule(parsed.data.password) !== null)
+    throw new PlatformOperatorError(commonPasswordRefusal)
   const email = parsed.data.email.toLowerCase()
   const pool = new pg.Pool({ connectionString: parsed.data.migrateDatabaseUrl, max: 1 })
   try {

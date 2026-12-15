@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PasswordLengthLimits } from '../../shared'
-import { acceptErrorKey, invitationPreviewSchema, passwordLengthRule, signInErrorKey } from '../../shared'
+import { acceptErrorKey, commonPasswordRule, invitationPreviewSchema, passwordLengthRule, signInErrorKey } from '../../shared'
 import { postSignOut } from '../composables/session-shell'
 import { clearBrowserTransferFilterMemory } from '../composables/transfer-filter-memory'
 
@@ -15,7 +15,7 @@ const name = ref('')
 const email = ref('')
 const password = ref('')
 const pending = ref(false)
-const formError = ref<'signIn.failed' | 'signIn.limited' | 'acceptInvite.passwordTooShort' | 'acceptInvite.passwordTooLong' | 'acceptInvite.passwordRules' | 'acceptInvite.limited' | 'acceptInvite.signInTitle' | 'acceptInvite.failed' | 'shell.signOutFailed' | null>(null)
+const formError = ref<'signIn.failed' | 'signIn.limited' | 'acceptInvite.passwordTooShort' | 'acceptInvite.passwordTooLong' | 'acceptInvite.passwordCommon' | 'acceptInvite.passwordRules' | 'acceptInvite.limited' | 'acceptInvite.signInTitle' | 'acceptInvite.failed' | 'shell.signOutFailed' | null>(null)
 
 useHead({
   title: () => t('acceptInvite.title'),
@@ -60,7 +60,7 @@ async function loadPreview() {
   }
 }
 
-function namedPasswordError(): 'acceptInvite.passwordTooShort' | 'acceptInvite.passwordTooLong' | null {
+function namedPasswordError(): 'acceptInvite.passwordTooShort' | 'acceptInvite.passwordTooLong' | 'acceptInvite.passwordCommon' | null {
   const bounds = limits.value
   if (!bounds)
     return null
@@ -69,6 +69,9 @@ function namedPasswordError(): 'acceptInvite.passwordTooShort' | 'acceptInvite.p
     return 'acceptInvite.passwordTooShort'
   if (rule === 'too-long')
     return 'acceptInvite.passwordTooLong'
+  // Length stays first. A common password that fits gets its own sentence.
+  if (commonPasswordRule(password.value) === 'too-common')
+    return 'acceptInvite.passwordCommon'
   return null
 }
 
@@ -91,7 +94,7 @@ async function createAccount() {
   }
   catch (error) {
     const key = acceptErrorKey(httpStatus(error) ?? 0)
-    // 422 is only the length bounds. Name the bound the password missed.
+    // 422 is the length bounds or a common password. Name which rule failed.
     formError.value = key === 'acceptInvite.passwordRules' ? namedPasswordError() ?? key : key
     if (formError.value === 'acceptInvite.signInTitle')
       preview.value = 'sign-in'

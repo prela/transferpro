@@ -10,7 +10,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { z } from 'zod'
 import * as authSchema from '../../../../db/auth-schema'
-import { DRIVER_HELD_SESSION_MS, OFFICE_SESSION_MS, passwordLengthLimits, SUPERADMIN_SESSION_SECONDS, tenantRoleSchema } from '../../../../shared'
+import { commonPasswordCode, commonPasswordRefusal, commonPasswordRule, DRIVER_HELD_SESSION_MS, OFFICE_SESSION_MS, passwordLengthLimits, passwordLengthRule, SUPERADMIN_SESSION_SECONDS, tenantRoleSchema } from '../../../../shared'
 import { getLogger, nodeEnv } from '../../../core/index'
 import { noticePasswordChanged, passwordMailAccount, queuePasswordChangedMail } from './password-changed'
 import { createResetMailLimiter, deleteRemainingResetTokens, hashResetPasswordIdentifier, queuePasswordReset, RESET_PASSWORD_IDENTIFIER_PREFIX, RESET_PASSWORD_TOKEN_SECONDS } from './password-reset'
@@ -419,6 +419,25 @@ export function createAuth(
       },
     },
     hooks: {
+      // Before the hash. Length stays with Better Auth, so a short password
+      // keeps that message. A common password that already fits is refused
+      // here, and nothing is written. The message does not include it.
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/change-password' && ctx.path !== '/reset-password')
+          return
+        const parsed = z.object({ newPassword: z.string() }).safeParse(ctx.body)
+        if (!parsed.success)
+          return
+        const next = parsed.data.newPassword
+        if (passwordLengthRule(next, passwordLengthLimits) !== null)
+          return
+        if (commonPasswordRule(next) === null)
+          return
+        throw APIError.from('BAD_REQUEST', {
+          message: commonPasswordRefusal,
+          code: commonPasswordCode,
+        })
+      }),
       // The password is already saved. This only notices the account.
       after: createAuthMiddleware(async (ctx) => {
         if (ctx.path === '/change-password') {

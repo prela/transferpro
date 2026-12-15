@@ -2,7 +2,7 @@ import type { TenantRole } from '../../../../shared'
 import type { AuthHandle } from './auth'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { z } from 'zod'
-import { invitationAcceptBodySchema, invitationPreviewBodySchema, inviteInputSchema, passwordLengthRule, pendingInvitationListSchema, tenantRoleSchema } from '../../../../shared'
+import { commonPasswordRule, invitationAcceptBodySchema, invitationPreviewBodySchema, inviteInputSchema, passwordLengthRule, pendingInvitationListSchema, tenantRoleSchema } from '../../../../shared'
 import { openTenantSession } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
 import { acceptClientAddress } from './auth'
@@ -376,7 +376,11 @@ async function passwordLimits(handle: AuthHandle): Promise<{ minPasswordLength: 
 }
 
 async function assertPassword(handle: AuthHandle, password: string): Promise<void> {
+  // Length first, so a short common password keeps the length message.
   if (passwordLengthRule(password, await passwordLimits(handle)) !== null)
+    throw new InvitationAccessError(422)
+  // Same status. The screen names which rule failed. The password is not stored.
+  if (commonPasswordRule(password) !== null)
     throw new InvitationAccessError(422)
 }
 

@@ -567,6 +567,26 @@ it('uses a link once, drops the older link, and refuses an expired one', async (
   expect(signedIn.cookie).toBeTruthy()
 })
 
+it('refuses a common password on reset and leaves the old password and the token', async () => {
+  const email = 'slice241-common@example.com'
+  const id = await provision(email, 'admin', 'hr')
+  await answered(handle, email)
+  await waitFor(() => resets.some(mail => mail.to === email))
+  const token = await latestToken(id, email)
+  const common = 'qwertyui'
+  const response = await resetPassword(handle, token.token, common)
+  expect(response.status).toBe(400)
+  const body = await response.text()
+  expect(body).toContain('PASSWORD_TOO_COMMON')
+  expect(body).not.toContain(common)
+  expect(body).not.toContain(token.token)
+  const signedIn = await signIn(handle, currentPassword, email)
+  expect(signedIn.cookie).toBeTruthy()
+  const saved = await resetPassword(handle, token.token, nextPassword)
+  expect(saved.status).toBe(200)
+  await saved.arrayBuffer()
+})
+
 it('refuses a password outside the shared length rule', async () => {
   const email = 'slice241-short@example.com'
   const id = await provision(email, 'admin', 'hr')
@@ -575,7 +595,9 @@ it('refuses a password outside the shared length rule', async () => {
   const token = await latestToken(id, email)
   const response = await resetPassword(handle, token.token, 'short')
   expect(response.status).toBe(400)
-  await response.arrayBuffer()
+  const body = await response.text()
+  expect(body).toContain('PASSWORD_TOO_SHORT')
+  expect(body).not.toContain('PASSWORD_TOO_COMMON')
   const signedIn = await signIn(handle, currentPassword, email)
   expect(signedIn.cookie).toBeTruthy()
 })

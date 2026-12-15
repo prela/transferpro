@@ -1,7 +1,7 @@
 import { hashPassword } from 'better-auth/crypto'
 import pg from 'pg'
 import { z } from 'zod'
-import { AIRPORT_WAIT_DEFAULT_MINUTES, ELSEWHERE_WAIT_DEFAULT_MINUTES, OPERATIONAL_DAY_START_DEFAULT, passwordLengthLimits, RELOCATION_GAP_DEFAULT_MINUTES, TENANT_TIME_ZONE_DEFAULT, tenantNameSchema, TRANSFER_DURATION_DEFAULT_MINUTES } from '../../../../shared'
+import { AIRPORT_WAIT_DEFAULT_MINUTES, commonPasswordRefusal, commonPasswordRule, ELSEWHERE_WAIT_DEFAULT_MINUTES, OPERATIONAL_DAY_START_DEFAULT, passwordLengthLimits, RELOCATION_GAP_DEFAULT_MINUTES, TENANT_TIME_ZONE_DEFAULT, tenantNameSchema, TRANSFER_DURATION_DEFAULT_MINUTES } from '../../../../shared'
 
 /**
  * Creates one Tenant and its admin.
@@ -66,6 +66,9 @@ export async function createTenant(input: CreateTenantInput): Promise<CreatedTen
       throw new TenantProvisionError('AUTH_DATABASE_URL and DATABASE_MIGRATE_URL must be set.')
     throw new TenantProvisionError('Name, slug, and admin email must be valid. The slug is lowercase letters, digits, and hyphens.')
   }
+  // After the length rule, before any connection. A common password writes nothing.
+  if (commonPasswordRule(parsed.data.password) !== null)
+    throw new TenantProvisionError(commonPasswordRefusal)
 
   const email = parsed.data.adminEmail.toLowerCase()
   const { name, slug, adminName, password, authDatabaseUrl, migrateDatabaseUrl } = parsed.data
