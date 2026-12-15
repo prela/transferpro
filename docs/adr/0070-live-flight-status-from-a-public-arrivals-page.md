@@ -18,7 +18,7 @@ Access rules for the source are an owner decision, recorded outside the reposito
 
 ### Pilot
 
-The arrivals scraper for the pilot Tenant's airport is a pilot requirement. It lands before the code freeze on 18 December 2026, for the pilot on 7 January 2027. This settles the difference between #206 and ADR-0033 in favour of live flight for the pilot.
+The arrivals scraper for the pilot Tenant's airport is a pilot requirement. It lands before the code freeze on 23 December 2026, for the pilot on 7 January 2027. This settles the difference between #206 and ADR-0033 in favour of live flight for the pilot.
 
 ### Coverage
 
@@ -34,7 +34,7 @@ No real airport, city, or page address is written in the repo. The env value `FL
 
 ### Driver notices
 
-No mail is sent for a moved arrival or for will not arrive here before the code freeze. The work before 18 December is already the scraper and the screens, and a mail needs a change to the mail outbox, wording in both locales, and stale rules for two new kinds (ADR-0045). The Driver sees a moved arrival on the phone list, which refreshes every 60 seconds (ADR-0039). Will not arrive here is shown on the office and Driver screens. The two empty methods of the mail adapter stay empty, and the notification port is still called as ADR-0028 has it. Both mails, through the mail outbox, are a later issue.
+No mail is sent for a moved arrival or for will not arrive here before the code freeze. The work before 23 December is already the scraper and the screens, and a mail needs a change to the mail outbox, wording in both locales, and stale rules for two new kinds (ADR-0045). The Driver sees a moved arrival on the phone list, which refreshes every 60 seconds (ADR-0039). Will not arrive here is shown on the office and Driver screens. The two empty methods of the mail adapter stay empty, and the notification port is still called as ADR-0028 has it. Both mails, through the mail outbox, are a later issue.
 
 ### Will not arrive here on the screens
 

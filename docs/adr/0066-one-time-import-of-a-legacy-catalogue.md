@@ -6,7 +6,7 @@ The owner confirmed the decisions on 9 December 2026, in the grill of #611. This
 
 ## Context
 
-The pilot Tenant moves from a legacy dispatch system and has one export of it: a sheet of bookings, a sheet of business partners, and a sheet of the people who booked. The pilot starts on 7 January 2027 and the code freezes on 18 December 2026. #206 lists a catalogue import as step 33 and allows cutting it.
+The pilot Tenant moves from a legacy dispatch system and has one export of it: a sheet of bookings, a sheet of business partners, and a sheet of the people who booked. The pilot starts on 7 January 2027 and the code freezes on 23 December 2026. #206 lists a catalogue import as step 33 and allows cutting it.
 
 The model has no place for much of what the export holds. A Location has a name, a kind, an address, an optional IATA code, and a place reference (ADR-0031, ADR-0061). A Client has a name and a kind, and its card holds contact persons, one Client note, and billing details (ADR-0049, ADR-0051). A Partner is a subcontractor. There is no price list module, no field for a guest's or a host's contact, and no record of who receives guests at an accommodation.
 

@@ -6,7 +6,7 @@ The owner accepted this on 12 December 2026, in the decisions on #600. It supers
 
 ## Context
 
-Issue #600 asks how a Tenant owner adds and manages people in v1 without a developer: office staff and drivers. The pilot starts on 7 January 2027 and the code freeze is 18 December 2026.
+Issue #600 asks how a Tenant owner adds and manages people in v1 without a developer: office staff and drivers. The pilot starts on 7 January 2027 and the code freeze is 23 December 2026.
 
 The code already covers most of it. An admin invites by email, with the copyable link as the fallback, and picks the role admin, dispatcher, or driver. An admin changes a member's role, removes a member, and revokes a pending invitation. Removal deletes that member's sessions in the Tenant. The last admin cannot be demoted or removed, and an admin cannot change or remove themselves. The invitation flow was tried on preview and works.
 
