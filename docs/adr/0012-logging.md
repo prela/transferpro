@@ -23,3 +23,7 @@ A nested personal-data field is redacted. A value interpolated into the message 
 ## Amendment (2026-10-05, #34)
 
 The redaction list now lives in `shared/redact.ts` and is shared with Sentry `beforeSend` scrubbing. Logger behaviour is unchanged: it still imports that module and walks the same key list at write time.
+
+## Amendment (2026-12-16, #702)
+
+The pre-pilot gate adds three normalised secret parts: `mailallowlist`, `dsn`, and `passphrase`. `FLIGHT_STATUS_PAGE_URL` is redacted whole. The owner decided this on 15 December 2026. The list stays the one shared with the error tracker.

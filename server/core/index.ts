@@ -126,7 +126,8 @@ export interface AppEnv {
 
 /**
  * App env only. `DATABASE_MIGRATE_URL` is the migrator and is not a field:
- * boot must not be able to open that connection by reading its own config.
+ * boot refuses to start when that name is present, so the process cannot
+ * open the owner connection by reading its own config. ADR-0043.
  */
 const appEnvSchema = z.object({
   DATABASE_URL: z.url(),
@@ -403,6 +404,35 @@ function parseSentryRelease(source: NodeJS.ProcessEnv): string | undefined {
   return z.string().min(1).max(200).parse(release)
 }
 
+/**
+ * Production, including an unset DEPLOY_ENV, cannot boot a fake adapter
+ * or an auth URL that uses http. Preview keeps both for the rehearsal.
+ * The sentences are fixed, so neither value is written into the error.
+ * ADR-0043.
+ */
+function assertProductionBoot(
+  nodeEnv: string | undefined,
+  deployEnv: 'preview' | 'production' | undefined,
+  invoicing: 'none' | 'fake' | 'current',
+  authUrl: string,
+): void {
+  if (nodeEnv !== 'production' || deployEnv === 'preview')
+    return
+  if (invoicing === 'fake')
+    throw new Error('INVOICING must not be fake when NODE_ENV is production.')
+  if (new URL(authUrl).protocol === 'http:')
+    throw new Error('BETTER_AUTH_URL must use https when NODE_ENV is production.')
+}
+
+/**
+ * Any non-blank value is present. Blank is unset, as the other parsers
+ * treat it. The thrown text does not include the URL.
+ */
+function assertMigrateUrlAbsent(source: NodeJS.ProcessEnv): void {
+  if (blankEnv(source.DATABASE_MIGRATE_URL) !== undefined)
+    throw new Error('DATABASE_MIGRATE_URL must not be set.')
+}
+
 function parseLogLevel(source: NodeJS.ProcessEnv): LogLevel {
   const raw = source.LOG_LEVEL
   if (raw === undefined || raw === '')
@@ -425,6 +455,9 @@ export function nodeEnv(): string | undefined {
 
 /** Parse one source. Boot uses `loadAppEnv`, which caches this. */
 export function parseAppEnv(source: NodeJS.ProcessEnv): AppEnv {
+  // Before the other parsers, so a migrator URL is the boot error even
+  // when a second setting is also wrong. ADR-0043.
+  assertMigrateUrlAbsent(source)
   const MAPS = parseMaps(source)
   const flightStatus = parseFlightStatus(source)
   const INVOICING = parseInvoicing(source)
@@ -439,15 +472,18 @@ export function parseAppEnv(source: NodeJS.ProcessEnv): AppEnv {
   // reports that, and a production process that forgot the mailer still
   // reports that. The proxy list is its own boot failure (ADR-0072).
   const TRUSTED_PROXIES = parseTrustedProxies(source)
+  const parsed = appEnvSchema.parse({
+    DATABASE_URL: source.DATABASE_URL,
+    AUTH_DATABASE_URL: source.AUTH_DATABASE_URL,
+    QUEUE_DATABASE_URL: source.QUEUE_DATABASE_URL,
+    PLATFORM_DATABASE_URL: source.PLATFORM_DATABASE_URL,
+    BETTER_AUTH_SECRET: source.BETTER_AUTH_SECRET,
+    BETTER_AUTH_URL: source.BETTER_AUTH_URL,
+  })
+  // After the mail and proxy checks, so those failures keep their messages.
+  assertProductionBoot(source.NODE_ENV, DEPLOY_ENV, INVOICING, parsed.BETTER_AUTH_URL)
   return {
-    ...appEnvSchema.parse({
-      DATABASE_URL: source.DATABASE_URL,
-      AUTH_DATABASE_URL: source.AUTH_DATABASE_URL,
-      QUEUE_DATABASE_URL: source.QUEUE_DATABASE_URL,
-      PLATFORM_DATABASE_URL: source.PLATFORM_DATABASE_URL,
-      BETTER_AUTH_SECRET: source.BETTER_AUTH_SECRET,
-      BETTER_AUTH_URL: source.BETTER_AUTH_URL,
-    }),
+    ...parsed,
     LOG_LEVEL: parseLogLevel(source),
     MAILER,
     RESEND_API_KEY: parseResendApiKey(source, MAILER),

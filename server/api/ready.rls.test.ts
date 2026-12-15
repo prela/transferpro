@@ -14,6 +14,9 @@ const ownerUrl = process.env.DATABASE_MIGRATE_URL
 if (!ownerUrl)
   throw new Error('DATABASE_MIGRATE_URL is required (the transferpro_owner role)')
 
+// The probe parses the process the way boot does. The migrator URL was
+// copied above; the app env must not still be holding it. ADR-0043.
+delete process.env.DATABASE_MIGRATE_URL
 const healthy = parseAppEnv(process.env)
 const handler = (await import('./ready.get')).default
 

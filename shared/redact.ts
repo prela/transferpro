@@ -68,7 +68,22 @@ const PERSONAL_KEYS = new Set([
  * Secret keys match when the normalized name contains one of these.
  * `BETTER_AUTH_SECRET` and `AUTH_DATABASE_URL` are caught that way.
  */
-const SECRET_PARTS = ['secret', 'token', 'password', 'cookie', 'authorization', 'apikey', 'databaseurl']
+const SECRET_PARTS = [
+  'secret',
+  'token',
+  'password',
+  'cookie',
+  'authorization',
+  'apikey',
+  'databaseurl',
+  // MAIL_ALLOWLIST is a list of addresses. Its normalised name contains
+  // none of the parts above. ADR-0043.
+  'mailallowlist',
+  // SENTRY_DSN normalises to sentrydsn, which does not contain secret.
+  'dsn',
+  // A passphrase is not a password: the shorter part does not match it.
+  'passphrase',
+]
 
 /**
  * An invitation id is a bearer secret (ADR-0013). These keys are redacted whole.
@@ -82,6 +97,13 @@ const INVITE_BEARER_KEYS = new Set(['invitationid', 'inviteurl'])
  * `apikey`, so the secret-part list would leave it in a log.
  */
 const EMBED_KEYS = new Set(['mapsembedkey', 'embedurl'])
+
+/**
+ * The flight-status page address (ADR-0070). `FLIGHT_STATUS_PAGE_URL`
+ * normalises to a name that is not `address` and contains no secret part,
+ * so the value would otherwise be written whole. ADR-0043.
+ */
+const FLIGHT_PAGE_KEYS = new Set(['flightstatuspageurl'])
 
 function scrubInviteBearer(value: string): string {
   // A fresh regex each call: a shared /g pattern would keep lastIndex.
@@ -108,7 +130,7 @@ function normalizeKey(key: string): string {
 
 function isRedactedKey(key: string, parentKey?: string): boolean {
   const normalized = normalizeKey(key)
-  if (PERSONAL_KEYS.has(normalized) || INVITE_BEARER_KEYS.has(normalized) || EMBED_KEYS.has(normalized))
+  if (PERSONAL_KEYS.has(normalized) || INVITE_BEARER_KEYS.has(normalized) || EMBED_KEYS.has(normalized) || FLIGHT_PAGE_KEYS.has(normalized))
     return true
   // `{ invitation: { id } }` is the bearer, not a user id.
   if (parentKey !== undefined && normalizeKey(parentKey) === 'invitation' && normalized === 'id')

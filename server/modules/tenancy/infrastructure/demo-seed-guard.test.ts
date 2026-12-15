@@ -88,3 +88,28 @@ it('refuses production and allows a preview run that cannot send mail', () => {
     argv: [],
   })).toBe('demo-seed-required')
 })
+
+/**
+ * The production image leaves DEPLOY_ENV unset. That is production for
+ * this command unless the value is preview. A local process, with no
+ * NODE_ENV of production, is unchanged. ADR-0043.
+ */
+it('refuses a production process unless DEPLOY_ENV is preview', () => {
+  const safe = { DEMO_SEED: '1', MAILER: 'console', RESEND_API_KEY: '' }
+  expect(decideDemoSeed({
+    env: { ...safe, NODE_ENV: 'production' },
+    argv: [],
+  })).toBe('deploy-env-production')
+  expect(decideDemoSeed({
+    env: { ...safe, NODE_ENV: 'production', DEPLOY_ENV: '' },
+    argv: [],
+  })).toBe('deploy-env-production')
+  expect(decideDemoSeed({
+    env: { ...safe, NODE_ENV: 'production', DEPLOY_ENV: 'production', MAILER: 'resend', RESEND_API_KEY: 'present' },
+    argv: [],
+  })).toBe('deploy-env-production')
+  expect(decideDemoSeed({
+    env: { ...safe, NODE_ENV: 'production', DEPLOY_ENV: 'preview' },
+    argv: [],
+  })).toBeNull()
+})

@@ -25,14 +25,14 @@ Set these names in the preview environment. Values stay in Coolify.
 | `MAPS_API_KEY` | Only when `MAPS` is `google` |
 | `MAPS_EMBED_KEY` | No. Optional with either `MAPS` value. Restrict the key to the Maps Embed API and this environment's origin. |
 | `FLIGHT_STATUS` | No. Default `none`. Preview stays on `none`. The airport code and the page address are set only for the live source. See [Flight status](flight-status.md). |
-| `INVOICING` | No. `none` or `current`. Default `none`, so the process does not call the current tool. |
+| `INVOICING` | No. `none`, `fake`, or `current`. Default `none`, so the process does not call the current tool. Preview may set `fake` for the rehearsal. Production refuses `fake`. |
 | `INVOICING_SECRET_KEY` | When `INVOICING` is not `none`. 32 bytes, base64. Env only. |
 | `SENTRY_DSN` | No |
 | `SENTRY_RELEASE` | No |
 | `HOST` | No |
 | `PORT` | No |
 
-`DATABASE_MIGRATE_URL` is not an app variable. Do not put it on the container.
+`DATABASE_MIGRATE_URL` is not an app variable. Do not put it on the container. Boot refuses to start when it is set.
 
 Every name in the table is runtime only. In Coolify, leave "Available at Buildtime" off. The Dockerfile declares no secret `ARG` or `ENV`. `docker build` must not warn `SecretsUsedInArgOrEnv`.
 
@@ -50,13 +50,15 @@ node scripts/assert-image-secrets.mjs --image <image> --values-file <sentinels.t
 
 `<sentinels.txt>` is one value per line, at least 8 characters, and is not committed. Omit `--values-file` to check names only.
 
-Preview sets `DEPLOY_ENV` to `preview` (ADR-0043), and `MAILER` to `resend`, `RESEND_API_KEY`, and `MAIL_ALLOWLIST` (ADR-0042). Boot refuses to start when `DEPLOY_ENV` is `preview` and `MAIL_ALLOWLIST` is unset. Only addresses on that list are sent; every other recipient is the console line. `NODE_ENV` stays `production` on preview and on production. Production leaves `DEPLOY_ENV` unset or sets `production`, leaves `MAIL_ALLOWLIST` unset, and sets `MAILER` to `resend` with `RESEND_API_KEY`. A deployment that wants console only sets `ALLOW_CONSOLE_MAILER` to `1` and `MAILER` to `console` (ADR-0037).
+Preview sets `DEPLOY_ENV` to `preview` (ADR-0043), and `MAILER` to `resend`, `RESEND_API_KEY`, and `MAIL_ALLOWLIST` (ADR-0042). Boot refuses to start when `DEPLOY_ENV` is `preview` and `MAIL_ALLOWLIST` is unset. Only addresses on that list are sent; every other recipient is the console line. `NODE_ENV` stays `production` on preview and on production. Production leaves `DEPLOY_ENV` unset or sets `production`, leaves `MAIL_ALLOWLIST` unset, and sets `MAILER` to `resend` with `RESEND_API_KEY`. When `NODE_ENV` is `production` and `DEPLOY_ENV` is not `preview`, boot also refuses `INVOICING=fake` and a `BETTER_AUTH_URL` that uses `http`. An unset `DEPLOY_ENV` counts as production. Preview may keep both. A deployment that wants console only sets `ALLOW_CONSOLE_MAILER` to `1` and `MAILER` to `console` (ADR-0037).
 
 `TRUSTED_PROXIES` is required wherever `NODE_ENV` is `production`, so preview and production both set it before the new container starts (ADR-0072). Boot refuses to start when it is missing or an entry is invalid. The value stays in the environment, not in the repo.
 
 Run one app instance. The sign-in limit, the invitation-accept limit, and the password-reset mail limit are counters in that process's memory. They are empty after a restart and are not shared with a second instance. A second instance needs a shared store and a new decision (ADR-0072).
 
 ## Demo seed
+
+The demo seed never runs against production.
 
 The image has no `scripts/` and does not run the seed. Run it from a local checkout of `develop`, the same way as migrations.
 

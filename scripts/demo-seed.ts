@@ -2,9 +2,11 @@
  * Operator command. Fills the database the app is already using with one
  * fictional demo Tenant, or replaces that Tenant when it is already there.
  *
- * Refuses before any connection unless DEMO_SEED is exactly 1 and the
- * process cannot send real mail. The password is DEMO_SEED_PASSWORD when
- * that variable is non-blank, and it is not printed. Otherwise a password
+ * Refuses before any connection unless DEMO_SEED is exactly 1, the
+ * process is not production (NODE_ENV=production unless DEPLOY_ENV is
+ * preview), and it cannot send real mail. The password is
+ * DEMO_SEED_PASSWORD when that variable is non-blank, and it is not
+ * printed. Otherwise a password
  * is generated and printed once, on stdout, after the seed has committed.
  * It is never an argument. An optional operating area comes from
  * DEMO_SEED_AREA_NAME, DEMO_SEED_AREA_LAT, DEMO_SEED_AREA_LNG, and
@@ -19,6 +21,7 @@ import { passwordLengthLimits, passwordLengthRule } from '../shared/index'
 
 const guardEnvSchema = z.object({
   DEMO_SEED: z.string().optional(),
+  NODE_ENV: z.string().optional(),
   DEPLOY_ENV: z.string().optional(),
   MAILER: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
@@ -32,6 +35,7 @@ const databaseEnvSchema = z.object({
 async function main(): Promise<void> {
   const guardEnv = guardEnvSchema.parse({
     DEMO_SEED: process.env.DEMO_SEED,
+    NODE_ENV: process.env.NODE_ENV,
     DEPLOY_ENV: process.env.DEPLOY_ENV,
     MAILER: process.env.MAILER,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
