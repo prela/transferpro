@@ -524,6 +524,12 @@ test('the office picks a vehicle class, sees it on the Ride, and clears an archi
   const day = operationalDay(page)
   await dialog.getByLabel('Vrijeme preuzimanja').fill(`${day}T12:00`)
   await dialog.getByLabel('Ime gosta').fill('Ana Klasa')
+  // Both places are outside a price zone. That is said beside the price, and it is not an error.
+  const noPrice = 'Cjenik nema cijenu. Ni polazište ni odredište nisu u cjenovnoj zoni.'
+  await expect(dialog.getByText(noPrice)).toBeVisible()
+  await expect(dialog.locator('#transfer-price-suggestion')).not.toHaveAttribute('role', 'alert')
+  await expect(dialog.getByLabel('Cijena (EUR)')).toHaveValue('')
+  await expect(dialog.getByRole('button', { name: 'Primijeni', exact: true })).toHaveCount(0)
   await dialog.getByLabel('Cijena (EUR)').fill('18')
   await chooseOption(page, dialog.getByRole('combobox', { name: 'Plaćanje' }), 'Gotovina')
   await chooseOption(page, dialog.getByRole('combobox', { name: 'Klasa vozila' }), 'Sedan')

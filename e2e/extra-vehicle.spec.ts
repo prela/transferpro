@@ -68,10 +68,20 @@ test('the detail adds an extra vehicle and an extra vehicle offers no duplicate'
   await page.getByRole('button', { name: 'Više', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: 'Dupliciraj', exact: true })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Povratni transfer', exact: true })).toBeVisible()
+  const lookups: string[] = []
+  const onLookup = (request: { url: () => string }) => {
+    if (request.url().includes('/api/price-lookup'))
+      lookups.push(request.url())
+  }
+  page.on('request', onLookup)
   await page.getByRole('menuitem', { name: 'Dodatno vozilo', exact: true }).click()
 
   const form = page.getByRole('region', { name: 'Dodatno vozilo' })
   await expect(form.getByRole('heading', { name: 'Dodatno vozilo' })).toBeVisible()
+  // An extra vehicle is Price 0. The form does not ask for a suggestion.
+  await page.evaluate(() => new Promise<void>(resolve => window.setTimeout(resolve, 500)))
+  expect(lookups).toEqual([])
+  page.off('request', onLookup)
   await expect(form.getByRole('button', { name: 'Polazište', exact: true })).toContainText('Polazak Vozilo')
   await expect(form.getByRole('button', { name: 'Odredište', exact: true })).toContainText('Dolazak Vozilo')
   await expect(form.getByLabel('Ime gosta')).toHaveValue('Ana Grupno')
@@ -80,6 +90,8 @@ test('the detail adds an extra vehicle and an extra vehicle offers no duplicate'
   await expect(form.getByLabel('Putnici')).toHaveValue('')
   await expect(form.getByLabel('Naručeno putnika (grupa)')).toHaveValue('4')
   await expect(form.getByLabel('Cijena (EUR)')).toHaveCount(0)
+  await expect(form.getByText('Cjenik nema cijenu')).toHaveCount(0)
+  await expect(form.getByRole('button', { name: 'Primijeni', exact: true })).toHaveCount(0)
   await expect(form.getByRole('combobox', { name: 'Plaćanje' })).toContainText('Račun agenciji')
   await expect(form.getByLabel('Broj leta')).toHaveValue('OU384')
   await expect(form.getByLabel('Tabla')).toHaveValue('ANA')
@@ -125,6 +137,24 @@ test('the detail adds an extra vehicle and an extra vehicle offers no duplicate'
   await expect(page.getByRole('menuitem', { name: 'Dodatno vozilo', exact: true })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Dupliciraj', exact: true })).toHaveCount(0)
   await expect(page.getByRole('menuitem', { name: 'Povratni transfer', exact: true })).toHaveCount(0)
+  // Correcting the extra vehicle is not a new one. It still has no suggestion.
+  const correctionLookups: string[] = []
+  const onCorrectionLookup = (request: { url: () => string }) => {
+    if (request.url().includes('/api/price-lookup'))
+      correctionLookups.push(request.url())
+  }
+  page.on('request', onCorrectionLookup)
+  await page.getByRole('menuitem', { name: 'Ispravi transfer', exact: true }).click()
+  const correcting = page.getByRole('region', { name: 'Ispravi ovaj transfer' })
+    .or(page.getByRole('dialog', { name: 'Ispravi ovaj transfer' }))
+  await expect(correcting.getByRole('heading', { name: 'Ispravi ovaj transfer' })).toBeVisible()
+  await page.evaluate(() => new Promise<void>(resolve => window.setTimeout(resolve, 500)))
+  expect(correctionLookups).toEqual([])
+  page.off('request', onCorrectionLookup)
+  await expect(correcting.getByText('Cjenik nema cijenu')).toHaveCount(0)
+  await expect(correcting.getByRole('button', { name: 'Primijeni', exact: true })).toHaveCount(0)
+  await correcting.getByRole('button', { name: 'Odustani', exact: true }).click()
+  await expect(correcting).toBeHidden()
 })
 
 test('an extra vehicle saves blank luggage and child seats as none and still requires passengers', async ({ page }) => {

@@ -1,8 +1,8 @@
 import type { InjectionKey } from 'vue'
-import type { Client, ClientKind, DisplayLocale, Driver, LocationKind, LocationPlace, OfficeLocation, PaymentMethod, RecordedCreate, TransferDayRide, TransferDraftFields, TransferPrefill, VehicleClass } from '../../shared'
+import type { Client, ClientKind, DisplayLocale, Driver, LocationKind, LocationPlace, OfficeLocation, PaymentMethod, PriceSuggestionView, RecordedCreate, TransferDayRide, TransferDraftFields, TransferPrefill, VehicleClass } from '../../shared'
 import { inject } from 'vue'
 import { z } from 'zod'
-import { applyTransferDraftEvent, childSeatCountError, clientKindError, clientNameError, clientReferenceError, clientSchema, correctedTransferResultSchema, flightNumberError, groupPassengerCountError, guestNameError, instantFromWallClock, locationKindError, locationLabel, locationNameError, luggageCountError, noteError, officeLocationSchema, operationalDateInTimeZone, optionalCountFromInput, passengerCountError, pickupAtError, priceError, priceFromInput, recallTransferDraft, recordedCreateSchema, rememberTransferDraft, sameLocationError, suggestedPickupWall, tablaError, transferEntryKey, wallClockInTimeZone } from '../../shared'
+import { applyTransferDraftEvent, childSeatCountError, clientKindError, clientNameError, clientReferenceError, clientSchema, correctedTransferResultSchema, flightNumberError, groupPassengerCountError, guestNameError, instantFromWallClock, invoiceLocksTransfer, locationKindError, locationLabel, locationNameError, luggageCountError, noteError, officeLocationSchema, operationalDateInTimeZone, optionalCountFromInput, passengerCountError, pickupAtError, priceAfterApply, priceError, priceFromInput, priceLookupSchema, priceSuggestionView, priceZoneListSchema, recallTransferDraft, recordedCreateSchema, rememberTransferDraft, sameLocationError, suggestedPickupWall, tablaError, transferEntryKey, wallClockInTimeZone } from '../../shared'
 import { useWorkOrderPresenter } from '../composables/kept-work-orders'
 import { errorCode, httpStatus } from '../transfer-day-http'
 import { driverDisplayName } from '../transfer-day-labels'
@@ -126,6 +126,20 @@ export function useTransferForm(options: {
   const clientReference = ref('')
   const flight = ref('')
   const price = ref('')
+  /**
+   * The suggestion beside the price. It is not a draft field and it is not
+   * sent. Apply is the only way it reaches `price`. An extra vehicle stays
+   * hidden. A locking invoice keeps the text and drops the action.
+   */
+  const priceSuggestion = ref<PriceSuggestionView>({ kind: 'hidden' })
+  const priceLocked = ref(false)
+  /**
+   * A correction clears `mainTransferId`, because the save is not a new
+   * extra vehicle. The Ride is still one, and an extra vehicle has no
+   * suggestion. The price field stays as the correction already shows it.
+   */
+  const correctingExtraVehicle = ref(false)
+  let suggestionGeneration = 0
   const payment = ref<PaymentMethod | undefined>()
   const airportMark = ref(false)
   const luggage = ref('0')
@@ -482,6 +496,67 @@ export function useTransferForm(options: {
     return options.locale() === 'hr' ? amount.replace('.', ',') : amount
   }
 
+  /** Drops a suggestion that belonged to the previous start, end, or class. */
+  function clearPriceSuggestion() {
+    suggestionGeneration += 1
+    priceSuggestion.value = { kind: 'hidden' }
+  }
+
+  /**
+   * Asks the price list. A miss is shown and is not an error. The price
+   * field is not written here, on a create or a correction.
+   */
+  async function refreshPriceSuggestion() {
+    // The correction form can open during render. The lookup waits until
+    // the browser, where the session cookie is the one the office holds.
+    if (import.meta.server)
+      return
+    const generation = ++suggestionGeneration
+    const start = idOrNull(startLocationId.value)
+    const end = idOrNull(endLocationId.value)
+    if (extraVehicle.value || correctingExtraVehicle.value || formMode.value === null || start === null || end === null) {
+      priceSuggestion.value = { kind: 'hidden' }
+      return
+    }
+    const chosenClassId = idOrNull(vehicleClassId.value)
+    try {
+      const query: { startLocationId: string, endLocationId: string, vehicleClassId?: string } = {
+        startLocationId: start,
+        endLocationId: end,
+      }
+      if (chosenClassId !== null)
+        query.vehicleClassId = chosenClassId
+      const [lookupRaw, zonesRaw] = await Promise.all([
+        $fetch('/api/price-lookup', { query }),
+        $fetch('/api/price-zones'),
+      ])
+      if (generation !== suggestionGeneration)
+        return
+      priceSuggestion.value = priceSuggestionView({
+        extraVehicle: false,
+        priceLocked: priceLocked.value,
+        lookup: priceLookupSchema.parse(lookupRaw),
+        vehicleClassId: chosenClassId,
+        zones: priceZoneListSchema.parse(zonesRaw).priceZones,
+        classes: options.vehicleClasses(),
+      })
+    }
+    catch {
+      if (generation !== suggestionGeneration)
+        return
+      priceSuggestion.value = { kind: 'hidden' }
+    }
+  }
+
+  function applyPriceSuggestion() {
+    price.value = priceAfterApply(price.value, priceSuggestion.value, priceForForm)
+  }
+
+  const suggestedAmountLabel = computed(() => {
+    const view = priceSuggestion.value
+    return view.kind === 'hit' ? priceForForm(view.amount) : ''
+  })
+
   function idOrNull(value: string | undefined): string | null {
     return value !== undefined && z.uuid().safeParse(value).success ? value : null
   }
@@ -608,6 +683,9 @@ export function useTransferForm(options: {
     if (options.persistDraft && import.meta.client)
       applyTransferDraftEvent(localStorage, options.userId(), options.tenantId(), event)
     formMode.value = null
+    priceLocked.value = false
+    correctingExtraVehicle.value = false
+    clearPriceSuggestion()
     editingTransferId.value = null
     editingRideId.value = null
     editingVersion.value = null
@@ -639,6 +717,9 @@ export function useTransferForm(options: {
 
   function openAdd() {
     clearFieldErrors()
+    priceLocked.value = false
+    correctingExtraVehicle.value = false
+    clearPriceSuggestion()
     formErrorKey.value = null
     alreadySaved.value = false
     heldCreate = null
@@ -706,6 +787,9 @@ export function useTransferForm(options: {
     link?: { mainTransferId: string, mainVersion: number, groupPassengers: string | null },
   ) {
     clearFieldErrors()
+    priceLocked.value = false
+    correctingExtraVehicle.value = false
+    clearPriceSuggestion()
     formErrorKey.value = null
     refusalOpen.value = false
     alreadySaved.value = false
@@ -767,6 +851,9 @@ export function useTransferForm(options: {
    */
   function openCorrect(ride: TransferDayRide) {
     clearFieldErrors()
+    priceLocked.value = ride.invoice !== null && invoiceLocksTransfer(ride.invoice.state)
+    correctingExtraVehicle.value = ride.mainTransferId !== null
+    clearPriceSuggestion()
     formErrorKey.value = null
     refusalOpen.value = false
     editingTransferId.value = ride.transferId
@@ -1030,6 +1117,29 @@ export function useTransferForm(options: {
     vehicleClassErrorKey.value = null
   })
 
+  // The lookup follows the start, the end, and the class. It does not
+  // write the price. Apply is the only assignment from the suggestion.
+  watch(
+    () => [
+      formMode.value,
+      extraVehicle.value,
+      correctingExtraVehicle.value,
+      priceLocked.value,
+      startLocationId.value,
+      endLocationId.value,
+      vehicleClassId.value,
+    ] as const,
+    () => {
+      void refreshPriceSuggestion()
+    },
+  )
+
+  // Hydration keeps the values the server already set, so the watch does
+  // not run again. A correction opened during render still has to ask.
+  onMounted(() => {
+    void refreshPriceSuggestion()
+  })
+
   watch(
     () => options.persistDraft && formMode.value === 'add' ? currentDraft() : null,
     (draft) => {
@@ -1072,6 +1182,9 @@ export function useTransferForm(options: {
     clientReference,
     flight,
     price,
+    priceSuggestion,
+    suggestedAmountLabel,
+    applyPriceSuggestion,
     payment,
     extraVehicle,
     asksGroupCount,

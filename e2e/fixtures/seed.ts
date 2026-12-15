@@ -273,6 +273,17 @@ export interface SeededV1Day {
   readonly end: { readonly id: string, readonly name: string, readonly placeRef: string }
   readonly client: { readonly id: string, readonly name: string, readonly contactName: string, readonly note: string }
   readonly partner: { readonly id: string, readonly name: string }
+  /**
+   * One class and one reverse row for the seeded start and end.
+   * The amount is one vehicle. The row runs from the end zone to the
+   * start zone, so the journey uses the reverse row.
+   */
+  readonly priceList: {
+    readonly className: string
+    readonly startZoneName: string
+    readonly endZoneName: string
+    readonly amount: string
+  }
 }
 
 /**
@@ -382,6 +393,36 @@ export async function seedV1Day(label: string): Promise<SeededV1Day> {
       [tenant.tenantId, partnerName],
     )
     ids.partner = partner.rows[0]?.id ?? ''
+    // The journey is start to end. The only row is end to start, so the
+    // suggestion says the reverse row was used. One vehicle, 80.00 EUR.
+    const vehicleClass = await client.query<{ id: string }>(
+      `insert into app.vehicle_classes (tenant_id, name) values ($1, 'Karavan') returning id`,
+      [tenant.tenantId],
+    )
+    const classId = vehicleClass.rows[0]?.id
+    const startZone = await client.query<{ id: string }>(
+      `insert into app.price_zones (tenant_id, name) values ($1, 'Zona polaska') returning id`,
+      [tenant.tenantId],
+    )
+    const endZone = await client.query<{ id: string }>(
+      `insert into app.price_zones (tenant_id, name) values ($1, 'Zona hotela') returning id`,
+      [tenant.tenantId],
+    )
+    const startZoneId = startZone.rows[0]?.id
+    const endZoneId = endZone.rows[0]?.id
+    if (classId === undefined || startZoneId === undefined || endZoneId === undefined)
+      throw new Error('The v1 day price list was not seeded.')
+    await client.query(
+      `insert into app.price_zone_membership (tenant_id, zone_id, location_id)
+       values ($1, $2, $3), ($1, $4, $5)`,
+      [tenant.tenantId, startZoneId, ids.start, endZoneId, ids.end],
+    )
+    await client.query(
+      `insert into app.price_rows (
+         tenant_id, from_zone_id, to_zone_id, vehicle_class_id, amount, currency
+       ) values ($1, $2, $3, $4, 80.00, 'EUR')`,
+      [tenant.tenantId, endZoneId, startZoneId, classId],
+    )
   })
   if (ids.vehicles.includes('') || ids.start === '' || ids.end === '' || ids.client === '' || ids.partner === '')
     throw new Error('The v1 day catalog was not seeded.')
@@ -400,6 +441,12 @@ export async function seedV1Day(label: string): Promise<SeededV1Day> {
     end: { id: ids.end, name: endName, placeRef: endRef },
     client: { id: ids.client, name: clientName, contactName, note },
     partner: { id: ids.partner, name: partnerName },
+    priceList: {
+      className: 'Karavan',
+      startZoneName: 'Zona polaska',
+      endZoneName: 'Zona hotela',
+      amount: '80.00',
+    },
   }
 }
 

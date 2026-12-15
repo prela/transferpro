@@ -73,6 +73,8 @@ export { parseAddPriceZoneLocation, parseChangePriceRowAmount, parseCreatePriceR
 export type { PriceLookup, PriceLookupQuery, PriceRow, PriceRowList, PriceZone, PriceZoneList, VehicleClass, VehicleClassList } from './price-list'
 export { compareCatalogName, priceListFailureKey, priceRowLines, zoneALocationLeaves } from './price-list-view'
 export type { PriceListFailureKey, PriceListZoneMembership, PriceRowLine, PriceRowSource } from './price-list-view'
+export { priceAfterApply, priceSuggestionView } from './price-suggestion'
+export type { PriceSuggestionView } from './price-suggestion'
 export { includeArchivedQuerySchema, parseIncludeArchivedQuery, QueryParamError } from './query'
 export { resetPasswordLink, resetTokenFromLink } from './reset-link'
 export { ASSIGNMENT_REFUSED_STATES, AssignRideInputError, assignRideSchema, assignTransitionAllowed, parseAssignRide, parseChangeRideVehicle, parseClearRide, parseReassignRide, parseRosterVehicleRead, RIDE_ASSIGNMENT_FIELDS, RIDE_VEHICLE_CHANGE_FIELDS, rideAssignmentFieldSchema, rideChangeAllowed, RideCommandInputError, rideVehicleChangeFieldSchema, rosterVehicleSuggestionSchema } from './ride-assignment'

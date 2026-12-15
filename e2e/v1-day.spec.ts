@@ -22,7 +22,7 @@ import { chooseOption, hydrated, openNewTransfer, signIn, signOut, useTheme } fr
  */
 
 const zone = 'Europe/Zagreb'
-const typedPrice = 80
+const typedPrice = 90
 const flightNumber = 'ZZ 100'
 const expectedArrival = '2026-06-15T10:00:00.000Z'
 const mainGuest = 'Iva Proba'
@@ -75,6 +75,8 @@ function copy(locale: Locale) {
       pickup: 'Vrijeme preuzimanja',
       guest: 'Ime gosta',
       price: 'Cijena (EUR)',
+      vehicleClass: 'Klasa vozila',
+      applySuggestion: 'Primijeni',
       payment: 'Plaćanje',
       paymentValue: 'Račun agenciji',
       cash: 'Gotovina',
@@ -104,7 +106,8 @@ function copy(locale: Locale) {
       correctTitle: 'Ispravi ovaj transfer',
       saveCorrection: 'Spremi ispravak',
       invoiced: 'Ovaj transfer već ima račun.',
-      priceShown: '80,00',
+      priceShown: '90,00',
+      suggestionShown: '80,00',
       ridesTab: 'Vožnje',
       doneState: 'Obavljeno',
       alarm: 'Nedodijeljeno < 4 h',
@@ -138,6 +141,8 @@ function copy(locale: Locale) {
     pickup: 'Pickup time',
     guest: 'Guest name',
     price: 'Price (EUR)',
+    vehicleClass: 'Vehicle class',
+    applySuggestion: 'Apply',
     payment: 'Payment',
     paymentValue: 'Invoice to agency',
     cash: 'Cash',
@@ -167,7 +172,8 @@ function copy(locale: Locale) {
     correctTitle: 'Correct this transfer',
     saveCorrection: 'Save correction',
     invoiced: 'This transfer already has an invoice.',
-    priceShown: '80.00',
+    priceShown: '90.00',
+    suggestionShown: '80.00',
     ridesTab: 'Rides',
     doneState: 'Done',
     alarm: 'Unassigned < 4 h',
@@ -277,6 +283,78 @@ async function markInvoiceSent(transferId: string): Promise<void> {
     )
     if (updated.rowCount !== 1)
       throw new Error('The invoice was not marked sent.')
+  })
+}
+
+async function correctListedPrice(page: Page, locale: Locale, next: string) {
+  const text = copy(locale)
+  const detail = page.locator('#ride-detail')
+  await detail.getByRole('button', { name: text.more, exact: true }).click()
+  await page.getByRole('menuitem', { name: text.correct, exact: true }).click()
+  const correcting = page.getByRole('region', { name: text.correctTitle, exact: true })
+    .or(page.getByRole('dialog', { name: text.correctTitle, exact: true }))
+  await correcting.getByLabel(text.price).fill(next)
+  await correcting.getByRole('button', { name: text.saveCorrection, exact: true }).click()
+  await expect(correcting).toBeHidden()
+}
+
+async function priceCorrection(tenantId: string, transferId: string): Promise<{ fields: string[] }> {
+  return withOwner(async (client) => {
+    const found = await client.query<{ data: { fields: string[] } }>(
+      `select data
+       from app.audit_entry
+       where tenant_id = $1
+         and action = 'transfer.corrected'
+         and data->>'transferId' = $2
+       order by occurred_at desc
+       limit 1`,
+      [tenantId, transferId],
+    )
+    const data = found.rows[0]?.data
+    if (data === undefined)
+      throw new Error('The price correction was not audited.')
+    return data
+  })
+}
+
+async function storedPrices(tenantId: string): Promise<{ id: string, price: string }[]> {
+  return withOwner(async (client) => {
+    const found = await client.query<{ id: string, price: string }>(
+      `select id, price::text as price
+       from app.transfers
+       where tenant_id = $1
+       order by id`,
+      [tenantId],
+    )
+    return found.rows
+  })
+}
+
+/**
+ * A later change of the row, the zone, and the class. Stored Prices stay.
+ * The row is changed and then archived. Zones have no archive, so a rename
+ * is the change. The class is archived.
+ */
+async function disturbPriceList(tenantId: string): Promise<void> {
+  await withOwner(async (client) => {
+    const amount = await client.query(
+      `update app.price_rows set amount = 120.00 where tenant_id = $1 and archived_at is null`,
+      [tenantId],
+    )
+    const archivedRow = await client.query(
+      `update app.price_rows set archived_at = now() where tenant_id = $1 and archived_at is null`,
+      [tenantId],
+    )
+    const zone = await client.query(
+      `update app.price_zones set name = name || ' izmijenjeno' where tenant_id = $1`,
+      [tenantId],
+    )
+    const archivedClass = await client.query(
+      `update app.vehicle_classes set archived_at = now() where tenant_id = $1 and archived_at is null`,
+      [tenantId],
+    )
+    if (amount.rowCount !== 1 || archivedRow.rowCount !== 1 || zone.rowCount !== 2 || archivedClass.rowCount !== 1)
+      throw new Error('The price list was not changed.')
   })
 }
 
@@ -398,7 +476,20 @@ async function openBoard(page: Page, day: string) {
   await expect(page.locator('#transfer-day')).toHaveValue(day)
 }
 
-async function recordOnForm(page: Page, locale: Locale, guest: string, at: Date, payment: 'invoice' | 'cash') {
+function suggestionSentence(locale: Locale, list: SeededV1Day['priceList']): string {
+  const amount = locale === 'hr' ? '80,00' : '80.00'
+  const reverse = locale === 'hr' ? '(obratni red)' : '(reverse row)'
+  return `${list.startZoneName} → ${list.endZoneName}, ${list.className}: ${amount} EUR ${reverse}`
+}
+
+async function recordOnForm(
+  page: Page,
+  locale: Locale,
+  guest: string,
+  at: Date,
+  payment: 'invoice' | 'cash',
+  suggestion?: { className: string, sentence: string },
+) {
   const text = copy(locale)
   await openNewTransfer(page)
   // Beside the board the form is a region. A narrower office opens it as a dialog.
@@ -411,7 +502,20 @@ async function recordOnForm(page: Page, locale: Locale, guest: string, at: Date,
   await chooseOption(page, dialog.getByRole('button', { name: text.end, exact: true }), 'Hotel Proba')
   await dialog.getByLabel(text.pickup).fill(wallClockInTimeZone(zone, at))
   await dialog.getByLabel(text.guest).fill(guest)
-  await dialog.getByLabel(text.price).fill(String(payment === 'invoice' ? typedPrice : 18))
+  if (suggestion) {
+    // The field stays empty until Apply. The sentence names the reverse row.
+    await expect(dialog.getByLabel(text.price)).toHaveValue('')
+    await chooseOption(page, dialog.getByRole('combobox', { name: text.vehicleClass }), suggestion.className)
+    await expect(dialog.getByText(suggestion.sentence)).toBeVisible()
+    await expect(dialog.getByLabel(text.price)).toHaveValue('')
+    await page.mouse.move(0, 0)
+    await expectNoAxeViolations(page)
+    await dialog.getByRole('button', { name: text.applySuggestion, exact: true }).click()
+    await expect(dialog.getByLabel(text.price)).toHaveValue(text.suggestionShown)
+  }
+  else {
+    await dialog.getByLabel(text.price).fill('18')
+  }
   await chooseOption(page, dialog.getByRole('combobox', { name: text.payment }), payment === 'invoice' ? text.paymentValue : text.cash)
   if (payment === 'invoice') {
     const more = dialog.getByRole('button', { name: text.more, exact: true })
@@ -538,8 +642,21 @@ async function walkDay(page: Page, browser: Browser, locale: Locale, theme: Them
   await expectNoAxeViolations(page)
 
   await openBoard(page, times.day)
-  const rideId = await recordOnForm(page, locale, mainGuest, times.main, 'invoice')
+  const rideId = await recordOnForm(page, locale, mainGuest, times.main, 'invoice', {
+    className: world.priceList.className,
+    sentence: suggestionSentence(locale, world.priceList),
+  })
   const transferId = await transferIdOf(rideId)
+  // Apply wrote 80. Changing it is a correction whose audit names `price` and not the amount.
+  await correctListedPrice(page, locale, '90')
+  const audited = await priceCorrection(world.tenant.tenantId, transferId)
+  expect(audited.fields).toEqual(['price'])
+  expect(JSON.stringify(audited)).not.toContain('90.00')
+  expect(JSON.stringify(audited)).not.toContain('90,00')
+  // A saved correction closes the detail and drops ?ride=. Open that Ride
+  // again so the reload below still lands on it.
+  await page.goto(`/transfers?day=${times.day}&ride=${rideId}`)
+  await hydrated(page)
   // The form does not type an arrival. The row is what the detail shows.
   await storeExpectedArrival(rideId)
   await page.reload()
@@ -655,7 +772,9 @@ async function walkDay(page: Page, browser: Browser, locale: Locale, theme: Them
     await page.getByRole('menuitem', { name: text.correct, exact: true }).click()
     const correcting = page.getByRole('region', { name: text.correctTitle, exact: true })
       .or(page.getByRole('dialog', { name: text.correctTitle, exact: true }))
-    await correcting.getByLabel(text.price).fill('90')
+    await expect(correcting.getByText(suggestionSentence(locale, world.priceList))).toBeVisible()
+    await expect(correcting.getByRole('button', { name: text.applySuggestion, exact: true })).toHaveCount(0)
+    await correcting.getByLabel(text.price).fill('100')
     await correcting.getByRole('button', { name: text.saveCorrection, exact: true }).click()
     await expect(correcting.getByText(text.invoiced)).toBeVisible()
     expect(Number(await storedPrice(transferId))).toBe(typedPrice)
@@ -796,4 +915,8 @@ async function walkDay(page: Page, browser: Browser, locale: Locale, theme: Them
   }
   expect(providers).toEqual([])
   expect(driverProviders).toEqual([])
+  const prices = await storedPrices(world.tenant.tenantId)
+  expect(prices.length).toBeGreaterThan(1)
+  await disturbPriceList(world.tenant.tenantId)
+  expect(await storedPrices(world.tenant.tenantId)).toEqual(prices)
 }

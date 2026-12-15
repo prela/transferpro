@@ -834,6 +834,17 @@
     "tabla": "Meet sign",
     "flight": "Flight number",
     "price": "Price (EUR)",
+    "applySuggestion": "Apply",
+    "suggestion": "{start} → {end}, {vehicleClass}: {amount} EUR",
+    "suggestionReverse": "{start} → {end}, {vehicleClass}: {amount} EUR (reverse row)",
+    "suggestionNone": "The price list has no price.",
+    "suggestionReasons": {
+      "start_without_zone": "The start is not in a price zone.",
+      "end_without_zone": "The end is not in a price zone.",
+      "both_without_zone": "Neither place is in a price zone.",
+      "no_class": "No vehicle class is chosen.",
+      "no_row": "There is no price for this route and class."
+    },
     "payment": "Payment",
     "choosePayment": "Choose how it will be paid",
     "airport": "Airport pickup",

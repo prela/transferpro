@@ -33,6 +33,9 @@ const {
   clientReference,
   flight,
   price,
+  priceSuggestion,
+  suggestedAmountLabel,
+  applyPriceSuggestion,
   payment,
   extraVehicle,
   asksGroupCount,
@@ -100,6 +103,25 @@ const { t } = useI18n()
  * the save body is the Transfer, and this text is not one of its fields.
  * Changing the Client changes the note. No note, and no chosen Client, show nothing.
  */
+/**
+ * The sentence beside the price. A miss names the reason and is not an
+ * error. A hit names the two zones, the class, and the amount, and says
+ * when the reverse row was used.
+ */
+const priceSuggestionText = computed(() => {
+  const view = priceSuggestion.value
+  if (view.kind === 'hidden')
+    return ''
+  if (view.kind === 'miss')
+    return `${t('transfers.suggestionNone')} ${t(`transfers.suggestionReasons.${view.reason}`)}`
+  return t(view.direction === 'reverse' ? 'transfers.suggestionReverse' : 'transfers.suggestion', {
+    start: view.startZoneName,
+    end: view.endZoneName,
+    vehicleClass: view.className,
+    amount: suggestedAmountLabel.value,
+  })
+})
+
 const clientOfficeNote = computed(() => {
   const id = clientId.value
   if (!id)
@@ -803,7 +825,28 @@ watch(placeTarget, () => {
           inputmode="decimal"
           autocomplete="off"
           class="w-full tabular-nums"
+          :aria-describedby="priceSuggestion.kind === 'hidden' ? undefined : 'transfer-price-suggestion'"
         />
+        <p
+          v-if="priceSuggestion.kind !== 'hidden'"
+          id="transfer-price-suggestion"
+          class="mt-1 text-sm text-muted"
+        >
+          {{ priceSuggestionText }}
+        </p>
+        <UButton
+          v-if="priceSuggestion.kind === 'hit' && priceSuggestion.canApply"
+          type="button"
+          color="neutral"
+          variant="outline"
+          :size="controlSize"
+          class="mt-2"
+          :class="controlClass"
+          :disabled="pending"
+          @click="applyPriceSuggestion"
+        >
+          {{ t('transfers.applySuggestion') }}
+        </UButton>
         <template #error="{ error }">
           <span role="alert">{{ error }}</span>
         </template>

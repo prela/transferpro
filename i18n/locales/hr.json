@@ -834,6 +834,17 @@
     "tabla": "Tabla",
     "flight": "Broj leta",
     "price": "Cijena (EUR)",
+    "applySuggestion": "Primijeni",
+    "suggestion": "{start} → {end}, {vehicleClass}: {amount} EUR",
+    "suggestionReverse": "{start} → {end}, {vehicleClass}: {amount} EUR (obratni red)",
+    "suggestionNone": "Cjenik nema cijenu.",
+    "suggestionReasons": {
+      "start_without_zone": "Polazište nije u cjenovnoj zoni.",
+      "end_without_zone": "Odredište nije u cjenovnoj zoni.",
+      "both_without_zone": "Ni polazište ni odredište nisu u cjenovnoj zoni.",
+      "no_class": "Klasa vozila nije odabrana.",
+      "no_row": "Za ovu relaciju i klasu nema cijene."
+    },
     "payment": "Plaćanje",
     "choosePayment": "Odaberite način plaćanja",
     "airport": "Aerodromsko preuzimanje",

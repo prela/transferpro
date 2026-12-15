@@ -354,6 +354,17 @@ it('records a correction by ids and changed field names, and a return to assigne
     data: { ...corrected.data, fields: ['vehicleClassId'] as const },
   }
   expect(auditFactSchema.parse(classOnly)).toEqual(classOnly)
+  // Applying a suggestion and then changing the Price is this field name.
+  // The amount stays off the entry, the same as any other correction.
+  const priceOnly = {
+    ...corrected,
+    data: { ...corrected.data, fields: ['price'] as const },
+  }
+  expect(auditFactSchema.parse(priceOnly)).toEqual(priceOnly)
+  expect(auditFactSchema.safeParse({
+    ...priceOnly,
+    data: { ...priceOnly.data, price: '90.00' },
+  }).success).toBe(false)
   expect(auditFactSchema.safeParse({
     ...classOnly,
     data: { ...classOnly.data, vehicleClassId: 'c4c4c4c4-4444-4444-8444-444444444444' },
