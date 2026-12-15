@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { passwordLengthLimits, passwordLengthRule } from '../../shared'
+import { commonPasswordCode, commonPasswordRule, passwordLengthLimits, passwordLengthRule } from '../../shared'
 import { errorCode, httpStatus } from '../transfer-day-http'
 
 /**
@@ -56,12 +56,15 @@ function clearErrors() {
   signOutFailed.value = false
 }
 
-function lengthMessage(value: string): string {
+function passwordMessage(value: string): string {
   const rule = passwordLengthRule(value, passwordLengthLimits)
   if (rule === 'too-short')
     return t('acceptInvite.passwordTooShort', { min: passwordLengthLimits.minPasswordLength })
   if (rule === 'too-long')
     return t('acceptInvite.passwordTooLong', { max: passwordLengthLimits.maxPasswordLength })
+  // The length rule stays. A password that fits and is common is refused here.
+  if (commonPasswordRule(value) === 'too-common')
+    return t('acceptInvite.passwordCommon')
   return ''
 }
 
@@ -73,7 +76,7 @@ async function finishSignOut() {
 
 async function submit() {
   clearErrors()
-  passwordError.value = lengthMessage(password.value)
+  passwordError.value = passwordMessage(password.value)
   if (password.value !== confirmPassword.value)
     confirmError.value = t('profile.passwordMismatch')
   const parts = [passwordError.value, confirmError.value].filter(part => part !== '')
@@ -102,8 +105,8 @@ async function submit() {
       invalid.value = true
       return
     }
-    if (code === 'PASSWORD_TOO_SHORT' || code === 'PASSWORD_TOO_LONG') {
-      passwordError.value = lengthMessage(password.value) || t('acceptInvite.passwordRules')
+    if (code === 'PASSWORD_TOO_SHORT' || code === 'PASSWORD_TOO_LONG' || code === commonPasswordCode) {
+      passwordError.value = passwordMessage(password.value) || t('acceptInvite.passwordRules')
       summary.value = passwordError.value
       return
     }

@@ -105,6 +105,7 @@ afterAll(async () => {
     'slice11-reused@example.com',
     'slice11-stranger@example.com',
     'slice11-short@example.com',
+    'slice11-common@example.com',
     'slice11-hidden@example.com',
     'slice11-rollback@example.com',
     'slice11-burst-0@example.com',
@@ -328,6 +329,29 @@ it('uses the auth password limits and still refuses public sign-up', async () =>
   }))
   expect(response.status).not.toBe(200)
   await response.arrayBuffer()
+})
+
+it('refuses a common password on accept and stores nothing', async () => {
+  const email = 'slice11-common@example.com'
+  const common = 'qwertyui'
+  const invited = await invite(email, 'driver')
+  const error = await acceptInvitation(handle, {
+    invitationId: invited.id,
+    name: 'Member',
+    password: common,
+  }, new Headers()).then(() => {
+    throw new Error('accept should have failed')
+  }, (caught: unknown) => caught)
+  expect(error).toMatchObject({ statusCode: 422, message: 'Password is not valid.' })
+  expect((error as Error).message).not.toContain(common)
+  expect(await handle.userIdByEmail(email)).toBeNull()
+
+  const accepted = await acceptInvitation(handle, {
+    invitationId: invited.id,
+    name: 'Member',
+    password: memberPassword,
+  }, new Headers())
+  expect(accepted.cookies.some(part => part.includes('session_token'))).toBe(true)
 })
 
 it('refuses a bad accept body without repeating the id or the email', async () => {

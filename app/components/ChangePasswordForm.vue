@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { passwordLengthLimits, passwordLengthRule } from '../../shared'
+import { commonPasswordCode, commonPasswordRule, passwordLengthLimits, passwordLengthRule } from '../../shared'
 import { sessionShellKey } from '../composables/session-shell'
 import { errorCode, httpStatus } from '../transfer-day-http'
 
@@ -32,20 +32,23 @@ function clearErrors() {
   confirmError.value = ''
 }
 
-function lengthMessage(password: string): string {
+function passwordMessage(password: string): string {
   const rule = passwordLengthRule(password, passwordLengthLimits)
   if (rule === 'too-short')
     return t('acceptInvite.passwordTooShort', { min: passwordLengthLimits.minPasswordLength })
   if (rule === 'too-long')
     return t('acceptInvite.passwordTooLong', { max: passwordLengthLimits.maxPasswordLength })
+  // The length rule stays. A password that fits and is common is refused here.
+  if (commonPasswordRule(password) === 'too-common')
+    return t('acceptInvite.passwordCommon')
   return ''
 }
 
 async function submit() {
   clearErrors()
-  const lengthError = lengthMessage(nextPassword.value)
-  if (lengthError !== '')
-    nextError.value = lengthError
+  const ruleError = passwordMessage(nextPassword.value)
+  if (ruleError !== '')
+    nextError.value = ruleError
   if (nextPassword.value !== confirmPassword.value)
     confirmError.value = t('profile.passwordMismatch')
   const parts = [nextError.value, confirmError.value].filter(part => part !== '')
@@ -90,8 +93,8 @@ async function submit() {
       summary.value = currentError.value
       return
     }
-    if (code === 'PASSWORD_TOO_SHORT' || code === 'PASSWORD_TOO_LONG') {
-      nextError.value = lengthMessage(nextPassword.value) || t('acceptInvite.passwordRules')
+    if (code === 'PASSWORD_TOO_SHORT' || code === 'PASSWORD_TOO_LONG' || code === commonPasswordCode) {
+      nextError.value = passwordMessage(nextPassword.value) || t('acceptInvite.passwordRules')
       summary.value = nextError.value
       return
     }

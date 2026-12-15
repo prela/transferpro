@@ -142,6 +142,7 @@
     "passwordLength": "The password must be at least {min} and at most {max} characters.",
     "passwordTooShort": "The password must be at least {min} characters.",
     "passwordTooLong": "The password must be at most {max} characters.",
+    "passwordCommon": "This password is too common.",
     "passwordRules": "The password does not meet the rules.",
     "limited": "Too many attempts. Wait and try again."
   },

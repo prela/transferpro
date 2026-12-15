@@ -67,3 +67,19 @@ it('refuses a short password before opening a connection', async () => {
     migrateDatabaseUrl: 'postgres://transferpro_owner:pw@127.0.0.1:1/transferpro',
   })).rejects.toThrow('Password must be 8 to 128 characters.')
 })
+
+it('refuses a common password before opening a connection', async () => {
+  const common = 'qwertyui'
+  const error = await createTenant({
+    name: 'Pilot',
+    slug: 'pilot',
+    adminEmail: 'ada@example.com',
+    adminName: 'Ada',
+    password: common,
+    authDatabaseUrl: 'postgres://transferpro_auth:pw@127.0.0.1:1/transferpro',
+    migrateDatabaseUrl: 'postgres://transferpro_owner:pw@127.0.0.1:1/transferpro',
+  }).then(() => null, (caught: unknown) => caught)
+  expect(error).toBeInstanceOf(TenantProvisionError)
+  expect((error as Error).message).toBe('Password is too common.')
+  expect((error as Error).message).not.toContain(common)
+})

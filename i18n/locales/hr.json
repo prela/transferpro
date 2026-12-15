@@ -142,6 +142,7 @@
     "passwordLength": "Lozinka mora imati najmanje {min} i najviše {max} znakova.",
     "passwordTooShort": "Lozinka mora imati najmanje {min} znakova.",
     "passwordTooLong": "Lozinka može imati najviše {max} znakova.",
+    "passwordCommon": "Ova lozinka je prečesta.",
     "passwordRules": "Lozinka ne zadovoljava pravila.",
     "limited": "Previše pokušaja. Pričekajte i pokušajte ponovno."
   },

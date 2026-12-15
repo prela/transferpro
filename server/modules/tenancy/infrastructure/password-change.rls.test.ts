@@ -130,6 +130,35 @@ it('keeps the current browser, ends the other session, and queues one mail', asy
   ]))
 })
 
+it('refuses a common new password and keeps the current one', async () => {
+  const address = 'slice308-common@example.com'
+  await handle.deleteUser(await userId(handle, address) ?? '')
+  const id = await handle.insertInvitedUser({
+    email: address,
+    name: 'Member Change',
+    password: currentPassword,
+  })
+  try {
+    const current = await signIn(handle, currentPassword, address)
+    const common = 'qwertyui'
+    const before = changed.length
+    const response = await changePassword(handle, current.cookie, currentPassword, common)
+    expect(response.status).toBe(400)
+    const body = await response.text()
+    expect(body).toContain('PASSWORD_TOO_COMMON')
+    expect(body).not.toContain(common)
+    expect(body).not.toContain(currentPassword)
+    expect(changed.length).toBe(before)
+    expect(logs.lines().some(line => line.event === 'auth.password_changed' && line.userId === id)).toBe(false)
+    expect(await sessionUser(handle, current.cookie)).toBe(id)
+    expect(await sessionUser(handle, (await signIn(handle, currentPassword, address)).cookie)).toBe(id)
+    await expect(signIn(handle, common, address)).rejects.toThrow()
+  }
+  finally {
+    await handle.deleteUser(id)
+  }
+})
+
 it('still changes the password when the mail fails, and logs send_failed', async () => {
   const failingEmail = 'slice308-fail@example.com'
   await failingHandle.deleteUser(await userId(failingHandle, failingEmail) ?? '')
