@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LocationArchivedError } from '../../modules/locations'
-import { ExtraVehicleCountError, ExtraVehiclePriceError, RideOverlapError, RideUnavailableError, StaleSaveError, TransferNotCorrectableError, TransferNotMainError } from '../../modules/transfers'
+import { ExtraVehicleCountError, ExtraVehiclePriceError, RideOverlapError, RideUnavailableError, StaleSaveError, TransferNotCorrectableError, TransferNotMainError, VehicleClassArchivedError } from '../../modules/transfers'
 import { transferHttpError } from './http'
 
 function thrown(run: () => unknown): unknown {
@@ -14,6 +14,15 @@ function thrown(run: () => unknown): unknown {
 }
 
 describe('transferHttpError', () => {
+  it('returns the archived-class code and does not keep the guest name', () => {
+    const error = thrown(() => transferHttpError(new VehicleClassArchivedError()))
+    expect(error).toMatchObject({
+      statusCode: 409,
+      data: { code: 'vehicle_class_archived' },
+    })
+    expect(JSON.stringify(error)).not.toContain('Ana Anić')
+  })
+
   it('returns the archived-location code and does not keep the guest name', () => {
     const error = thrown(() => transferHttpError(new LocationArchivedError()))
     expect(error).toMatchObject({

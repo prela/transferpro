@@ -1,5 +1,5 @@
-import type { Client, ClientOfficeBrief, DeclineAlert, Driver, LiveRefreshOutcome, OfficeLocation, Partner, PartnerOfficeContact, TransferDayRide, Vehicle } from '../../shared'
-import { claimDayLoad, claimFullLoad, clientListSchema, driverListSchema, isCalendarDate, officeLocationListSchema, operationalDateInTimeZone, partnerListSchema, transferDaySchema, vehicleListSchema } from '../../shared'
+import type { Client, ClientOfficeBrief, DeclineAlert, Driver, LiveRefreshOutcome, OfficeLocation, Partner, PartnerOfficeContact, TransferDayRide, Vehicle, VehicleClass } from '../../shared'
+import { claimDayLoad, claimFullLoad, clientListSchema, driverListSchema, isCalendarDate, officeLocationListSchema, operationalDateInTimeZone, partnerListSchema, transferDaySchema, vehicleClassListSchema, vehicleListSchema } from '../../shared'
 import { useOfficeHomeFeed } from './office-home-feed'
 
 /**
@@ -31,6 +31,9 @@ export function useTransferDayLoad(
   // Archived Partners stay so a Ride already handed to one keeps the name.
   // The picker still offers only Partners that are not archived.
   const partners = ref<Partner[]>([])
+  // Archived classes stay so a Transfer that still names one can show it.
+  // The picker offers only classes that are not archived (ADR-0071).
+  const vehicleClasses = ref<VehicleClass[]>([])
   // Pickup instants of unfinished unassigned Rides, any day. The seven-day
   // note reads the frame's office home snapshot, so Transfers does not
   // send a second office-home request (ADR-0038).
@@ -59,7 +62,7 @@ export function useTransferDayLoad(
 
   async function fetchCatalogs() {
     // Each $fetch is a Promise.all item. Awaiting inside the array would run them one after another.
-    const [clientList, locationList, driverList, vehicleList, partnerList] = await Promise.all([
+    const [clientList, locationList, driverList, vehicleList, partnerList, classList] = await Promise.all([
       $fetch('/api/clients').then(data => clientListSchema.parse(data)),
       fetchOfficeLocations(),
       // Archived Drivers stay in the catalog so a Ride and a decline keep the name.
@@ -71,6 +74,7 @@ export function useTransferDayLoad(
       // Archived Partners stay so a handed-off Ride keeps the name (ADR-0049).
       // The handoff picker still offers only Partners that are not archived.
       $fetch('/api/partners', { query: { includeArchived: 'true' } }).then(data => partnerListSchema.parse(data)),
+      $fetch('/api/vehicle-classes', { query: { includeArchived: 'true' } }).then(data => vehicleClassListSchema.parse(data)),
     ])
     return {
       clients: clientList.clients,
@@ -78,6 +82,7 @@ export function useTransferDayLoad(
       drivers: driverList.drivers,
       vehicles: vehicleList.vehicles,
       partners: partnerList.partners,
+      vehicleClasses: classList.vehicleClasses,
     }
   }
 
@@ -87,6 +92,7 @@ export function useTransferDayLoad(
     drivers.value = catalogs.drivers
     vehicles.value = catalogs.vehicles
     partners.value = catalogs.partners
+    vehicleClasses.value = catalogs.vehicleClasses
   }
 
   async function fetchTransferDay(date: string) {
@@ -229,6 +235,7 @@ export function useTransferDayLoad(
     drivers,
     vehicles,
     partners,
+    vehicleClasses,
     unassignedPickups,
     loading,
     loadError,

@@ -44,6 +44,7 @@ function fields(overrides: Partial<Parameters<typeof rememberTransferDraft>[3]> 
     luggage: '2',
     childSeats: '1',
     note: 'kasni',
+    vehicleClassId: null,
     ...overrides,
   }
 }
@@ -121,6 +122,7 @@ it('stores the booking the form shows and nothing that would identify an email',
     'tabla',
     'tenantId',
     'userId',
+    'vehicleClassId',
   ])
   expect(stored).not.toHaveProperty('email')
   expect(recallTransferDraft(store, USER, TENANT, NOW)?.flight).toBe('OU384')
@@ -214,6 +216,19 @@ it('keeps the entry key across a reload, and keeps the draft after already recor
 })
 
 it('treats a blank new Transfer as nothing to keep, and opens Više only when one of its fields has a value', () => {
+  expect(transferDraftIsBlank(fields({
+    guest: '',
+    price: '',
+    payment: null,
+    flight: '',
+    airportMark: false,
+    tabla: '',
+    clientReference: '',
+    luggage: '0',
+    childSeats: '0',
+    note: '',
+    vehicleClassId: '00000000-0000-4000-8000-000000000006',
+  }))).toBe(false)
   expect(transferDraftIsBlank(fields({
     guest: '  ',
     price: '',

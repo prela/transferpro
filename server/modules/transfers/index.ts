@@ -28,7 +28,9 @@
  * Ride to assigned and keeps the Driver, the Vehicle, and the copied flag.
  * A real change mails the current Driver one work order with status
  * changed, after the booking is saved. A price change mails only while
- * payment is cash. A Ride with no Driver sends nothing.
+ * payment is cash. A vehicle class change does not mail a work order
+ * and does not return an accepted Ride (ADR-0071). A Ride with no
+ * Driver sends nothing.
  * The office can change only the Vehicle, clear the Ride, or reassign it.
  * Each of those mails a work order after the Ride is saved.
  * Removing a member whose role is driver, or changing that role to admin
@@ -82,7 +84,7 @@ export { acceptRide, acceptRideByPhone, AcceptRideInputError, RideDriverChangedE
 export { RideDriverArchivedError, RideNotFoundError, RideNotUnassignedError, RideVehicleArchivedError } from './infrastructure/assign'
 export { assignRide, rosterVehicleForRide } from './infrastructure/assign-access'
 export { cancelRide, CancelRideInputError, RideNotCancellableError } from './infrastructure/cancel'
-export { correctTransfer, ExtraVehicleCountError, ExtraVehiclePriceError, TransferInvoicedError, TransferNotCorrectableError, TransferNotFoundError, TransferNotMainError } from './infrastructure/correct'
+export { correctTransfer, ExtraVehicleCountError, ExtraVehiclePriceError, TransferInvoicedError, TransferNotCorrectableError, TransferNotFoundError, TransferNotMainError, VehicleClassArchivedError, VehicleClassNotFoundError } from './infrastructure/correct'
 export { declineRide, DeclineRideInputError, RideNotDeclinableError } from './infrastructure/decline'
 export { markRideDone, MarkRideDoneInputError, RideNotFinishableError } from './infrastructure/done'
 export { listUpcomingRides } from './infrastructure/driver-ride-access'

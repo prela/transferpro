@@ -1,6 +1,6 @@
 import type { PriceLookupQuery, PriceRow, PriceZone, VehicleClass } from '../../../../shared'
 import type { PriceLookupClass, PriceLookupResult } from '../domain/lookup'
-import type { PriceListActor, PriceListDeps } from './ports'
+import type { PriceListActor, PriceListDeps, PriceListStore } from './ports'
 import { PRICE_LIST_NAME_FIELDS, PRICE_ROW_CHANGED_FIELDS, PRICE_ROW_CREATED_FIELDS } from '../../../../shared'
 import { PriceListConflictError, PriceListForbiddenError, PriceListNotFoundError } from '../domain/errors'
 import { resolvePrice } from '../domain/lookup'
@@ -22,6 +22,19 @@ function officeRead(role: string): void {
   if (role === 'admin' || role === 'dispatcher')
     return
   throw new PriceListForbiddenError()
+}
+
+/**
+ * One class for an office read. A Driver is refused before the store
+ * call, the same way as the list (ADR-0071). A missing id is null.
+ */
+export async function findVehicleClass(
+  actor: PriceListActor,
+  store: Pick<PriceListStore, 'findClass'>,
+  id: string,
+): Promise<VehicleClass | null> {
+  officeRead(actor.role)
+  return store.findClass(id)
 }
 
 export async function listVehicleClasses(

@@ -64,6 +64,7 @@ const {
   drivers,
   vehicles,
   partners,
+  vehicleClasses,
   unassignedPickups,
   loading,
   loadError,
@@ -1276,6 +1277,7 @@ onUnmounted(() => {
               v-model:locations="locations"
               v-model:clients="clients"
               :client-briefs="clientBriefs"
+              :vehicle-classes="vehicleClasses"
               persist-draft
               in-panel
               :phone="false"
@@ -1299,6 +1301,7 @@ onUnmounted(() => {
               v-model:clients="clients"
               :client-briefs="clientBriefs"
               :partner-briefs="shownPartnerBriefs"
+              :vehicle-classes="vehicleClasses"
               :ride="openRide"
               :command="command"
               :drivers="drivers"
@@ -1359,6 +1362,7 @@ onUnmounted(() => {
           v-model:locations="locations"
           v-model:clients="clients"
           :client-briefs="clientBriefs"
+          :vehicle-classes="vehicleClasses"
           persist-draft
           in-panel
           :phone="layout === 'phone'"
@@ -1382,6 +1386,7 @@ onUnmounted(() => {
           v-model:clients="clients"
           :client-briefs="clientBriefs"
           :partner-briefs="shownPartnerBriefs"
+          :vehicle-classes="vehicleClasses"
           :ride="openRide"
           :command="command"
           :drivers="drivers"

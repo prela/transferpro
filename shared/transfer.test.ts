@@ -49,6 +49,7 @@ it('accepts a Transfer, trims the guest name, and stores a blank flight and note
     note: null,
     tabla: '',
     clientReference: null,
+    vehicleClassId: null,
   })
 })
 
@@ -491,6 +492,11 @@ it('clears a Partner confirmation only when the agreed time, place, flight, or a
   expect(clears(changed({ price: '10.00' }))).toBe(false)
   expect(clears(changed({ payment: 'card' }))).toBe(false)
   expect(clears(changed({ airportMark: true }))).toBe(false)
+  // The class is not part of what the Partner confirmed (ADR-0071).
+  const classOnly = changed({ vehicleClassId: 'c4c4c4c4-4444-4444-8444-444444444444' })
+  expect(classOnly).toEqual(['vehicleClassId'])
+  expect(clears(classOnly)).toBe(false)
+  expect(correctionReturnsAcceptedRide('accepted', changed({ vehicleClassId: 'c4c4c4c4-4444-4444-8444-444444444444' }), sameFlight)).toBe(false)
   // The group's ordered count is not a count the Partner sends a vehicle for.
   expect(clears(['groupPassengerCount'])).toBe(false)
 

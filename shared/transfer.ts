@@ -176,13 +176,17 @@ export function canAddExtraVehicle(ride: {
  * price is not a name in this list: those values stay on the Transfer.
  * `groupPassengerCount` is the group's ordered count on the main Transfer.
  * The number itself is not stored on the audit row (ADR-0054).
+ * `vehicleClassId` is the class the Client ordered. The audit row stores
+ * that field name and not the class id (ADR-0071).
  */
 export const TRANSFER_CORRECTION_FIELDS = [
   'clientId',
   'pickupAt',
   'startLocationId',
   'endLocationId',
-  ...TRANSFER_FIELDS.filter(field => field !== 'pickupAt'),
+  'passengerCount',
+  'vehicleClassId',
+  ...TRANSFER_FIELDS.filter(field => field !== 'pickupAt' && field !== 'passengerCount'),
   'groupPassengerCount',
 ] as const
 
@@ -259,8 +263,9 @@ const PARTNER_CONFIRMATION_COUNT_FIELDS = ['passengerCount', 'luggageCount', 'ch
  * Ride (ADR-0010): spacing or case of the same designator does not, and
  * a note that is not that designator does. A waiting handoff has nothing
  * to clear. Any other state, the guest, the tabla, the note, the Client,
- * the price, the payment, the airport mark, and the group's ordered count
- * leave the flag set. An unavailability window is not a correction field.
+ * the price, the payment, the airport mark, the vehicle class, and the
+ * group's ordered count leave the flag set. An unavailability window is
+ * not a correction field.
  */
 export function correctionClearsPartnerConfirmation(
   state: RideState,
@@ -386,6 +391,9 @@ export const transferSchema = z.object({
   note: z.string().min(1).max(NOTE_MAX_LENGTH).nullable(),
   tabla: z.string().max(TABLA_MAX_LENGTH),
   clientReference: z.string().min(1).max(CLIENT_REFERENCE_MAX_LENGTH).nullable(),
+  // The class the Client ordered. Null when the office has not chosen one.
+  // An existing Transfer stays empty until a correction names one (ADR-0071).
+  vehicleClassId: z.uuid().nullable(),
   // Null when this Transfer is not an extra vehicle. The group's count is
   // then on this row. An extra vehicle names its main Transfer and carries
   // no group count of its own (ADR-0054).
@@ -462,6 +470,8 @@ export const linkedMainSchema = z.object({
   airportMark: z.boolean(),
   tabla: z.string(),
   clientReference: z.string().nullable(),
+  // The class the extra vehicle copies. Null when the main Transfer has none.
+  vehicleClassId: z.uuid().nullable(),
   changedAt: z.iso.datetime().nullable(),
   changedByName: z.string().min(1).nullable(),
 })
@@ -634,6 +644,8 @@ const transferBookingSchema = z.strictObject({
   note: noteSchema.optional(),
   tabla: tablaSchema,
   clientReference: clientReferenceSchema.optional(),
+  // Absent and null are no class. A blank string is not an id and is refused.
+  vehicleClassId: z.uuid().nullable().optional(),
   // The group's ordered count. A correction of the main Transfer may send
   // it. Absent leaves the stored count. Null is not a clear (ADR-0054).
   groupPassengerCount: z.number().int().min(GROUP_PASSENGER_COUNT_MIN).max(GROUP_PASSENGER_COUNT_MAX).optional(),
@@ -691,6 +703,8 @@ export interface CreateTransfer {
   readonly note: string | null
   readonly tabla: string
   readonly clientReference: string | null
+  /** The class the Client ordered, or null when the office left it empty. */
+  readonly vehicleClassId: string | null
 }
 
 /** The body was not a valid Transfer. Nothing is written. The guest name is not in the message. */
@@ -784,6 +798,7 @@ function toCreateTransfer(parsed: BookingBody): CreateTransfer {
     note: parsed.note === undefined ? null : parsed.note,
     tabla: parsed.tabla,
     clientReference: parsed.clientReference === undefined ? null : parsed.clientReference,
+    vehicleClassId: parsed.vehicleClassId ?? null,
   }
 }
 

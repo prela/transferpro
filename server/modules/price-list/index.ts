@@ -7,4 +7,4 @@ export type { PriceListConflictCode } from './domain/errors'
  * Transfer exists. A Driver is refused on every route. An Admin writes.
  * An Admin or a Dispatcher reads.
  */
-export { addPriceZoneLocation, archivePriceRow, archiveVehicleClass, changePriceRowAmount, createPriceRow, createPriceZone, createVehicleClass, listPriceRows, listPriceZones, listVehicleClasses, lookupPrice, movePriceZoneLocation, removePriceZoneLocation, renamePriceZone, renameVehicleClass } from './infrastructure/access'
+export { addPriceZoneLocation, archivePriceRow, archiveVehicleClass, changePriceRowAmount, createPriceRow, createPriceZone, createVehicleClass, listPriceRows, listPriceZones, listVehicleClasses, loadVehicleClass, lookupPrice, movePriceZoneLocation, removePriceZoneLocation, renamePriceZone, renameVehicleClass } from './infrastructure/access'

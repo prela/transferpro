@@ -12,6 +12,7 @@ const START = '00000000-0000-4000-8000-000000000002'
 const END = '00000000-0000-4000-8000-000000000003'
 const TRANSFER = '00000000-0000-4000-8000-000000000004'
 const RIDE = '00000000-0000-4000-8000-000000000005'
+const CLASS = '00000000-0000-4000-8000-000000000006'
 
 /** 10:15 in Zagreb on 16 October 2026 (CEST, UTC+2). */
 const PICKUP = '2026-10-16T08:15:00.000Z'
@@ -35,6 +36,7 @@ function ride() {
     luggageCount: 2,
     childSeatCount: 1,
     note: 'Nazovi recepciju',
+    vehicleClassId: CLASS,
   }
 }
 
@@ -57,6 +59,7 @@ it('duplicates the booking and drops the Transfer and Ride ids', () => {
     luggage: '2',
     childSeats: '1',
     note: 'Nazovi recepciju',
+    vehicleClassId: CLASS,
   })
   expect(prefill).not.toHaveProperty('transferId')
   expect(prefill).not.toHaveProperty('rideId')
@@ -85,6 +88,7 @@ it('swaps the route for a return and empties the time, the flight, and the tabla
     luggage: '2',
     childSeats: '1',
     note: '',
+    vehicleClassId: '',
   })
   expect(prefill).not.toHaveProperty('transferId')
   expect(prefill).not.toHaveProperty('rideId')
@@ -133,6 +137,7 @@ it('copies the shared booking for an extra vehicle and empties the counts, the n
     luggage: '',
     childSeats: '',
     note: '',
+    vehicleClassId: CLASS,
   })
   expect(prefill).not.toHaveProperty('transferId')
   expect(prefill).not.toHaveProperty('rideId')

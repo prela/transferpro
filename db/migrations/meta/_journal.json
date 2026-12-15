@@ -519,6 +519,13 @@
       "when": 1793278914959,
       "tag": "0073_price_list",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1793278915959,
+      "tag": "0074_transfer_vehicle_class",
+      "breakpoints": true
     }
   ]
 }

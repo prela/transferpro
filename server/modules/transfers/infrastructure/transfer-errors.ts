@@ -77,6 +77,32 @@ export class TransferInvoicedError extends Error {
   }
 }
 
+/**
+ * The class on the booking is archived. A create, a correction that still
+ * carries it, and an extra vehicle that inherited it all refuse the same
+ * way. Nothing is written. The office clears the class or picks an active
+ * one and saves again (ADR-0071).
+ */
+export class VehicleClassArchivedError extends Error {
+  readonly statusCode = 409
+  readonly code = 'vehicle_class_archived'
+
+  constructor() {
+    super('Conflict')
+    this.name = 'VehicleClassArchivedError'
+  }
+}
+
+/** The class is not in this Tenant. Another Tenant's class looks the same. */
+export class VehicleClassNotFoundError extends Error {
+  readonly statusCode = 404
+
+  constructor() {
+    super('Not Found')
+    this.name = 'VehicleClassNotFoundError'
+  }
+}
+
 export class ExtraVehicleCountError extends Error {
   readonly statusCode = 409
   readonly code = 'extra_vehicle_count'

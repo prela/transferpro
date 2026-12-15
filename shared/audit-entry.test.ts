@@ -349,6 +349,15 @@ it('records a correction by ids and changed field names, and a return to assigne
     ...corrected,
     data: { ...corrected.data, fields: [] },
   }).success).toBe(false)
+  const classOnly = {
+    ...corrected,
+    data: { ...corrected.data, fields: ['vehicleClassId'] as const },
+  }
+  expect(auditFactSchema.parse(classOnly)).toEqual(classOnly)
+  expect(auditFactSchema.safeParse({
+    ...classOnly,
+    data: { ...classOnly.data, vehicleClassId: 'c4c4c4c4-4444-4444-8444-444444444444' },
+  }).success).toBe(false)
   const groupCount = {
     ...corrected,
     data: { ...corrected.data, fields: ['groupPassengerCount'] as const },

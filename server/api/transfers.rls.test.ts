@@ -13,8 +13,10 @@ import { captureLogs } from '../core/testing'
 import { createClient, createContactPerson, removeClientContactPerson, updateClient, writeClientNote } from '../modules/clients'
 import { createDriver, updateDriver } from '../modules/drivers'
 import { archiveLocation, createLocation } from '../modules/locations'
+import { createPartner } from '../modules/partners'
+import { archiveVehicleClass, createVehicleClass } from '../modules/price-list'
 import { closeTenantRuntime, createTenant, handleAuthRequest, updateUserLocale, withTenantFromSession } from '../modules/tenancy'
-import { acceptRide, assignRide as assignRideRaw, correctTransfer as correctTransferRaw, declineRide, listTransferDay, listUpcomingRides, readOfficeHome } from '../modules/transfers'
+import { acceptRide, assignRide as assignRideRaw, correctTransfer as correctTransferRaw, declineRide, handOffRide, listTransferDay, listUpcomingRides, readOfficeHome } from '../modules/transfers'
 import { createVehicle } from '../modules/vehicles'
 import getTransfers from './transfers.get'
 import postTransfer from './transfers.post'
@@ -90,6 +92,9 @@ beforeAll(async () => {
       select id from auth.organization where slug like 'htr-%'
     )`)
     await owner.query(`delete from app.vehicles where tenant_id::text in (
+      select id from auth.organization where slug like 'htr-%'
+    )`)
+    await owner.query(`delete from app.invoices where tenant_id::text in (
       select id from auth.organization where slug like 'htr-%'
     )`)
     await owner.query(`delete from app.transfers where tenant_id::text in (
@@ -1063,11 +1068,13 @@ it('keeps an accepted Ride accepted when the Client, the guest, the price, the p
   const createdBody = await recorded.json() as { transfer: { id: string }, ride: { id: string } }
   await assignRide(dispatcher, { rideId: createdBody.ride.id, driverId: driver.id, vehicleId: vehicle.id })
   await acceptRide(driverSession, createdBody.ride.id, {})
-  expect((await listUpcomingRides(driverSession)).rides[0]).toMatchObject({
+  const upcomingRide = (await listUpcomingRides(driverSession)).rides[0]
+  expect(upcomingRide).toMatchObject({
     state: 'accepted',
     price: '42.50',
     payment: 'cash',
   })
+  expect(upcomingRide).not.toHaveProperty('vehicleClassId')
 
   const corrected = await call('PATCH', `/api/transfers/${createdBody.transfer.id}`, dispatcher, correctionBody(other.id, start.id, end.id, pickupAt, {
     guestName: 'Iva Ivić',
@@ -3392,4 +3399,224 @@ it('a correction cannot set the link, and a group count is not a work order', as
     groupPassengerCount: 90,
     passengerCount: 3,
   })
+})
+
+it('refuses an archived class on create, on a correction that still carries it, and on an extra vehicle that inherited it', async () => {
+  const created = await tenant('htr-class-archived', 'Hana Admin')
+  const office = await signIn('htr-class-archived-admin@example.test')
+  const client = await createClient(office, { name: 'Agencija Klasa', kind: 'agency' })
+  const start = await createLocation(office, { name: 'Polazak Klasa', kind: 'airport' })
+  const end = await createLocation(office, { name: 'Dolazak Klasa', kind: 'hotel' })
+  const archived = await createVehicleClass(office, { name: 'Karavan' })
+  const active = await createVehicleClass(office, { name: 'Limuzina' })
+  await archiveVehicleClass(office, archived.id, {})
+  const pickupAt = pickupOnOpenBoard()
+
+  const refusedCreate = await call('POST', '/api/transfers', office, createBody(client.id, start.id, end.id, pickupAt, {
+    vehicleClassId: archived.id,
+  }))
+  expect(refusedCreate.status).toBe(409)
+  expect(await refusedCreate.text()).toContain('vehicle_class_archived')
+  expect(Number((await ownerPool.query(
+    `select count(*)::int as count from app.transfers where tenant_id = $1`,
+    [created.tenantId],
+  )).rows[0]?.count)).toBe(0)
+
+  const stored = await call('POST', '/api/transfers', office, createBody(client.id, start.id, end.id, pickupAt, {
+    vehicleClassId: active.id,
+  }))
+  expect(stored.status).toBe(200)
+  const main = await stored.json() as { transfer: { id: string, vehicleClassId: string | null }, ride: { id: string } }
+  expect(main.transfer.vehicleClassId).toBe(active.id)
+
+  // The stored class is archived after the create. A guest change still
+  // carries that class, so the row and the version stay where they were.
+  await archiveVehicleClass(office, active.id, {})
+  const before = await ownerPool.query<{ version: number, guest_name: string, vehicle_class_id: string | null }>(
+    `select version, guest_name, vehicle_class_id from app.transfers where id = $1`,
+    [main.transfer.id],
+  )
+  const auditsBefore = await correctionAudits(created.tenantId)
+  const refusedCorrection = await call('PATCH', `/api/transfers/${main.transfer.id}`, office, correctionBody(client.id, start.id, end.id, pickupAt, {
+    guestName: 'Iva Ivić',
+    vehicleClassId: active.id,
+  }))
+  expect(refusedCorrection.status).toBe(409)
+  expect(await refusedCorrection.text()).toContain('vehicle_class_archived')
+  expect((await ownerPool.query(
+    `select version, guest_name, vehicle_class_id from app.transfers where id = $1`,
+    [main.transfer.id],
+  )).rows).toEqual(before.rows)
+  expect(await correctionAudits(created.tenantId)).toEqual(auditsBefore)
+
+  const cleared = await call('PATCH', `/api/transfers/${main.transfer.id}`, office, correctionBody(client.id, start.id, end.id, pickupAt, {
+    guestName: 'Iva Ivić',
+    vehicleClassId: null,
+  }))
+  expect(cleared.status).toBe(200)
+  expect(await cleared.json()).toMatchObject({
+    transfer: { guestName: 'Iva Ivić', vehicleClassId: null },
+  })
+
+  const replacement = await createVehicleClass(office, { name: 'Kombi' })
+  const changed = await call('PATCH', `/api/transfers/${main.transfer.id}`, office, correctionBody(client.id, start.id, end.id, pickupAt, {
+    guestName: 'Iva Ivić',
+    vehicleClassId: replacement.id,
+  }))
+  expect(changed.status).toBe(200)
+  expect(await changed.json()).toMatchObject({ transfer: { vehicleClassId: replacement.id } })
+
+  await archiveVehicleClass(office, replacement.id, {})
+  const mainVersion = await versionForTransfer(main.transfer.id)
+  const extraRefused = await call('POST', '/api/transfers', office, createBody(client.id, start.id, end.id, pickupAt, {
+    price: 0,
+    passengerCount: 1,
+    vehicleClassId: replacement.id,
+    mainTransferId: main.transfer.id,
+    groupPassengerCount: 4,
+    mainVersion,
+  }))
+  expect(extraRefused.status).toBe(409)
+  expect(await extraRefused.text()).toContain('vehicle_class_archived')
+  const extraSaved = await call('POST', '/api/transfers', office, createBody(client.id, start.id, end.id, pickupAt, {
+    price: 0,
+    passengerCount: 1,
+    vehicleClassId: null,
+    mainTransferId: main.transfer.id,
+    groupPassengerCount: 4,
+    mainVersion,
+  }))
+  expect(extraSaved.status).toBe(200)
+  expect(await extraSaved.json()).toMatchObject({
+    transfer: { vehicleClassId: null, mainTransferId: main.transfer.id },
+  })
+})
+
+it('a class change records only the field name, sends no work order, and leaves an accepted Ride and a Partner confirmation', async () => {
+  const created = await tenant('htr-class-quiet', 'Hana Admin')
+  const driverUserId = await addMember(created.tenantId, 'htr-class-quiet-driver@example.test', 'Drago Driver', 'driver')
+  const office = await signIn('htr-class-quiet-admin@example.test')
+  const driverSession = await signIn('htr-class-quiet-driver@example.test')
+  const client = await createClient(office, { name: 'Agencija Tiho', kind: 'agency' })
+  const start = await createLocation(office, { name: 'Polazak Tiho', kind: 'airport' })
+  const end = await createLocation(office, { name: 'Dolazak Tiho', kind: 'hotel' })
+  const first = await createVehicleClass(office, { name: 'Sedan' })
+  const second = await createVehicleClass(office, { name: 'Van' })
+  const driver = await createDriver(office, {
+    name: 'Drago Driver',
+    kind: 'own',
+    phone: '+385911110688',
+    drivingLicenceExpiresOn: '2031-01-01',
+    transportLicenceExpiresOn: '2031-01-01',
+    memberUserId: driverUserId,
+  })
+  await updateDriver(office, driver.id, { mustAccept: true })
+  const vehicle = await createVehicle(office, {
+    registrationPlate: 'ZG0688AA',
+    kind: 'fixed',
+    seatCount: 4,
+    registrationExpiresOn: '2031-01-01',
+    technicalInspectionExpiresOn: '2031-01-01',
+    insuranceExpiresOn: '2031-01-01',
+  })
+  const partner = await createPartner(office, { name: 'Partner Klasa' })
+  const pickupAt = pickupInsideWindow()
+  const recorded = await call('POST', '/api/transfers', office, createBody(client.id, start.id, end.id, pickupAt, {
+    vehicleClassId: first.id,
+  }))
+  expect(recorded.status).toBe(200)
+  const body = await recorded.json() as { transfer: { id: string }, ride: { id: string } }
+  await assignRide(office, { rideId: body.ride.id, driverId: driver.id, vehicleId: vehicle.id })
+  await acceptRide(driverSession, body.ride.id, {})
+  const sent: SentWorkOrder[] = []
+  const corrected = await correctTransfer(office, body.transfer.id, correctionBody(client.id, start.id, end.id, pickupAt, {
+    vehicleClassId: second.id,
+  }), { mailer: workOrderMailer(sent) })
+  expect(corrected.workOrders).toEqual([])
+  expect(sent).toEqual([])
+  expect(corrected.ride.state).toBe('accepted')
+  expect(corrected.transfer.vehicleClassId).toBe(second.id)
+  expect(JSON.stringify(corrected)).not.toContain('Sedan')
+  expect(JSON.stringify(corrected)).not.toContain('Van')
+  const audits = await correctionAudits(created.tenantId)
+  expect(audits.map(row => row.data)).toEqual([{
+    transferId: body.transfer.id,
+    rideId: body.ride.id,
+    clientId: client.id,
+    startLocationId: start.id,
+    endLocationId: end.id,
+    fields: ['vehicleClassId'],
+  }])
+  expect(JSON.stringify(audits)).not.toContain(second.id)
+  expect((await listUpcomingRides(driverSession)).rides[0]).not.toHaveProperty('vehicleClassId')
+
+  const handedAt = pickupInsideWindow()
+  const handed = await call('POST', '/api/transfers', office, createBody(client.id, start.id, end.id, handedAt, {
+    vehicleClassId: first.id,
+    guestName: 'Leo Predaja',
+  }))
+  const handedBody = await handed.json() as { transfer: { id: string }, ride: { id: string } }
+  await handOffRide(office, handedBody.ride.id, { partnerId: partner.id, version: 0, partnerConfirmed: true })
+  const confirmed = await correctTransfer(office, handedBody.transfer.id, correctionBody(client.id, start.id, end.id, handedAt, {
+    guestName: 'Leo Predaja',
+    vehicleClassId: second.id,
+  }))
+  expect(confirmed.ride.state).toBe('handed_off')
+  expect(confirmed.partnerConfirmationsCleared).toBe(0)
+  expect((await ownerPool.query<{ partner_confirmed: boolean }>(
+    `select partner_confirmed from app.rides where id = $1`,
+    [handedBody.ride.id],
+  )).rows[0]?.partner_confirmed).toBe(true)
+})
+
+it('allows a class change on an invoiced Transfer and keeps the price', async () => {
+  const created = await tenant('htr-class-invoice', 'Hana Admin')
+  const office = await signIn('htr-class-invoice-admin@example.test')
+  const client = await createClient(office, { name: 'Agencija Račun', kind: 'agency' })
+  const start = await createLocation(office, { name: 'Polazak Račun', kind: 'airport' })
+  const end = await createLocation(office, { name: 'Dolazak Račun', kind: 'hotel' })
+  const vehicleClass = await createVehicleClass(office, { name: 'Estate' })
+  const pickupAt = pickupInsideWindow()
+  const recorded = await call('POST', '/api/transfers', office, createBody(client.id, start.id, end.id, pickupAt, {
+    payment: 'invoice_to_agency',
+    price: 80,
+  }))
+  const body = await recorded.json() as { transfer: { id: string, price: string } }
+  expect(body.transfer.price).toBe('80.00')
+  await ownerPool.query(
+    `insert into app.invoices (
+      tenant_id, transfer_reference, state, client_id, line_text, language,
+      due_days, vat_rate, gross_amount, reason, asked_by, storno_number, storno_sent
+    ) values ($1, $2, 'created', $3, 'Transfer', 'hr', 15, 25, '80.00', null, 'office', null, false)`,
+    [created.tenantId, body.transfer.id, client.id],
+  )
+  const corrected = await call('PATCH', `/api/transfers/${body.transfer.id}`, office, correctionBody(client.id, start.id, end.id, pickupAt, {
+    payment: 'invoice_to_agency',
+    price: 80,
+    vehicleClassId: vehicleClass.id,
+  }))
+  expect(corrected.status).toBe(200)
+  expect(await corrected.json()).toMatchObject({
+    transfer: { vehicleClassId: vehicleClass.id, price: '80.00', payment: 'invoice_to_agency' },
+  })
+})
+
+it('refuses a class that belongs to another Tenant', async () => {
+  const home = await tenant('htr-class-home', 'Hana Admin')
+  const other = await tenant('htr-class-other', 'Iva Admin')
+  const office = await signIn('htr-class-home-admin@example.test')
+  const outsider = await signIn('htr-class-other-admin@example.test')
+  const client = await createClient(office, { name: 'Agencija Svoja', kind: 'agency' })
+  const start = await createLocation(office, { name: 'Polazak Svoj', kind: 'airport' })
+  const end = await createLocation(office, { name: 'Dolazak Svoj', kind: 'hotel' })
+  const foreign = await createVehicleClass(outsider, { name: 'Tuđa' })
+  const refused = await call('POST', '/api/transfers', office, createBody(client.id, start.id, end.id, pickupInsideWindow(), {
+    vehicleClassId: foreign.id,
+  }))
+  expect(refused.status).toBe(404)
+  expect(Number((await ownerPool.query(
+    `select count(*)::int as count from app.transfers where tenant_id = $1`,
+    [home.tenantId],
+  )).rows[0]?.count)).toBe(0)
+  expect(other.tenantId).not.toBe(home.tenantId)
 })

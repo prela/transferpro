@@ -7,6 +7,8 @@ import { createLogger, handleLoggedError } from '../../../core/index'
 import { captureLogs } from '../../../core/testing'
 import { ClientNotFoundError } from '../../clients'
 import { LocationArchivedError } from '../../locations'
+import { PriceListForbiddenError } from '../../price-list'
+import { VehicleClassArchivedError, VehicleClassNotFoundError } from './transfer-errors'
 import { loadRidesForDay, recordTransfer } from './transfers'
 
 const actorUserId = '7c2f1d4b-3333-4333-8333-333333333333'
@@ -37,6 +39,7 @@ const input = {
   note,
   tabla: '',
   clientReference: null,
+  vehicleClassId: null,
 }
 
 interface FakeLocation {
@@ -53,6 +56,8 @@ interface FakeLocation {
 function fakeTransaction(options: {
   clients?: Array<{ id: string, name: string, kind: 'agency' }>
   locations?: FakeLocation[]
+  /** Classes this Tenant can name. A miss is another Tenant or an unknown id. */
+  vehicleClasses?: Array<{ id: string, name: string, archivedAt: string | null }>
   dayRows?: unknown[]
   failInsert?: { message: string }
   /** A manual Transfer already stored under the looked-up external id. */
@@ -75,6 +80,10 @@ function fakeTransaction(options: {
         const id = compiled.params[0]
         return { rows: (options.locations ?? []).filter(row => row.id === id) }
       }
+      if (text.includes('from app.vehicle_classes')) {
+        const id = compiled.params[0]
+        return { rows: (options.vehicleClasses ?? []).filter(row => row.id === id) }
+      }
       if (text.includes('insert into app.transfers')) {
         const params = compiled.params
         return {
@@ -95,7 +104,8 @@ function fakeTransaction(options: {
             note: params[12],
             tabla: params[13],
             clientReference: params[14],
-            mainTransferId: params[15],
+            vehicleClassId: params[15],
+            mainTransferId: params[16],
             groupPassengerCount: null,
           }],
         }
@@ -120,6 +130,7 @@ function fakeTransaction(options: {
             changedByName: null,
             partnerId: null,
             partnerConfirmed: false,
+            vehicleClassId: null,
             mainTransferId: null,
             groupPassengerCount: null,
             unfinishedExtraVehicleCount: 0,
@@ -138,6 +149,7 @@ function fakeTransaction(options: {
             linkedMainAirportMark: null,
             linkedMainTabla: null,
             linkedMainClientReference: null,
+            linkedMainVehicleClassId: null,
             linkedMainChangedAt: null,
             linkedMainChangedByName: null,
             flightWillNotArrive: false,
@@ -179,7 +191,7 @@ it('records one unassigned Ride and names fields, not the guest, the flight, the
     clients: [{ id: clientId, name: 'Agencija Mora', kind: 'agency' }],
     locations: places,
   })
-  await expect(recordTransfer(transaction, actorUserId, input, crypto.randomUUID())).resolves.toEqual({
+  await expect(recordTransfer(transaction, actorUserId, 'dispatcher', input, crypto.randomUUID())).resolves.toEqual({
     transfer: {
       id: transferId,
       clientId,
@@ -197,6 +209,7 @@ it('records one unassigned Ride and names fields, not the guest, the flight, the
       note,
       tabla: '',
       clientReference: null,
+      vehicleClassId: null,
       mainTransferId: null,
       groupPassengerCount: 2,
     },
@@ -250,6 +263,7 @@ it('returns the stored Transfer when the manual external id is already recorded 
       note,
       tabla: '',
       clientReference: null,
+      vehicleClassId: null,
       mainTransferId: null,
       groupPassengerCount: null,
       rideId,
@@ -259,7 +273,7 @@ it('returns the stored Transfer when the manual external id is already recorded 
       mustAccept: null,
     }],
   })
-  await expect(recordTransfer(transaction, actorUserId, { ...input, guestName: 'Netko Drugi' }, externalId, logs.logger)).resolves.toMatchObject({
+  await expect(recordTransfer(transaction, actorUserId, 'dispatcher', { ...input, guestName: 'Netko Drugi' }, externalId, logs.logger)).resolves.toMatchObject({
     alreadyRecorded: true,
     transfer: { id: transferId, guestName: guest },
     ride: { id: rideId, state: 'unassigned' },
@@ -279,7 +293,7 @@ it('stores a tabla as its own fact, names the field, and keeps the words off the
     clients: [{ id: clientId, name: 'Agencija Mora', kind: 'agency' }],
     locations: places,
   })
-  await expect(recordTransfer(transaction, actorUserId, { ...input, tabla }, crypto.randomUUID())).resolves.toMatchObject({
+  await expect(recordTransfer(transaction, actorUserId, 'dispatcher', { ...input, tabla }, crypto.randomUUID())).resolves.toMatchObject({
     transfer: { tabla, guestName: guest, note },
   })
   const payload = auditPayloads(queries)
@@ -302,7 +316,7 @@ it('stores a Client reference, names the field, and keeps the number off the aud
     clients: [{ id: clientId, name: 'Agencija Mora', kind: 'agency' }],
     locations: places,
   })
-  await expect(recordTransfer(transaction, actorUserId, { ...input, clientReference: reference }, crypto.randomUUID())).resolves.toMatchObject({
+  await expect(recordTransfer(transaction, actorUserId, 'dispatcher', { ...input, clientReference: reference }, crypto.randomUUID())).resolves.toMatchObject({
     transfer: { clientReference: reference },
   })
   const payload = auditPayloads(queries)
@@ -324,7 +338,7 @@ it('omits a blank flight, note, and tabla from the field list', async () => {
     clients: [{ id: clientId, name: 'Agencija Mora', kind: 'agency' }],
     locations: places,
   })
-  await recordTransfer(transaction, actorUserId, { ...input, flightNumber: null, note: null }, crypto.randomUUID())
+  await recordTransfer(transaction, actorUserId, 'dispatcher', { ...input, flightNumber: null, note: null }, crypto.randomUUID())
   expect(auditPayloads(queries)).toEqual([
     JSON.stringify({
       transferId,
@@ -337,18 +351,57 @@ it('omits a blank flight, note, and tabla from the field list', async () => {
   ])
 })
 
+const classId = 'c4c4c4c4-4444-4444-8444-444444444444'
+
+it('stores an active class and refuses an archived or unknown class before any insert', async () => {
+  const active = fakeTransaction({
+    clients: [{ id: clientId, name: 'Agencija Mora', kind: 'agency' }],
+    locations: places,
+    vehicleClasses: [{ id: classId, name: 'Estate', archivedAt: null }],
+  })
+  await expect(recordTransfer(active.transaction, actorUserId, 'dispatcher', { ...input, vehicleClassId: classId }, crypto.randomUUID())).resolves.toMatchObject({
+    transfer: { vehicleClassId: classId },
+  })
+  expect(active.queries.some(query => query.sql.includes('insert into app.transfers'))).toBe(true)
+
+  const archived = fakeTransaction({
+    clients: [{ id: clientId, name: 'Agencija Mora', kind: 'agency' }],
+    locations: places,
+    vehicleClasses: [{ id: classId, name: 'Estate', archivedAt: '2026-10-05T10:00:00.000Z' }],
+  })
+  await expect(recordTransfer(archived.transaction, actorUserId, 'dispatcher', { ...input, vehicleClassId: classId }, crypto.randomUUID())).rejects.toBeInstanceOf(VehicleClassArchivedError)
+  expect(archived.queries.some(query => query.sql.includes('insert into app.transfers'))).toBe(false)
+
+  const missing = fakeTransaction({
+    clients: [{ id: clientId, name: 'Agencija Mora', kind: 'agency' }],
+    locations: places,
+    vehicleClasses: [],
+  })
+  await expect(recordTransfer(missing.transaction, actorUserId, 'dispatcher', { ...input, vehicleClassId: classId }, crypto.randomUUID())).rejects.toBeInstanceOf(VehicleClassNotFoundError)
+  expect(missing.queries.some(query => query.sql.includes('insert into app.transfers'))).toBe(false)
+
+  const driver = fakeTransaction({
+    clients: [{ id: clientId, name: 'Agencija Mora', kind: 'agency' }],
+    locations: places,
+    vehicleClasses: [{ id: classId, name: 'Estate', archivedAt: null }],
+  })
+  await expect(recordTransfer(driver.transaction, actorUserId, 'driver', { ...input, vehicleClassId: classId }, crypto.randomUUID())).rejects.toBeInstanceOf(PriceListForbiddenError)
+  expect(driver.queries.some(query => query.sql.includes('from app.vehicle_classes'))).toBe(false)
+  expect(driver.queries.some(query => query.sql.includes('insert into app.transfers'))).toBe(false)
+})
+
 it('refuses an archived Location before any insert', async () => {
   const { transaction, queries } = fakeTransaction({
     clients: [{ id: clientId, name: 'Agencija Mora', kind: 'agency' }],
     locations: places.map(place => place.id === startLocationId ? { ...place, archivedAt: '2026-10-05T10:00:00.000Z' } : place),
   })
-  await expect(recordTransfer(transaction, actorUserId, input, crypto.randomUUID())).rejects.toBeInstanceOf(LocationArchivedError)
+  await expect(recordTransfer(transaction, actorUserId, 'dispatcher', input, crypto.randomUUID())).rejects.toBeInstanceOf(LocationArchivedError)
   expect(queries.some(query => query.sql.includes('insert into app.transfers'))).toBe(false)
 })
 
 it('refuses a Client that is not in this Tenant before any insert', async () => {
   const { transaction, queries } = fakeTransaction({ clients: [], locations: places })
-  await expect(recordTransfer(transaction, actorUserId, input, crypto.randomUUID())).rejects.toBeInstanceOf(ClientNotFoundError)
+  await expect(recordTransfer(transaction, actorUserId, 'dispatcher', input, crypto.randomUUID())).rejects.toBeInstanceOf(ClientNotFoundError)
   expect(queries.some(query => query.sql.includes('insert into app.transfers'))).toBe(false)
 })
 
@@ -358,7 +411,7 @@ it('replaces a write failure so the log line does not keep the guest name', asyn
     locations: places,
     failInsert: { message: `check violation ${guest} ${flight} ${note} ${tabla}` },
   })
-  const error = await recordTransfer(transaction, actorUserId, input, crypto.randomUUID()).catch(caught => caught)
+  const error = await recordTransfer(transaction, actorUserId, 'dispatcher', input, crypto.randomUUID()).catch(caught => caught)
   expect(error).toMatchObject({ message: 'Transfer write failed' })
   expect(String(error)).not.toContain(guest)
   expect(logLine(error)).not.toContain(guest)

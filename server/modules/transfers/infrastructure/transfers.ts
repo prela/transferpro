@@ -11,6 +11,7 @@ import { readOpenInvoicesForTransfers } from '../../invoicing'
 import { loadLocation, LocationArchivedError } from '../../locations'
 import { cancellableRideStatesSql } from './cancellable-ride-states'
 import { TransferNotCorrectableError, TransferNotFoundError, TransferNotMainError } from './transfer-errors'
+import { requireLiveVehicleClass } from './vehicle-class'
 
 const transferRowSchema = z.object({
   id: z.uuid(),
@@ -29,6 +30,7 @@ const transferRowSchema = z.object({
   note: z.string().nullable(),
   tabla: z.string(),
   clientReference: z.string().nullable(),
+  vehicleClassId: z.uuid().nullable(),
   mainTransferId: z.uuid().nullable(),
   groupPassengerCount: z.number().int().nullable(),
   landingAt: z.unknown().nullish(),
@@ -73,6 +75,7 @@ const dayRowSchema = transferRowSchema.omit({ id: true }).extend({
   linkedMainAirportMark: z.boolean().nullable(),
   linkedMainTabla: z.string().nullable(),
   linkedMainClientReference: z.string().nullable(),
+  linkedMainVehicleClassId: z.uuid().nullable(),
   linkedMainChangedAt: z.unknown().nullable(),
   linkedMainChangedByName: z.string().min(1).nullable(),
   flightWillNotArrive: z.boolean(),
@@ -95,6 +98,7 @@ const transferColumns = sql`
   note,
   tabla,
   client_reference as "clientReference",
+  vehicle_class_id as "vehicleClassId",
   link as "mainTransferId",
   group_passenger_count as "groupPassengerCount"
 `
@@ -122,6 +126,7 @@ export interface ExtraVehicleCreate {
 export async function recordTransfer(
   transaction: TenantTransaction,
   actorUserId: string,
+  role: string,
   input: CreateTransfer,
   externalId: string,
   log?: Logger,
@@ -146,6 +151,8 @@ export async function recordTransfer(
   const end = await loadLocation(transaction, input.endLocationId)
   if (end.archivedAt !== null)
     throw new LocationArchivedError()
+  // Before the insert, so an archived class writes no row and no audit entry.
+  await requireLiveVehicleClass(transaction, role, input.vehicleClassId)
 
   // The one-level check holds the main Transfer's row. A repeat already
   // returned, so this lock cannot write a group count onto a duplicate.
@@ -155,13 +162,13 @@ export async function recordTransfer(
       client_id, pickup_at, start_location_id, end_location_id,
       passenger_count, guest_name, flight_number, price, payment,
       airport_mark, luggage_count, child_seat_count, note, tabla, client_reference,
-      link, channel, external_id
+      vehicle_class_id, link, channel, external_id
     )
     values (
       ${input.clientId}, ${input.pickupAt}, ${input.startLocationId}, ${input.endLocationId},
       ${input.passengerCount}, ${input.guestName}, ${input.flightNumber}, ${input.price}, ${input.payment},
       ${input.airportMark}, ${input.luggageCount}, ${input.childSeatCount}, ${input.note}, ${input.tabla},
-      ${input.clientReference}, ${link?.mainTransferId ?? null}, 'manual', ${externalId}
+      ${input.clientReference}, ${input.vehicleClassId}, ${link?.mainTransferId ?? null}, 'manual', ${externalId}
     )
     on conflict (tenant_id, channel, external_id) do nothing
     returning ${transferColumns}
@@ -341,6 +348,7 @@ async function loadManualTransfer(
       t.note,
       t.tabla,
       t.client_reference as "clientReference",
+      t.vehicle_class_id as "vehicleClassId",
       t.link as "mainTransferId",
       t.group_passenger_count as "groupPassengerCount",
       r.id as "rideId",
@@ -429,6 +437,7 @@ export async function loadRidesForDay(
       t.note,
       t.tabla,
       t.client_reference as "clientReference",
+      t.vehicle_class_id as "vehicleClassId",
       t.link as "mainTransferId",
       t.group_passenger_count as "groupPassengerCount",
       -- Unfinished extra vehicles of this Transfer, any day. An extra
@@ -467,6 +476,7 @@ export async function loadRidesForDay(
       main_transfer.airport_mark as "linkedMainAirportMark",
       main_transfer.tabla as "linkedMainTabla",
       main_transfer.client_reference as "linkedMainClientReference",
+      main_transfer.vehicle_class_id as "linkedMainVehicleClassId",
       main_transfer.data_changed_at as "linkedMainChangedAt",
       main_changed.name as "linkedMainChangedByName"
     from app.rides as r
@@ -571,6 +581,7 @@ function toTransfer(row: z.infer<typeof transferRowSchema>): Transfer {
     note: row.note,
     tabla: row.tabla,
     clientReference: row.clientReference,
+    vehicleClassId: row.vehicleClassId,
     mainTransferId: row.mainTransferId,
     groupPassengerCount: officeGroupPassengerCount(row.mainTransferId, row.groupPassengerCount, row.passengerCount),
   }
@@ -602,6 +613,7 @@ function linkedMainFrom(row: z.infer<typeof dayRowSchema>) {
     airportMark: row.linkedMainAirportMark,
     tabla: row.linkedMainTabla,
     clientReference: row.linkedMainClientReference,
+    vehicleClassId: row.linkedMainVehicleClassId,
     changedAt,
     changedByName: row.linkedMainChangedByName,
   })
@@ -644,6 +656,7 @@ function toDayRide(
     note: row.note,
     tabla: row.tabla,
     clientReference: row.clientReference,
+    vehicleClassId: row.vehicleClassId,
     mainTransferId: row.mainTransferId,
     groupPassengerCount: officeGroupPassengerCount(row.mainTransferId, row.groupPassengerCount, row.passengerCount),
     // The column, not the substituted office count. An extra vehicle's

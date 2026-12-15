@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Client, ClientOfficeBrief, DisplayLocale, Driver, OfficeLocation, TransferDayRide } from '../../shared'
+import type { Client, ClientOfficeBrief, DisplayLocale, Driver, OfficeLocation, TransferDayRide, VehicleClass } from '../../shared'
 import { transferFormKey } from '../composables/transfer-form'
 
 const props = defineProps<{
@@ -9,6 +9,8 @@ const props = defineProps<{
   tenantId: string
   userId: string
   clients: Client[]
+  /** Active classes, and archived ones so a stored class can still be shown. */
+  vehicleClasses: VehicleClass[]
   /** Live contact persons and the Client note. The form shows the note only. */
   clientBriefs: ClientOfficeBrief[]
   drivers: Driver[]
@@ -56,6 +58,7 @@ const api = useTransferForm({
   userId: () => props.userId,
   persistDraft: props.persistDraft === true,
   clients: () => clients.value,
+  vehicleClasses: () => props.vehicleClasses,
   drivers: () => props.drivers,
   locations,
   day,

@@ -53,6 +53,8 @@ const transferDraftFieldsSchema = z.object({
   luggage: z.string(),
   childSeats: z.string(),
   note: z.string(),
+  // Missing on a draft written before the class existed. Empty is no class.
+  vehicleClassId: z.uuid().nullable().optional().transform(value => value ?? null),
   // An extra vehicle keeps its main Transfer on the draft, so a reload
   // does not record a Price of 0 with no link (ADR-0054). Absent on an
   // ordinary Transfer. `groupPassengers` is present only while the form
@@ -106,6 +108,7 @@ export function transferDraftIsBlank(fields: TransferDraftFields, openedPickup?:
     && (fields.passengers.trim() === '' || fields.passengers.trim() === '1')
     && (fields.luggage.trim() === '' || fields.luggage.trim() === '0')
     && (fields.childSeats.trim() === '' || fields.childSeats.trim() === '0')
+    && fields.vehicleClassId === null
 }
 
 /**
