@@ -113,8 +113,14 @@ export function useTransferForm(options: {
   const startLocationId = ref<string | undefined>()
   const endLocationId = ref<string | undefined>()
   const passengers = ref('1')
-  // Empty is no class. An archived id stays so the office sees why save is refused.
-  const vehicleClassId = ref('')
+  /**
+   * Reka UI refuses a SelectItem whose value is `''`: that string clears the
+   * select and the form page dies. "No vehicle class" is a real choice, so
+   * it has its own value. The API still receives null. An archived id stays
+   * so the office sees why a save is refused.
+   */
+  const noVehicleClass = 'none'
+  const vehicleClassId = ref(noVehicleClass)
   const guest = ref('')
   const tabla = ref('')
   const clientReference = ref('')
@@ -238,13 +244,13 @@ export function useTransferForm(options: {
    * is refused and can clear it or pick another (ADR-0071).
    */
   const vehicleClassItems = computed(() => {
-    const none = { label: t('transfers.vehicleClassNone'), value: '' }
+    const none = { label: t('transfers.vehicleClassNone'), value: noVehicleClass }
     const classes = options.vehicleClasses()
     const active = classes
       .filter(row => row.archivedAt === null)
       .map(row => ({ label: row.name, value: row.id }))
     const current = vehicleClassId.value
-    const stored = current === '' ? undefined : classes.find(row => row.id === current)
+    const stored = current === noVehicleClass ? undefined : classes.find(row => row.id === current)
     const archived = stored !== undefined && stored.archivedAt !== null
       ? [{ label: t('transfers.vehicleClassArchivedName', { name: stored.name }), value: stored.id }]
       : []
@@ -518,7 +524,7 @@ export function useTransferForm(options: {
     startLocationId.value = draft.startLocationId ?? undefined
     endLocationId.value = draft.endLocationId ?? undefined
     passengers.value = draft.passengers
-    vehicleClassId.value = draft.vehicleClassId ?? ''
+    vehicleClassId.value = draft.vehicleClassId ?? noVehicleClass
     guest.value = draft.guest
     tabla.value = draft.tabla
     clientReference.value = draft.clientReference
@@ -660,7 +666,7 @@ export function useTransferForm(options: {
     startLocationId.value = undefined
     endLocationId.value = undefined
     passengers.value = '1'
-    vehicleClassId.value = ''
+    vehicleClassId.value = noVehicleClass
     guest.value = ''
     tabla.value = ''
     clientReference.value = ''
@@ -781,7 +787,7 @@ export function useTransferForm(options: {
     startLocationId.value = ride.startLocationId
     endLocationId.value = ride.endLocationId
     passengers.value = String(ride.passengerCount)
-    vehicleClassId.value = ride.vehicleClassId ?? ''
+    vehicleClassId.value = ride.vehicleClassId ?? noVehicleClass
     guest.value = ride.guestName
     tabla.value = ride.tabla
     clientReference.value = ride.clientReference ?? ''
@@ -825,8 +831,8 @@ export function useTransferForm(options: {
       luggageCount: optionalCountFromInput(luggage.value),
       childSeatCount: optionalCountFromInput(childSeats.value),
       note: note.value,
-      // Empty is no class. A blank string is not an id.
-      vehicleClassId: vehicleClassId.value === '' ? null : vehicleClassId.value,
+      // The sentinel is no class. Only a real id is sent.
+      vehicleClassId: idOrNull(vehicleClassId.value),
     }
   }
 

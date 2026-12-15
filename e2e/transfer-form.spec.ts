@@ -556,7 +556,11 @@ test('the office picks a vehicle class, sees it on the Ride, and clears an archi
   await expect(refused.getByRole('combobox', { name: 'Klasa vozila' })).toContainText('Karavan (arhivirana)')
   await refused.getByLabel('Ime gosta').fill('Iva Klasa')
   await refused.getByRole('button', { name: 'Spremi ispravak', exact: true }).click()
-  await expect(refused.getByText('Ta klasa vozila je arhivirana. Očistite je ili odaberite drugu.')).toBeVisible()
+  // The same sentence is next to the field and in the summary. A bare
+  // getByText matches both and strict mode fails.
+  const archivedClass = 'Ta klasa vozila je arhivirana. Očistite je ili odaberite drugu.'
+  await expect(refused.locator('#transfer-form-summary').getByText(archivedClass)).toBeVisible()
+  await expect(refused.locator('span[role="alert"]').filter({ hasText: archivedClass })).toBeVisible()
   await expect(refused).toBeVisible()
 
   await chooseOption(page, refused.getByRole('combobox', { name: 'Klasa vozila' }), 'Bez klase vozila')
