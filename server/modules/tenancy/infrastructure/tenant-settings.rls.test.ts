@@ -3,6 +3,7 @@ import pg from 'pg'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 
 loadEnvFile('.env')
+loadEnvFile('.env.migrate')
 
 /**
  * RLS seam: a fake cannot prove Tenant A is hidden from Tenant B.
@@ -11,28 +12,34 @@ loadEnvFile('.env')
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl)
   throw new Error('DATABASE_URL is required (the transferpro_app role)')
+const migrateUrl = process.env.DATABASE_MIGRATE_URL
+if (!migrateUrl)
+  throw new Error('DATABASE_MIGRATE_URL is required (the transferpro_owner role)')
 
 const pool = new pg.Pool({ connectionString: databaseUrl })
+const ownerPool = new pg.Pool({ connectionString: migrateUrl })
 
 const tenantA = '11111111-1111-4111-8111-111111111111'
 const tenantB = '22222222-2222-4222-8222-222222222222'
 const tenantC = '33333333-3333-4333-8333-333333333333'
 const tenantD = '44444444-4444-4444-8444-444444444444'
+const tenantE = 'e699e699-0699-4699-8699-000000000005'
 
 beforeAll(async () => {
-  const client = await pool.connect()
-  client.release()
-  // One settings row per tenant. Drop the fixtures so a second run can insert again.
-  for (const tenantId of [tenantA, tenantB, tenantC, tenantD]) {
-    await withTenant(tenantId, async (session) => {
-      await session.query('delete from app.tenant_settings')
-    })
-  }
+  // One settings row per tenant. The owner drops the fixtures so a second run can insert again.
+  for (const tenantId of [tenantA, tenantB, tenantC, tenantD, tenantE])
+    await clearSettings(tenantId)
 })
 
 afterAll(async () => {
   await pool.end()
+  await ownerPool.end()
 })
+
+/** The owner clears a fixture row. The app role cannot delete this table. */
+async function clearSettings(tenantId: string): Promise<void> {
+  await ownerPool.query('delete from app.tenant_settings where tenant_id = $1', [tenantId])
+}
 
 async function withTenant<T>(
   tenantId: string,
@@ -83,9 +90,28 @@ it('tenant B cannot read or write Tenant A settings', async () => {
   expect(seenByA).toEqual([{ default_locale: 'hr', time_zone: 'Europe/Zagreb' }])
 })
 
+it('the app role cannot delete tenant settings', async () => {
+  // Roster clear still deletes the cell. That proof is the existing test in roster.rls.test.ts.
+  await clearSettings(tenantE)
+  await withTenant(tenantE, async (client) => {
+    await client.query(
+      'insert into app.tenant_settings (default_locale, time_zone) values ($1, $2)',
+      ['hr', 'UTC'],
+    )
+  })
+
+  await expect(withTenant(tenantE, client =>
+    client.query('delete from app.tenant_settings'))).rejects.toMatchObject({ code: '42501' })
+
+  const kept = await withTenant(tenantE, async (client) => {
+    return client.query('select default_locale from app.tenant_settings')
+  })
+  expect(kept.rows).toEqual([{ default_locale: 'hr' }])
+})
+
 it('a settings row that omits the waits stores 90 minutes at an airport and 25 elsewhere', async () => {
+  await clearSettings(tenantC)
   const seen = await withTenant(tenantC, async (client) => {
-    await client.query('delete from app.tenant_settings')
     await client.query(
       `insert into app.tenant_settings (default_locale, time_zone) values ('hr', 'Europe/Zagreb')`,
     )
@@ -105,8 +131,8 @@ it('a settings row that omits the waits stores 90 minutes at an airport and 25 e
 })
 
 it('another tenant cannot read or write the waits or the time zone', async () => {
+  await clearSettings(tenantC)
   await withTenant(tenantC, async (client) => {
-    await client.query('delete from app.tenant_settings')
     await client.query(
       `insert into app.tenant_settings (default_locale, time_zone, airport_wait_minutes, elsewhere_wait_minutes)
        values ('hr', 'Europe/Zagreb', 120, 40)`,
@@ -140,8 +166,8 @@ it('another tenant cannot read or write the waits or the time zone', async () =>
 })
 
 it('refuses a wait outside 1 to 1440 minutes and a time zone name that is empty or longer than 64 characters', async () => {
+  await clearSettings(tenantC)
   await withTenant(tenantC, async (client) => {
-    await client.query('delete from app.tenant_settings')
     await client.query(
       `insert into app.tenant_settings (default_locale, time_zone) values ('hr', 'Europe/Zagreb')`,
     )

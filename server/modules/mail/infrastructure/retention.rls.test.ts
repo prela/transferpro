@@ -110,7 +110,7 @@ it('grants DELETE on the outbox to the app role, and on no other new table', asy
     // A Location leaves its price zone by deleting the membership row (ADR-0071).
     'app.price_zone_membership transferpro_app',
     'app.roster transferpro_app',
-    'app.tenant_settings transferpro_app',
+    // ADR-0015: the settings row is never deleted, so the app role has no DELETE.
     'app.unavailability_windows transferpro_app',
   ])
   // Better Auth's tables are the auth role's alone (ADR-0011). No other role may delete there.
