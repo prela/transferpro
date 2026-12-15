@@ -58,14 +58,14 @@ Status: `proposed` → `accepted` (or `rejected`); later `deprecated` or `supers
 | ADR-0040 | Theme tokens and contrast rules | accepted |
 | ADR-0041 | Revoke a pending invitation | accepted |
 | ADR-0042 | Password change and password reset | accepted; partially superseded by ADR-0044 and ADR-0069 |
-| ADR-0043 | Preview is `DEPLOY_ENV`, not a second `NODE_ENV` | accepted |
+| ADR-0043 | Preview is `DEPLOY_ENV`, not a second `NODE_ENV` | accepted; note of 15 December 2026 |
 | ADR-0044 | Hashed reset identifiers | accepted |
 | ADR-0045 | Mail outbox with retries | accepted |
 | ADR-0046 | Refuse a stale save | accepted; partially superseded by ADR-0054 |
 | ADR-0047 | Invitation outbox entry after the Better Auth commit | accepted |
 | ADR-0048 | A Ride handed off to a Partner | accepted; partially superseded by ADR-0055 |
 | ADR-0049 | Client card and Partner record | accepted |
-| ADR-0050 | Worker mail loaders check no role | accepted |
+| ADR-0050 | Worker mail loaders check no role | accepted; updated 15 December 2026 |
 | ADR-0051 | Invoices through the current tool in v1 | accepted; partially superseded by ADR-0053 and ADR-0054 |
 | ADR-0052 | Maps Embed from the stored place id | accepted; partially superseded by ADR-0058 |
 | ADR-0053 | A Transfer whose Price is 0 is never invoiced | accepted |
@@ -87,3 +87,5 @@ Status: `proposed` → `accepted` (or `rejected`); later `deprecated` or `supers
 | ADR-0069 | Password reset while a pending invitation is open | accepted |
 | ADR-0070 | Live flight status from a public arrivals page in v1 | accepted |
 | ADR-0071 | The price list v1 minimum | accepted |
+| ADR-0072 | Pre-pilot security gate: trusted proxies, common passwords, and a baseline CSP | accepted |
+| ADR-0073 | Clearing a roster cell deletes the row | accepted |

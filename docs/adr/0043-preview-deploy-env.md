@@ -19,3 +19,7 @@ This amends the preview-mail paragraph of ADR-0042 by adding that boot requireme
 ## Consequences
 
 A preview container cannot start until the allowlist is set. Production is unchanged if `DEPLOY_ENV` is left unset. Coolify sets `DEPLOY_ENV=preview` next to `MAIL_ALLOWLIST`. The parsed value is on `AppEnv`; today only boot reads it.
+
+## Note, 15 December 2026
+
+The pre-pilot security gate (step 34 of #206) adds refusals at boot. Production may still leave `DEPLOY_ENV` unset. When `NODE_ENV` is `production` and `DEPLOY_ENV` is not `preview`, so when it is unset or `production`, boot refuses `INVOICING=fake` and a `BETTER_AUTH_URL` that starts with `http:`. Preview keeps the fake invoicing adapter for the cut-over rehearsal (step 36). In every environment, boot refuses when `DATABASE_MIGRATE_URL` is present in the app env. `pnpm db:seed:demo` refuses under the same production rule.
