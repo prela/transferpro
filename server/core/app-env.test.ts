@@ -16,14 +16,21 @@ const base = {
   RESEND_API_KEY: 'test-resend-key',
 }
 
+/**
+ * Documentation ranges only (RFC 5737 and RFC 3849). Not a deployment.
+ * Existing production cases keep their own assertions; this list is what
+ * lets them reach those assertions once production requires the variable.
+ */
+const trustedProxyFixture = '192.0.2.10, 192.0.2.0/24, 2001:db8::/32'
+
 it('defaults the log level to info in production and debug locally', () => {
-  expect(parseAppEnv({ ...base, NODE_ENV: 'production', MAILER: 'resend' }).LOG_LEVEL).toBe('info')
+  expect(parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend' }).LOG_LEVEL).toBe('info')
   expect(parseAppEnv({ ...base, NODE_ENV: 'development' }).LOG_LEVEL).toBe('debug')
   expect(parseAppEnv({ ...base, LOG_LEVEL: '' }).LOG_LEVEL).toBe('debug')
 })
 
 it('uses an explicit log level from the environment', () => {
-  expect(parseAppEnv({ ...base, NODE_ENV: 'production', MAILER: 'resend', LOG_LEVEL: 'warn' }).LOG_LEVEL).toBe('warn')
+  expect(parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend', LOG_LEVEL: 'warn' }).LOG_LEVEL).toBe('warn')
 })
 
 it('rejects an unknown log level', () => {
@@ -34,16 +41,16 @@ it('allows a missing RESEND_API_KEY outside production', () => {
   const { RESEND_API_KEY: _removed, ...withoutKey } = base
   expect(parseAppEnv({ ...withoutKey, NODE_ENV: 'test' }).RESEND_API_KEY).toBeUndefined()
   expect(parseAppEnv({ ...base, NODE_ENV: 'test' }).RESEND_API_KEY).toBe('test-resend-key')
-  expect(() => parseAppEnv({ ...withoutKey, NODE_ENV: 'production', MAILER: 'resend' })).toThrow()
+  expect(() => parseAppEnv({ ...withoutKey, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend' })).toThrow()
   expect(parseAppEnv(withoutKey).RESEND_API_KEY).toBeUndefined()
 })
 
 it('requires MAILER=resend and the Resend key in production', () => {
   const { RESEND_API_KEY: _removed, ...withoutKey } = base
-  expect(() => parseAppEnv({ ...base, NODE_ENV: 'production' })).toThrow()
-  expect(() => parseAppEnv({ ...withoutKey, NODE_ENV: 'production', MAILER: 'resend' })).toThrow()
-  expect(() => parseAppEnv({ ...base, NODE_ENV: 'production', MAILER: 'console' })).toThrow()
-  expect(parseAppEnv({ ...base, NODE_ENV: 'production', MAILER: 'resend' })).toMatchObject({
+  expect(() => parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture })).toThrow()
+  expect(() => parseAppEnv({ ...withoutKey, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend' })).toThrow()
+  expect(() => parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'console' })).toThrow()
+  expect(parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend' })).toMatchObject({
     MAILER: 'resend',
     RESEND_API_KEY: 'test-resend-key',
   })
@@ -59,6 +66,7 @@ it('allows MAILER=console in production only when ALLOW_CONSOLE_MAILER is 1', ()
   expect(parseAppEnv({
     ...withoutKey,
     NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'console',
     ALLOW_CONSOLE_MAILER: '1',
   })).toMatchObject({
@@ -68,6 +76,7 @@ it('allows MAILER=console in production only when ALLOW_CONSOLE_MAILER is 1', ()
   expect(parseAppEnv({
     ...base,
     NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'resend',
     ALLOW_CONSOLE_MAILER: '1',
   })).toMatchObject({
@@ -77,17 +86,20 @@ it('allows MAILER=console in production only when ALLOW_CONSOLE_MAILER is 1', ()
   expect(() => parseAppEnv({
     ...base,
     NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'console',
     ALLOW_CONSOLE_MAILER: '0',
   })).toThrow()
   expect(() => parseAppEnv({
     ...withoutKey,
     NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
     ALLOW_CONSOLE_MAILER: '1',
   })).toThrow()
   expect(() => parseAppEnv({
     ...withoutKey,
     NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'resend',
     ALLOW_CONSOLE_MAILER: '1',
   })).toThrow()
@@ -130,6 +142,7 @@ it('parses MAIL_ALLOWLIST as trimmed, case-insensitive emails', () => {
   expect(parseAppEnv({
     ...base,
     NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'resend',
     MAIL_ALLOWLIST: ' Owner@Example.COM , second@example.com ',
   }).MAIL_ALLOWLIST).toEqual(['owner@example.com', 'second@example.com'])
@@ -159,6 +172,7 @@ it('boots preview when MAIL_ALLOWLIST is set', () => {
   expect(parseAppEnv({
     ...base,
     NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'resend',
     DEPLOY_ENV: 'preview',
     MAIL_ALLOWLIST: 'owner@example.com',
@@ -171,6 +185,7 @@ it('boots preview when MAIL_ALLOWLIST is set', () => {
   expect(() => parseAppEnv({
     ...base,
     NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
     DEPLOY_ENV: 'preview',
     MAIL_ALLOWLIST: 'owner@example.com',
   })).toThrow('Invalid input: expected \\"resend\\"')
@@ -180,6 +195,7 @@ it('fails preview boot when MAIL_ALLOWLIST is unset', () => {
   expect(() => parseAppEnv({
     ...base,
     NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'resend',
     DEPLOY_ENV: 'preview',
   })).toThrow('MAIL_ALLOWLIST is required when DEPLOY_ENV is preview.')
@@ -189,6 +205,7 @@ it('fails preview boot when MAIL_ALLOWLIST is blank', () => {
   expect(() => parseAppEnv({
     ...base,
     NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'resend',
     DEPLOY_ENV: 'preview',
     MAIL_ALLOWLIST: '',
@@ -202,11 +219,13 @@ it('leaves MAIL_ALLOWLIST optional when DEPLOY_ENV is unset, blank, or productio
   expect(parseAppEnv({
     ...base,
     NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'resend',
   }).MAIL_ALLOWLIST).toBeUndefined()
   expect(parseAppEnv({
     ...base,
     NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'resend',
     DEPLOY_ENV: 'production',
   })).toMatchObject({
@@ -218,6 +237,7 @@ it('leaves MAIL_ALLOWLIST optional when DEPLOY_ENV is unset, blank, or productio
   expect(parseAppEnv({
     ...withoutKey,
     NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'console',
     ALLOW_CONSOLE_MAILER: '1',
     DEPLOY_ENV: 'production',
@@ -244,7 +264,7 @@ it('rejects an unknown DEPLOY_ENV without echoing the value', () => {
 it('defaults MAPS to none and refuses google without a key', () => {
   expect(parseAppEnv(base).MAPS).toBe('none')
   expect(parseAppEnv(base).MAPS_API_KEY).toBeUndefined()
-  expect(parseAppEnv({ ...base, NODE_ENV: 'production', MAILER: 'resend' }).MAPS).toBe('none')
+  expect(parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend' }).MAPS).toBe('none')
   expect(parseAppEnv({ ...base, MAPS: 'none', MAPS_API_KEY: '' }).MAPS_API_KEY).toBeUndefined()
   expect(() => parseAppEnv({ ...base, MAPS: 'google' })).toThrow()
   expect(() => parseAppEnv({ ...base, MAPS: 'google', MAPS_API_KEY: '' })).toThrow()
@@ -305,7 +325,7 @@ it('defaults FLIGHT_STATUS to none and refuses an unknown value without echoing 
   expect(parseAppEnv(base).FLIGHT_STATUS_PAGE_URL).toBeUndefined()
   expect(parseAppEnv({ ...base, FLIGHT_STATUS: '' }).FLIGHT_STATUS).toBe('none')
   expect(parseAppEnv({ ...base, FLIGHT_STATUS: 'none' }).FLIGHT_STATUS).toBe('none')
-  expect(parseAppEnv({ ...base, NODE_ENV: 'production', MAILER: 'resend' }).FLIGHT_STATUS).toBe('none')
+  expect(parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend' }).FLIGHT_STATUS).toBe('none')
   const unexpected = 'vendor-name'
   const airport = 'XMP'
   const page = 'https://board.example/arrivals'
@@ -397,4 +417,76 @@ it('refuses an invoicing adapter without the key and does not echo a bad value',
   expect(parseAppEnv({ ...base, INVOICING: 'current', INVOICING_SECRET_KEY: invoicingKey })).toMatchObject({
     INVOICING: 'current',
   })
+})
+
+/**
+ * Preview runs the production image, so `NODE_ENV=production` covers both.
+ * Outside production the list is optional. ADR-0072.
+ */
+it('requires TRUSTED_PROXIES in production and leaves it optional otherwise', () => {
+  expect(parseAppEnv(base).TRUSTED_PROXIES).toEqual([])
+  expect(parseAppEnv({ ...base, NODE_ENV: 'development' }).TRUSTED_PROXIES).toEqual([])
+  expect(parseAppEnv({ ...base, NODE_ENV: 'test' }).TRUSTED_PROXIES).toEqual([])
+  expect(parseAppEnv({ ...base, TRUSTED_PROXIES: '' }).TRUSTED_PROXIES).toEqual([])
+  expect(() => parseAppEnv({
+    ...base,
+    NODE_ENV: 'production',
+    MAILER: 'resend',
+  })).toThrow('TRUSTED_PROXIES is required when NODE_ENV is production.')
+  expect(() => parseAppEnv({
+    ...base,
+    NODE_ENV: 'production',
+    MAILER: 'resend',
+    TRUSTED_PROXIES: '',
+  })).toThrow('TRUSTED_PROXIES is required when NODE_ENV is production.')
+  expect(() => parseAppEnv({
+    ...base,
+    NODE_ENV: 'production',
+    MAILER: 'console',
+    ALLOW_CONSOLE_MAILER: '1',
+  })).toThrow('TRUSTED_PROXIES is required when NODE_ENV is production.')
+  expect(() => parseAppEnv({
+    ...base,
+    NODE_ENV: 'production',
+    MAILER: 'resend',
+    DEPLOY_ENV: 'preview',
+    MAIL_ALLOWLIST: 'owner@example.com',
+  })).toThrow('TRUSTED_PROXIES is required when NODE_ENV is production.')
+})
+
+/**
+ * A valid list is addresses and CIDR ranges, trimmed. An invalid entry
+ * fails boot in every environment, and neither the bad entry nor a
+ * neighbouring valid entry is copied into the message. ADR-0072.
+ */
+it('parses TRUSTED_PROXIES and does not echo an invalid entry', () => {
+  expect(parseAppEnv({
+    ...base,
+    TRUSTED_PROXIES: ` ${trustedProxyFixture} `,
+  }).TRUSTED_PROXIES).toEqual(['192.0.2.10', '192.0.2.0/24', '2001:db8::/32'])
+  expect(parseAppEnv({
+    ...base,
+    NODE_ENV: 'production',
+    MAILER: 'resend',
+    TRUSTED_PROXIES: trustedProxyFixture,
+  }).TRUSTED_PROXIES).toEqual(['192.0.2.10', '192.0.2.0/24', '2001:db8::/32'])
+  const invalid = 'not-a-proxy'
+  const listed = '192.0.2.10'
+  expect(() => parseAppEnv({ ...base, TRUSTED_PROXIES: `${listed}, ${invalid}` })).toThrow(
+    'TRUSTED_PROXIES has a blank or invalid entry.',
+  )
+  expect(() => parseAppEnv({ ...base, TRUSTED_PROXIES: `${listed},` })).toThrow(
+    'TRUSTED_PROXIES has a blank or invalid entry.',
+  )
+  expect(() => parseAppEnv({ ...base, TRUSTED_PROXIES: '   ' })).toThrow(
+    'TRUSTED_PROXIES has a blank or invalid entry.',
+  )
+  try {
+    parseAppEnv({ ...base, TRUSTED_PROXIES: `${listed}, ${invalid}` })
+  }
+  catch (error) {
+    const text = String(error)
+    expect(text).not.toContain(listed)
+    expect(text).not.toContain(invalid)
+  }
 })

@@ -14,6 +14,7 @@ Set these names in the preview environment. Values stay in Coolify.
 | `PLATFORM_DATABASE_URL` | Yes |
 | `BETTER_AUTH_SECRET` | Yes |
 | `BETTER_AUTH_URL` | Yes |
+| `TRUSTED_PROXIES` | Yes. Comma-separated IP addresses or CIDR ranges. Required because preview runs with `NODE_ENV=production`. Boot refuses to start when it is missing or an entry is invalid, and the message does not repeat the value. Set it before deploying a build that reads it, or preview will not boot. |
 | `MAILER` | Yes |
 | `RESEND_API_KEY` | Yes on preview |
 | `DEPLOY_ENV` | Yes. Set to `preview` |
@@ -50,6 +51,10 @@ node scripts/assert-image-secrets.mjs --image <image> --values-file <sentinels.t
 `<sentinels.txt>` is one value per line, at least 8 characters, and is not committed. Omit `--values-file` to check names only.
 
 Preview sets `DEPLOY_ENV` to `preview` (ADR-0043), and `MAILER` to `resend`, `RESEND_API_KEY`, and `MAIL_ALLOWLIST` (ADR-0042). Boot refuses to start when `DEPLOY_ENV` is `preview` and `MAIL_ALLOWLIST` is unset. Only addresses on that list are sent; every other recipient is the console line. `NODE_ENV` stays `production` on preview and on production. Production leaves `DEPLOY_ENV` unset or sets `production`, leaves `MAIL_ALLOWLIST` unset, and sets `MAILER` to `resend` with `RESEND_API_KEY`. A deployment that wants console only sets `ALLOW_CONSOLE_MAILER` to `1` and `MAILER` to `console` (ADR-0037).
+
+`TRUSTED_PROXIES` is required wherever `NODE_ENV` is `production`, so preview and production both set it before the new container starts (ADR-0072). Boot refuses to start when it is missing or an entry is invalid. The value stays in the environment, not in the repo.
+
+Run one app instance. The sign-in limit, the invitation-accept limit, and the password-reset mail limit are counters in that process's memory. They are empty after a restart and are not shared with a second instance. A second instance needs a shared store and a new decision (ADR-0072).
 
 ## Demo seed
 

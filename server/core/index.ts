@@ -31,6 +31,14 @@ export interface AppEnv {
   readonly PLATFORM_DATABASE_URL: string
   readonly BETTER_AUTH_SECRET: string
   readonly BETTER_AUTH_URL: string
+  /**
+   * Reverse proxies that may append the client address. Each entry is an
+   * IP address or a CIDR range. Required when `NODE_ENV` is `production`,
+   * so preview sets it as well as production. Empty when unset outside
+   * production. An invalid entry fails boot and the message omits the
+   * value. The owner sets the list per environment. ADR-0072.
+   */
+  readonly TRUSTED_PROXIES: readonly string[]
   /** Pino level. Production defaults to `info`; anywhere else, `debug`. */
   readonly LOG_LEVEL: LogLevel
   /**
@@ -163,6 +171,28 @@ function parseDeployEnv(source: NodeJS.ProcessEnv): 'preview' | 'production' | u
   const parsed = z.enum(['preview', 'production']).safeParse(raw)
   if (!parsed.success)
     throw new Error('DEPLOY_ENV must be preview, production, or unset.')
+  return parsed.data
+}
+
+/**
+ * Comma-separated proxy addresses or CIDR ranges. Unset and blank are
+ * empty outside production. Production, including preview, cannot boot
+ * without a list: both run with `NODE_ENV=production` (ADR-0072). A blank
+ * entry or a value that is not an IP address or a CIDR range fails boot.
+ * The thrown text is fixed so the value is not echoed.
+ */
+function parseTrustedProxies(source: NodeJS.ProcessEnv): readonly string[] {
+  const raw = blankEnv(source.TRUSTED_PROXIES)
+  if (raw === undefined) {
+    if (source.NODE_ENV === 'production')
+      throw new Error('TRUSTED_PROXIES is required when NODE_ENV is production.')
+    return []
+  }
+  const entries = raw.split(',').map(entry => entry.trim())
+  const proxyEntry = z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()])
+  const parsed = z.array(proxyEntry).safeParse(entries)
+  if (!parsed.success)
+    throw new Error('TRUSTED_PROXIES has a blank or invalid entry.')
   return parsed.data
 }
 
@@ -405,6 +435,10 @@ export function parseAppEnv(source: NodeJS.ProcessEnv): AppEnv {
   // Production and an unset deploy still boot without the list (ADR-0037, ADR-0042).
   if (DEPLOY_ENV === 'preview' && MAIL_ALLOWLIST === undefined)
     throw new Error('MAIL_ALLOWLIST is required when DEPLOY_ENV is preview.')
+  // After the mail checks, so a preview that forgot the allowlist still
+  // reports that, and a production process that forgot the mailer still
+  // reports that. The proxy list is its own boot failure (ADR-0072).
+  const TRUSTED_PROXIES = parseTrustedProxies(source)
   return {
     ...appEnvSchema.parse({
       DATABASE_URL: source.DATABASE_URL,
@@ -429,6 +463,7 @@ export function parseAppEnv(source: NodeJS.ProcessEnv): AppEnv {
     INVOICING_SECRET_KEY: parseInvoicingSecretKey(source, INVOICING),
     SENTRY_DSN: parseSentryDsn(source),
     SENTRY_RELEASE: parseSentryRelease(source),
+    TRUSTED_PROXIES,
   }
 }
 

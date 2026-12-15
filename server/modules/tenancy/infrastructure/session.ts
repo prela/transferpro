@@ -459,11 +459,15 @@ export async function previewMemberInvitation(raw: unknown, headers: Headers) {
   return previewInvitation(handle, raw, headers)
 }
 
-/** `key` is the client address. The limiter is the sign-in rule. */
-export async function acceptMemberInvitation(raw: unknown, headers: Headers, key: string) {
+/**
+ * The limiter is the sign-in rule. The key is the client address resolved
+ * from these headers and `TRUSTED_PROXIES`, the same address the auth
+ * library uses. ADR-0072.
+ */
+export async function acceptMemberInvitation(raw: unknown, headers: Headers) {
   const { handle } = tenantRuntime()
   await refuseStaleMember(handle, headers)
-  return acceptInvitation(handle, raw, headers, { key })
+  return acceptInvitation(handle, raw, headers)
 }
 
 /**
