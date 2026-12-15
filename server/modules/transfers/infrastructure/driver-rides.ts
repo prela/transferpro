@@ -71,7 +71,8 @@ const upcomingRowSchema = z.object({
  * the phone, and so does one far ahead. Each row carries `state` and the
  * must-accept copy. RLS is tenant-only, so this `where` is what hides
  * another Driver. The caller passes the Driver linked to the session, never
- * an id from the request.
+ * an id from the request. The vehicle class is not selected: the Driver's
+ * phone does not show it (ADR-0071).
  */
 const upcomingRows = z.object({ rows: z.array(upcomingRowSchema) })
 

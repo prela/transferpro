@@ -20,9 +20,10 @@ import { appendPartnerConfirmationCleared } from './partner-confirmation'
 import { ExtraVehicleCountError, ExtraVehiclePriceError, TransferInvoicedError, TransferNotCorrectableError, TransferNotFoundError } from './transfer-errors'
 import { refuseStaleVersion, StaleSaveError } from './transfer-version'
 import { toInstant, toPrice } from './transfers'
+import { requireLiveVehicleClass } from './vehicle-class'
 import { deliverStagedWorkOrder, readAssignedWorkOrder, stageWorkOrder } from './work-order'
 
-export { ExtraVehicleCountError, ExtraVehiclePriceError, TransferInvoicedError, TransferNotCorrectableError, TransferNotFoundError, TransferNotMainError } from './transfer-errors'
+export { ExtraVehicleCountError, ExtraVehiclePriceError, TransferInvoicedError, TransferNotCorrectableError, TransferNotFoundError, TransferNotMainError, VehicleClassArchivedError, VehicleClassNotFoundError } from './transfer-errors'
 
 const lockedRows = z.object({
   rows: z.array(z.object({
@@ -42,6 +43,7 @@ const lockedRows = z.object({
     note: z.string().nullable(),
     tabla: z.string(),
     clientReference: z.string().nullable(),
+    vehicleClassId: z.uuid().nullable(),
     mainTransferId: z.uuid().nullable(),
     groupPassengerCount: z.number().int().nullable(),
     rideId: z.uuid(),
@@ -143,7 +145,7 @@ export async function correctTransfer(
   const queue = await mailOutboxQueue()
   const saved = await withOfficeWrite(headers, rawBody, body => parseCorrect(rawId, body), async ({ actor, context, transaction }, parsed) => {
     officeOnly(actor.role)
-    const corrected = await correctTransferForOffice(transaction, actor.userId, parsed.id, parsed.input, parsed.confirm, parsed.version, parsed.groupPassengerCount, parsed.applyToExtraVehicles)
+    const corrected = await correctTransferForOffice(transaction, actor.userId, actor.role, parsed.id, parsed.input, parsed.confirm, parsed.version, parsed.groupPassengerCount, parsed.applyToExtraVehicles)
     // The main Transfer first, then each extra vehicle a route copy changed.
     // An unassigned or handed-off Ride has nobody to mail.
     const staged: Array<Awaited<ReturnType<typeof stageWorkOrder>>> = []
@@ -195,6 +197,7 @@ export async function correctTransfer(
 export async function correctTransferForOffice(
   transaction: TenantTransaction,
   actorUserId: string,
+  role: string,
   transferId: string,
   input: CreateTransfer,
   confirm: boolean,
@@ -221,7 +224,7 @@ export async function correctTransferForOffice(
   if (current.mainTransferId !== null && groupPassengerCount !== null)
     throw new ExtraVehicleCountError()
 
-  await requireLiveBooking(transaction, input)
+  await requireLiveBooking(transaction, role, input)
   const stored = toBooking(current)
   const changed = changedTransferFields(stored, input)
   // Absent leaves the stored count. A sent number that differs is a change
@@ -395,8 +398,9 @@ export async function correctTransferForOffice(
     // A mailed fact is the list in ADR-0026, plus a Client reference change
     // (ADR-0054). The price mails only while the Driver collects cash. The
     // group's ordered passenger count is not a work-order fact (ADR-0054).
-    // A done Ride is already finished. Correcting it does not mail a work order.
-    notify: current.state !== 'done' && fields.some(field => field !== 'groupPassengerCount' && (field !== 'price' || input.payment === 'cash')),
+    // The vehicle class is not a work-order fact (ADR-0071). A done Ride is
+    // already finished. Correcting it does not mail a work order.
+    notify: current.state !== 'done' && fields.some(field => field !== 'groupPassengerCount' && field !== 'vehicleClassId' && (field !== 'price' || input.payment === 'cash')),
     relocationWarnings,
     fullyBooked,
     unfinishedExtraVehicleCount,
@@ -454,7 +458,7 @@ async function occupiedWindowMoves(
 }
 
 /** A hidden Location cannot be written onto the booking. The Client has to exist. */
-async function requireLiveBooking(transaction: TenantTransaction, input: CreateTransfer): Promise<void> {
+async function requireLiveBooking(transaction: TenantTransaction, role: string, input: CreateTransfer): Promise<void> {
   const client = (await loadClients(transaction)).find(row => row.id === input.clientId)
   if (!client)
     throw new ClientNotFoundError()
@@ -464,6 +468,9 @@ async function requireLiveBooking(transaction: TenantTransaction, input: CreateT
   const end = await loadLocation(transaction, input.endLocationId)
   if (end.archivedAt !== null)
     throw new LocationArchivedError()
+  // Before the empty-change return, so an unchanged archived class is
+  // refused and the version stays where it was (ADR-0071).
+  await requireLiveVehicleClass(transaction, role, input.vehicleClassId)
 }
 
 const lockedTransferColumns = sql`
@@ -483,6 +490,7 @@ const lockedTransferColumns = sql`
   t.note,
   t.tabla,
   t.client_reference as "clientReference",
+  t.vehicle_class_id as "vehicleClassId",
   t.link as "mainTransferId",
   t.group_passenger_count as "groupPassengerCount",
   r.id as "rideId",
@@ -558,6 +566,7 @@ function toBooking(row: LockedTransfer): CreateTransfer {
     note: row.note,
     tabla: row.tabla,
     clientReference: row.clientReference,
+    vehicleClassId: row.vehicleClassId,
   }
 }
 
@@ -621,6 +630,7 @@ async function writeTransfer(
         note = ${input.note},
         tabla = ${input.tabla},
         client_reference = ${input.clientReference},
+        vehicle_class_id = ${input.vehicleClassId},
         group_passenger_count = ${groupPassengerCount},
         landing_at = case when ${clearLanding} then null else landing_at end,
         expected_arrival_at = case when ${clearLanding} then null else expected_arrival_at end,

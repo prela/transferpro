@@ -25,6 +25,9 @@ const {
   startLocationId,
   endLocationId,
   passengers,
+  vehicleClassId,
+  vehicleClassItems,
+  vehicleClassErrorKey,
   guest,
   tabla,
   clientReference,
@@ -120,6 +123,7 @@ const summaryLines = computed(() => {
     endErrorKey.value,
     guestErrorKey.value,
     passengerErrorKey.value,
+    vehicleClassErrorKey.value,
     priceErrorKey.value,
     paymentErrorKey.value,
     flightErrorKey.value,
@@ -720,6 +724,25 @@ watch(placeTarget, () => {
           type="text"
           inputmode="numeric"
           autocomplete="off"
+          class="w-full"
+        />
+        <template #error="{ error }">
+          <span role="alert">{{ error }}</span>
+        </template>
+      </UFormField>
+      <UFormField
+        :label="t('transfers.vehicleClass')"
+        name="vehicleClass"
+        class="mb-4"
+        :size="controlSize"
+        :error="vehicleClassErrorKey ? t(vehicleClassErrorKey) : false"
+      >
+        <USelect
+          id="transfer-vehicle-class"
+          v-model="vehicleClassId"
+          name="vehicleClass"
+          :items="vehicleClassItems"
+          :placeholder="t('transfers.chooseVehicleClass')"
           class="w-full"
         />
         <template #error="{ error }">

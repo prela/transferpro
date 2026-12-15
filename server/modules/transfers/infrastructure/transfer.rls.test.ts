@@ -507,6 +507,67 @@ it('refuses a Transfer that names another Tenant\'s Client or Location, and a Ri
     ))).rejects.toMatchObject({ code: '23503' })
 })
 
+it('refuses a Transfer that names another Tenant\'s vehicle class', async () => {
+  const foreignClassId = await withTenant(tenantA, async (client) => {
+    const inserted = await client.query<{ id: string }>(
+      `insert into app.vehicle_classes (name) values ('Estate ' || gen_random_uuid()::text) returning id`,
+    )
+    return inserted.rows[0]?.id
+  })
+  const own = await withTenant(tenantB, async (client) => {
+    const clientRow = await client.query<{ id: string }>(
+      `insert into app.clients (name, kind) values ('Hotel Sunce Klasa', 'hotel') returning id`,
+    )
+    const start = await client.query<{ id: string }>(
+      `insert into app.locations (name, kind) values ('Polazak Klasa', 'airport') returning id`,
+    )
+    const end = await client.query<{ id: string }>(
+      `insert into app.locations (name, kind) values ('Dolazak Klasa', 'hotel') returning id`,
+    )
+    const ownClass = await client.query<{ id: string }>(
+      `insert into app.vehicle_classes (name) values ('Limuzina ' || gen_random_uuid()::text) returning id`,
+    )
+    return {
+      clientId: clientRow.rows[0]?.id,
+      startLocationId: start.rows[0]?.id,
+      endLocationId: end.rows[0]?.id,
+      classId: ownClass.rows[0]?.id,
+    }
+  })
+
+  const insert = `
+    insert into app.transfers (
+      client_id, pickup_at, start_location_id, end_location_id,
+      passenger_count, guest_name, flight_number, price, payment,
+      airport_mark, luggage_count, child_seat_count, note, vehicle_class_id, external_id
+    ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, gen_random_uuid()::text)
+  `
+  const values = (classId: string | undefined) => [
+    own.clientId,
+    '2026-10-06T18:00:00.000Z',
+    own.startLocationId,
+    own.endLocationId,
+    1,
+    'Ana Anić',
+    null,
+    '10.00',
+    'cash',
+    false,
+    0,
+    0,
+    null,
+    classId,
+  ]
+
+  await expect(withTenant(tenantB, client =>
+    client.query(insert, values(foreignClassId)))).rejects.toMatchObject({
+    code: '23503',
+    constraint: 'transfers_vehicle_class_fk',
+  })
+  await expect(withTenant(tenantB, client =>
+    client.query(insert, values(own.classId)))).resolves.toMatchObject({ rowCount: 1 })
+})
+
 it('tenant B cannot read or write Tenant A landing time, and the ask lists only due Tenant ids', async () => {
   const landing = '2026-01-15T09:30:00.000Z'
   const seeded = await withTenant(tenantA, async (client) => {

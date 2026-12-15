@@ -5,7 +5,7 @@ import { InvoiceAdminOnlyError, InvoiceNotCancellableError, InvoiceNotWithdrawab
 import { LocationArchivedError, LocationNotFoundError } from '../../modules/locations'
 import { PartnerNotFoundError } from '../../modules/partners'
 import { TenantAccessError } from '../../modules/tenancy'
-import { BillingDetailsMissingError, ClientNotInvoiceableError, ExtraVehicleCountError, ExtraVehiclePriceError, InvoiceOfficeOnlyError, InvoicingNotReadyError, RideOverlapError, RideUnavailableError, StaleSaveError, TransferInvoicedError, TransferNotCorrectableError, TransferNotFoundError, TransferNotInvoiceableError, TransferNotMainError } from '../../modules/transfers'
+import { BillingDetailsMissingError, ClientNotInvoiceableError, ExtraVehicleCountError, ExtraVehiclePriceError, InvoiceOfficeOnlyError, InvoicingNotReadyError, RideOverlapError, RideUnavailableError, StaleSaveError, TransferInvoicedError, TransferNotCorrectableError, TransferNotFoundError, TransferNotInvoiceableError, TransferNotMainError, VehicleClassArchivedError, VehicleClassNotFoundError } from '../../modules/transfers'
 import { rethrowTenantChanged } from '../tenant-changed'
 
 /**
@@ -25,6 +25,7 @@ export function transferHttpError(error: unknown): never {
     || error instanceof ClientNotFoundError
     || error instanceof PartnerNotFoundError
     || error instanceof LocationNotFoundError
+    || error instanceof VehicleClassNotFoundError
     || error instanceof TenantAccessError
     || error instanceof TransferNotFoundError
     || error instanceof InvoiceOfficeOnlyError
@@ -58,7 +59,7 @@ export function transferHttpError(error: unknown): never {
       data: { code: error.code, clientId: error.clientId },
     })
   }
-  if (error instanceof LocationArchivedError) {
+  if (error instanceof LocationArchivedError || error instanceof VehicleClassArchivedError) {
     throw createError({
       statusCode: error.statusCode,
       data: { code: error.code },

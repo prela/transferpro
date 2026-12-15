@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
-import type { Client, ClientOfficeBrief, DisplayLocale, Driver, LiveRefreshOutcome, OfficeLocation, Partner, PartnerOfficeContact, TransferDayRide, TransferGroupMember, Vehicle } from '../../shared'
+import type { Client, ClientOfficeBrief, DisplayLocale, Driver, LiveRefreshOutcome, OfficeLocation, Partner, PartnerOfficeContact, TransferDayRide, TransferGroupMember, Vehicle, VehicleClass } from '../../shared'
 import type { RideDetailCommand } from '../ride-detail'
 import { canAddExtraVehicle, canRecordLandingTime, classifyRideAttention, formatInstant, handedOffDetailPrimary, locationLabel, officeCanCorrectTransfer, recordedSeatCount, rideDetailEmbedUrls, rideDetailMapOpen, rideStateMark, transferAwaitingInvoice, transferGroupRole, transferGroupSchema } from '../../shared'
 import { useKeptWorkOrders } from '../composables/kept-work-orders'
@@ -27,6 +27,8 @@ const props = defineProps<{
   loadDay: () => Promise<LiveRefreshOutcome>
   /** This Tenant's live contact persons and Client notes. The block uses the Ride's Client. */
   clientBriefs: ClientOfficeBrief[]
+  /** This Tenant's classes, including archived, so a stored class still has a name. */
+  vehicleClasses: VehicleClass[]
   /**
    * Phone and email of each Partner a Ride on this day is still handed to.
    * The Driver's read does not carry this list, so those links stay off the Driver's phone (ADR-0049).
@@ -197,6 +199,21 @@ const startLocation = computed(() =>
 const endLocation = computed(() =>
   locations.value.find(location => location.id === props.ride.endLocationId) ?? null,
 )
+
+/**
+ * The class the Client ordered. None, an archived name, or unknown when
+ * the catalog has no row for the stored id (ADR-0071).
+ */
+function vehicleClassLabel(id: string | null): string {
+  if (id === null)
+    return t('transfers.vehicleClassNone')
+  const found = props.vehicleClasses.find(row => row.id === id)
+  if (!found)
+    return t('transfers.unknownVehicleClass')
+  if (found.archivedAt !== null)
+    return t('transfers.vehicleClassArchivedName', { name: found.name })
+  return found.name
+}
 
 function placeLabel(location: OfficeLocation | null): string {
   return location ? locationLabel(location) : t('transfers.unknownPlace')
@@ -707,6 +724,8 @@ const primaryLabel = computed(() => {
       <dd class="tabular-nums">
         {{ ride.passengerCount }}
       </dd>
+      <dt>{{ t('transfers.vehicleClass') }}</dt>
+      <dd>{{ vehicleClassLabel(ride.vehicleClassId) }}</dd>
       <dt>{{ t('transfers.start') }}</dt>
       <dd>{{ placeLabel(startLocation) }}</dd>
       <!-- The map spans the panel. The name stays in the column beside the label. -->
@@ -1001,6 +1020,7 @@ const primaryLabel = computed(() => {
       v-model:locations="locations"
       v-model:clients="clients"
       :client-briefs="clientBriefs"
+      :vehicle-classes="vehicleClasses"
       in-panel
       :phone="pinActions"
       :correct-ride="formRide"

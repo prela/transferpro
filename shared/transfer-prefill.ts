@@ -23,6 +23,8 @@ export interface TransferPrefill {
   readonly luggage: string
   readonly childSeats: string
   readonly note: string
+  /** Empty when the office has not chosen a class. */
+  readonly vehicleClassId: string
 }
 
 /** The booking columns the form copies. Assignment and landing stay off it. */
@@ -42,6 +44,7 @@ export interface TransferPrefillSource {
   readonly luggageCount: number
   readonly childSeatCount: number
   readonly note: string | null
+  readonly vehicleClassId: string | null
 }
 
 function priceForLocale(amount: string, locale: DisplayLocale): string {
@@ -60,6 +63,7 @@ function booking(source: TransferPrefillSource, locale: DisplayLocale): Omit<Tra
     luggage: String(source.luggageCount),
     childSeats: String(source.childSeatCount),
     note: source.note ?? '',
+    vehicleClassId: source.vehicleClassId ?? '',
   }
 }
 
@@ -82,6 +86,7 @@ export function duplicateTransferPrefill(source: TransferPrefillSource, timeZone
  * The booking an extra vehicle copies from its main Transfer (ADR-0054).
  * Counts and the note are this vehicle's own, so they are not here. The
  * Price is fixed at 0 and is not a copy of the main Transfer's price.
+ * The class is the one the Client ordered, and the office may change it.
  */
 export interface ExtraVehicleSource {
   readonly clientId: string
@@ -94,6 +99,7 @@ export interface ExtraVehicleSource {
   readonly airportMark: boolean
   readonly tabla: string
   readonly clientReference: string | null
+  readonly vehicleClassId: string | null
 }
 
 /**
@@ -118,6 +124,7 @@ export function extraVehiclePrefill(source: ExtraVehicleSource, timeZone: string
     luggage: '',
     childSeats: '',
     note: '',
+    vehicleClassId: source.vehicleClassId ?? '',
   }
 }
 
@@ -133,8 +140,9 @@ export function extraVehicleGroupPassengers(stored: boolean, passengerCount: num
 /**
  * A return journey. From and to swap. Client, Client reference, guest,
  * passengers, luggage, child seats, and payment stay. Time, flight number,
- * and tabla are empty. Price, note, and the airport mark are not in that
- * keep list, so they start blank and the office fills the new Transfer.
+ * and tabla are empty. Price, note, the airport mark, and the vehicle
+ * class are not in that keep list, so they start blank and the office
+ * fills the new Transfer.
  */
 export function returnTransferPrefill(source: TransferPrefillSource, locale: DisplayLocale): TransferPrefill {
   return {
@@ -147,5 +155,6 @@ export function returnTransferPrefill(source: TransferPrefillSource, locale: Dis
     airportMark: false,
     tabla: '',
     note: '',
+    vehicleClassId: '',
   }
 }

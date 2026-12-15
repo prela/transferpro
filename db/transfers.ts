@@ -5,6 +5,7 @@ import { clients } from './clients'
 import { drivers } from './drivers'
 import { locations } from './locations'
 import { partners } from './partners'
+import { vehicleClasses } from './price-list'
 import { tenantTable } from './tenant-table'
 import { vehicles } from './vehicles'
 
@@ -85,6 +86,10 @@ export const transfers = tenantTable('transfers', {
   // means this Transfer's own passenger count. No default, because a default
   // cannot read passenger_count and a copy would drift when that count changes.
   groupPassengerCount: integer('group_passenger_count'),
+  // The class the Client ordered. Null until the office picks one. No
+  // default and no backfill: existing rows stay empty without an UPDATE
+  // or a table rewrite (ADR-0071).
+  vehicleClassId: uuid('vehicle_class_id'),
 }, table => [
   uniqueIndex('transfers_tenant_id_id').on(table.tenantId, table.id),
   // One ExternalRef per Tenant. The same external_id may exist in another Tenant.
@@ -114,6 +119,12 @@ export const transfers = tenantTable('transfers', {
     name: 'transfers_end_location_fk',
     columns: [table.tenantId, table.endLocationId],
     foreignColumns: [locations.tenantId, locations.id],
+  }),
+  // Another Tenant's class cannot be named. Null is not checked.
+  foreignKey({
+    name: 'transfers_vehicle_class_fk',
+    columns: [table.tenantId, table.vehicleClassId],
+    foreignColumns: [vehicleClasses.tenantId, vehicleClasses.id],
   }),
   check('transfers_passenger_count', sql`${table.passengerCount} between ${passengersMin} and ${passengersMax}`),
   check('transfers_guest_name', sql`${table.guestName} = btrim(${table.guestName}) and length(${table.guestName}) between 1 and ${guestMax}`),

@@ -1,5 +1,5 @@
 import type { InjectionKey } from 'vue'
-import type { Client, ClientKind, DisplayLocale, Driver, LocationKind, LocationPlace, OfficeLocation, PaymentMethod, RecordedCreate, TransferDayRide, TransferDraftFields, TransferPrefill } from '../../shared'
+import type { Client, ClientKind, DisplayLocale, Driver, LocationKind, LocationPlace, OfficeLocation, PaymentMethod, RecordedCreate, TransferDayRide, TransferDraftFields, TransferPrefill, VehicleClass } from '../../shared'
 import { inject } from 'vue'
 import { z } from 'zod'
 import { applyTransferDraftEvent, childSeatCountError, clientKindError, clientNameError, clientReferenceError, clientSchema, correctedTransferResultSchema, flightNumberError, groupPassengerCountError, guestNameError, instantFromWallClock, locationKindError, locationLabel, locationNameError, luggageCountError, noteError, officeLocationSchema, operationalDateInTimeZone, optionalCountFromInput, passengerCountError, pickupAtError, priceError, priceFromInput, recallTransferDraft, recordedCreateSchema, rememberTransferDraft, sameLocationError, suggestedPickupWall, tablaError, transferEntryKey, wallClockInTimeZone } from '../../shared'
@@ -59,6 +59,7 @@ export function useTransferForm(options: {
   /** The new-Transfer panel keeps a browser draft. A correction does not. */
   persistDraft: boolean
   clients: () => readonly Client[]
+  vehicleClasses: () => readonly VehicleClass[]
   drivers: () => readonly Driver[]
   locations: Ref<OfficeLocation[]>
   day: Ref<string>
@@ -112,6 +113,8 @@ export function useTransferForm(options: {
   const startLocationId = ref<string | undefined>()
   const endLocationId = ref<string | undefined>()
   const passengers = ref('1')
+  // Empty is no class. An archived id stays so the office sees why save is refused.
+  const vehicleClassId = ref('')
   const guest = ref('')
   const tabla = ref('')
   const clientReference = ref('')
@@ -204,6 +207,7 @@ export function useTransferForm(options: {
   const clientErrorKey = ref<'transfers.clientMissing' | null>(null)
   const startErrorKey = ref<'transfers.startMissing' | null>(null)
   const paymentErrorKey = ref<'transfers.paymentMissing' | null>(null)
+  const vehicleClassErrorKey = ref<'transfers.vehicleClassArchived' | null>(null)
   const placeNameErrorKey = ref<'locations.nameEmpty' | 'locations.nameTooLong' | null>(null)
   const placeKindErrorKey = ref<'locations.kindInvalid' | null>(null)
   const clientNameErrorKey = ref<'clients.nameEmpty' | 'clients.nameTooLong' | null>(null)
@@ -227,6 +231,25 @@ export function useTransferForm(options: {
   const locationItems = computed(() => options.locations.value
     .filter(location => location.archivedAt === null)
     .map(location => ({ label: locationLabel(location), value: location.id })))
+
+  /**
+   * Active classes, plus the class already on this Transfer when it is
+   * archived. The stored one is labelled so the office sees why a save
+   * is refused and can clear it or pick another (ADR-0071).
+   */
+  const vehicleClassItems = computed(() => {
+    const none = { label: t('transfers.vehicleClassNone'), value: '' }
+    const classes = options.vehicleClasses()
+    const active = classes
+      .filter(row => row.archivedAt === null)
+      .map(row => ({ label: row.name, value: row.id }))
+    const current = vehicleClassId.value
+    const stored = current === '' ? undefined : classes.find(row => row.id === current)
+    const archived = stored !== undefined && stored.archivedAt !== null
+      ? [{ label: t('transfers.vehicleClassArchivedName', { name: stored.name }), value: stored.id }]
+      : []
+    return [none, ...archived, ...active]
+  })
 
   const paymentItems = computed(() => [
     { label: t('transfers.payments.cash'), value: 'cash' as const },
@@ -464,6 +487,7 @@ export function useTransferForm(options: {
       startLocationId: idOrNull(startLocationId.value),
       endLocationId: idOrNull(endLocationId.value),
       passengers: passengers.value,
+      vehicleClassId: idOrNull(vehicleClassId.value),
       guest: guest.value,
       price: price.value,
       payment: payment.value ?? null,
@@ -494,6 +518,7 @@ export function useTransferForm(options: {
     startLocationId.value = draft.startLocationId ?? undefined
     endLocationId.value = draft.endLocationId ?? undefined
     passengers.value = draft.passengers
+    vehicleClassId.value = draft.vehicleClassId ?? ''
     guest.value = draft.guest
     tabla.value = draft.tabla
     clientReference.value = draft.clientReference
@@ -561,6 +586,7 @@ export function useTransferForm(options: {
     clientErrorKey.value = null
     startErrorKey.value = null
     paymentErrorKey.value = null
+    vehicleClassErrorKey.value = null
     placeNameErrorKey.value = null
     placeKindErrorKey.value = null
     clientNameErrorKey.value = null
@@ -634,6 +660,7 @@ export function useTransferForm(options: {
     startLocationId.value = undefined
     endLocationId.value = undefined
     passengers.value = '1'
+    vehicleClassId.value = ''
     guest.value = ''
     tabla.value = ''
     clientReference.value = ''
@@ -687,6 +714,7 @@ export function useTransferForm(options: {
       startLocationId: fields.startLocationId,
       endLocationId: fields.endLocationId,
       passengers: fields.passengers,
+      vehicleClassId: fields.vehicleClassId || null,
       guest: fields.guest,
       tabla: fields.tabla,
       clientReference: fields.clientReference,
@@ -753,6 +781,7 @@ export function useTransferForm(options: {
     startLocationId.value = ride.startLocationId
     endLocationId.value = ride.endLocationId
     passengers.value = String(ride.passengerCount)
+    vehicleClassId.value = ride.vehicleClassId ?? ''
     guest.value = ride.guestName
     tabla.value = ride.tabla
     clientReference.value = ride.clientReference ?? ''
@@ -796,7 +825,17 @@ export function useTransferForm(options: {
       luggageCount: optionalCountFromInput(luggage.value),
       childSeatCount: optionalCountFromInput(childSeats.value),
       note: note.value,
+      // Empty is no class. A blank string is not an id.
+      vehicleClassId: vehicleClassId.value === '' ? null : vehicleClassId.value,
     }
+  }
+
+  /** The archived class is shown on its field. Other failures stay on the form. */
+  function noteVehicleClassRefusal(error: unknown): boolean {
+    if (errorCode(error) !== 'vehicle_class_archived')
+      return false
+    vehicleClassErrorKey.value = 'transfers.vehicleClassArchived'
+    return true
   }
 
   async function saveCorrection(confirm = false) {
@@ -849,7 +888,8 @@ export function useTransferForm(options: {
     }
     catch (error) {
       await handleCapacityRefusal(error, () => {
-        formErrorKey.value = failureKey(error)
+        if (!noteVehicleClassRefusal(error))
+          formErrorKey.value = failureKey(error)
         markInvalid()
       })
     }
@@ -925,7 +965,8 @@ export function useTransferForm(options: {
         staleNotice.value = true
         return
       }
-      formErrorKey.value = failureKey(error)
+      if (!noteVehicleClassRefusal(error))
+        formErrorKey.value = failureKey(error)
       markInvalid()
     }
     finally {
@@ -978,6 +1019,11 @@ export function useTransferForm(options: {
     }
   }
 
+  // A new choice is a different class. The archived message belongs to the previous one.
+  watch(vehicleClassId, () => {
+    vehicleClassErrorKey.value = null
+  })
+
   watch(
     () => options.persistDraft && formMode.value === 'add' ? currentDraft() : null,
     (draft) => {
@@ -1012,6 +1058,9 @@ export function useTransferForm(options: {
     startLocationId,
     endLocationId,
     passengers,
+    vehicleClassId,
+    vehicleClassItems,
+    vehicleClassErrorKey,
     guest,
     tabla,
     clientReference,

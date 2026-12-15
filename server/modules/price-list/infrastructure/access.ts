@@ -3,7 +3,7 @@ import type { PriceListDeps } from '../application/ports'
 import { parseAddPriceZoneLocation, parseChangePriceRowAmount, parseCreatePriceRow, parseCreatePriceZone, parseCreateVehicleClass, parseIncludeArchivedQuery, parseMovePriceZoneLocation, parsePriceLookupQuery, parseRenamePriceZone, parseRenameVehicleClass } from '../../../../shared'
 import { appendAuditEntry } from '../../audit'
 import { withOfficeWrite, withTenantFromSession } from '../../tenancy'
-import { addPriceZoneLocation as addLocation, archiveVehicleClass as archiveClass, archivePriceRow as archiveRow, changePriceRowAmount as changeAmount, createVehicleClass as createClass, createPriceRow as createRow, createPriceZone as createZone, listVehicleClasses as listClasses, listPriceRows as listRows, listPriceZones as listZones, lookupPrice as lookup, movePriceZoneLocation as moveLocation, removePriceZoneLocation as removeLocation, renameVehicleClass as renameClass, renamePriceZone as renameZone } from '../application/service'
+import { addPriceZoneLocation as addLocation, archiveVehicleClass as archiveClass, archivePriceRow as archiveRow, changePriceRowAmount as changeAmount, createVehicleClass as createClass, createPriceRow as createRow, createPriceZone as createZone, findVehicleClass, listVehicleClasses as listClasses, listPriceRows as listRows, listPriceZones as listZones, lookupPrice as lookup, movePriceZoneLocation as moveLocation, removePriceZoneLocation as removeLocation, renameVehicleClass as renameClass, renamePriceZone as renameZone } from '../application/service'
 import { priceListStore } from './store'
 
 /**
@@ -21,6 +21,16 @@ function deps(transaction: TenantTransaction, userId: string): PriceListDeps {
     },
     now: () => new Date(),
   }
+}
+
+/**
+ * One class in this Tenant, archived or not. A missing id and another
+ * Tenant's id are null. The role allow-list runs here: a Driver is 403
+ * before the store call. Transfers call this on the booking transaction.
+ * The price list stays ignorant of Transfers (ADR-0036, ADR-0071).
+ */
+export async function loadVehicleClass(transaction: TenantTransaction, role: string, id: string) {
+  return findVehicleClass({ role }, priceListStore(transaction), id)
 }
 
 export async function listVehicleClasses(headers: Headers, rawIncludeArchived: unknown) {

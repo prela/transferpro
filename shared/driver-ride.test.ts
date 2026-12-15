@@ -164,6 +164,7 @@ it('states the client reference and marks a main Transfer, and still shows a cas
   expect(main.payment).toBe('cash')
   expect(main).not.toHaveProperty('groupPassengerCount')
   expect(main).not.toHaveProperty('groupRole')
+  expect(main).not.toHaveProperty('vehicleClassId')
 })
 
 it('hides the fare of an extra vehicle for cash, card, and invoice, and keeps its own passenger count', () => {

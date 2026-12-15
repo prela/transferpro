@@ -29,6 +29,7 @@ export async function createTransfer(headers: Headers, raw: unknown): Promise<Re
     const recorded = await recordTransfer(
       transaction,
       actor.userId,
+      actor.role,
       parsed.input,
       parsed.externalId,
       undefined,
