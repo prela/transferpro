@@ -112,8 +112,9 @@ export interface AppEnv {
   /**
    * Which invoicing adapter runs. `none` is the default in every environment,
    * so a fresh process never calls the current tool. `fake` is the in-process
-   * adapter for tests and E2E. `current` is the current-tool adapter.
-   * Anything other than `none` requires `INVOICING_SECRET_KEY`. ADR-0051.
+   * adapter for tests, E2E, and preview. Production refuses `fake`.
+   * `current` is the current-tool adapter.
+   * Anything other than `none` requires `INVOICING_SECRET_KEY`. ADR-0051, ADR-0043.
    */
   readonly INVOICING: 'none' | 'fake' | 'current'
   /**
