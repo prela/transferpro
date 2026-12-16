@@ -1,4 +1,5 @@
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { loadVehicleClass } from '../../price-list'
 import { VehicleClassArchivedError, VehicleClassNotFoundError } from './transfer-errors'
 
@@ -11,12 +12,12 @@ import { VehicleClassArchivedError, VehicleClassNotFoundError } from './transfer
  */
 export async function requireLiveVehicleClass(
   transaction: TenantTransaction,
-  role: string,
+  actor: RoleActor,
   vehicleClassId: string | null,
 ): Promise<void> {
   if (vehicleClassId === null)
     return
-  const vehicleClass = await loadVehicleClass(transaction, role, vehicleClassId)
+  const vehicleClass = await loadVehicleClass(transaction, actor, vehicleClassId)
   if (!vehicleClass)
     throw new VehicleClassNotFoundError()
   if (vehicleClass.archivedAt !== null)

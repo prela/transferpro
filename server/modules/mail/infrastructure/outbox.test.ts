@@ -15,14 +15,14 @@ it('writes nothing when the Driver email is blank', async () => {
       throw new Error('the outbox must not be written')
     },
   } as unknown as TenantTransaction
-  await expect(recordWorkOrder(transaction, {
+  await expect(recordWorkOrder(transaction, { role: 'dispatcher' }, {
     rideId,
     driverId,
     vehicleId,
     status: 'assigned',
     email: null,
   })).resolves.toBeNull()
-  await expect(recordWorkOrder(transaction, {
+  await expect(recordWorkOrder(transaction, { role: 'dispatcher' }, {
     rideId,
     driverId,
     vehicleId: null,
@@ -40,7 +40,7 @@ it('stores the released vehicle id and no plate', async () => {
       return { rows: [{ id: entryId }] }
     },
   } as unknown as TenantTransaction
-  await expect(recordWorkOrder(transaction, {
+  await expect(recordWorkOrder(transaction, { role: 'dispatcher' }, {
     rideId,
     driverId,
     vehicleId,
@@ -62,7 +62,7 @@ it('marks a pending entry stale without counting a send', async () => {
       return { rows: [{ id: entryId }] }
     },
   } as unknown as TenantTransaction
-  await markWorkOrderStale(transaction, entryId)
+  await markWorkOrderStale(transaction, { role: 'dispatcher' }, entryId)
   expect(seen?.sql).toContain('stale')
   expect(seen?.sql).not.toContain('attempt_count')
   expect(seen?.params).toContain(entryId)
@@ -73,7 +73,7 @@ it('marks a pending entry stale without counting a send', async () => {
       return { rows: [] }
     },
   } as unknown as TenantTransaction
-  const error = await markWorkOrderStale(missing, entryId).catch(caught => caught)
+  const error = await markWorkOrderStale(missing, { role: 'dispatcher' }, entryId).catch(caught => caught)
   expect(error).toBeInstanceOf(Error)
   expect((error as Error).message).toBe('Mail outbox update failed')
 })

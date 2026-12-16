@@ -1,5 +1,6 @@
 import type { ContactPerson, ContactPersonField, ContactPersonPatch, ContactPersonWrite } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { addedContactPersonFields, ContactPersonInputError, contactPersonSchema, StaleSaveError } from '../../../../shared'
@@ -103,6 +104,7 @@ export async function loadContactPersons(transaction: TenantTransaction, clientI
  */
 export async function addContactPerson(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   clientId: string,
   input: ContactPersonWrite,
@@ -118,7 +120,7 @@ export async function addContactPerson(
   const row = selected.rows[0]
   if (!row)
     throw new Error('Contact person insert returned no row.')
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'contact_person.added',
     actorUserId,
     subjectUserId: null,
@@ -174,6 +176,7 @@ function changedFields(current: ContactPersonWrite, next: ContactPersonWrite): C
  */
 export async function correctContactPerson(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   clientId: string,
   contactPersonId: string,
@@ -216,7 +219,7 @@ export async function correctContactPerson(
   `), 'Contact person correction failed'))
   if (!claimed.rows[0])
     throw new StaleSaveError()
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'contact_person.changed',
     actorUserId,
     subjectUserId: null,
@@ -236,6 +239,7 @@ export async function correctContactPerson(
  */
 export async function removeContactPerson(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   clientId: string,
   contactPersonId: string,
@@ -261,7 +265,7 @@ export async function removeContactPerson(
   `), 'Contact person removal failed'))
   if (!claimed.rows[0])
     throw new StaleSaveError()
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'contact_person.removed',
     actorUserId,
     subjectUserId: null,

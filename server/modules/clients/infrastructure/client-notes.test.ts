@@ -71,7 +71,7 @@ function auditParams(queries: Array<{ params: unknown[] }>, action: string): unk
 
 it('saves the first note at version 1 and records the field name, not the text', async () => {
   const { transaction, queries } = fakeTransaction()
-  await expect(saveClientNote(transaction, actorUserId, clientId, { note })).resolves.toEqual({
+  await expect(saveClientNote(transaction, { role: 'dispatcher' }, actorUserId, clientId, { note })).resolves.toEqual({
     clientId,
     note,
     version: 1,
@@ -89,7 +89,7 @@ it('saves the first note at version 1 and records the field name, not the text',
 
 it('a first save of an empty note writes nothing and appends nothing', async () => {
   const { transaction, queries, read } = fakeTransaction()
-  await expect(saveClientNote(transaction, actorUserId, clientId, { note: null })).resolves.toEqual({
+  await expect(saveClientNote(transaction, { role: 'dispatcher' }, actorUserId, clientId, { note: null })).resolves.toEqual({
     clientId,
     note: null,
     version: null,
@@ -101,7 +101,7 @@ it('a first save of an empty note writes nothing and appends nothing', async () 
   expect(auditParams(queries, 'client_note.saved')).toBeUndefined()
 
   const missing = fakeTransaction({ client: false })
-  await expect(saveClientNote(missing.transaction, actorUserId, clientId, { note: null })).rejects.toBeInstanceOf(ClientNotFoundError)
+  await expect(saveClientNote(missing.transaction, { role: 'dispatcher' }, actorUserId, clientId, { note: null })).rejects.toBeInstanceOf(ClientNotFoundError)
 })
 
 it('reads no row as an empty note, and a missing Client as not found', async () => {
@@ -114,13 +114,13 @@ it('reads no row as an empty note, and a missing Client as not found', async () 
     changedByName: null,
   })
   const missing = fakeTransaction({ client: false })
-  await expect(saveClientNote(missing.transaction, actorUserId, clientId, { note })).rejects.toBeInstanceOf(ClientNotFoundError)
+  await expect(saveClientNote(missing.transaction, { role: 'dispatcher' }, actorUserId, clientId, { note })).rejects.toBeInstanceOf(ClientNotFoundError)
   expect(missing.queries.some(query => query.sql.includes('insert'))).toBe(false)
 })
 
 it('a second first save that loses the race writes nothing and appends nothing', async () => {
   const { transaction, queries } = fakeTransaction({ race: true })
-  await expect(saveClientNote(transaction, actorUserId, clientId, { note })).rejects.toBeInstanceOf(StaleSaveError)
+  await expect(saveClientNote(transaction, { role: 'dispatcher' }, actorUserId, clientId, { note })).rejects.toBeInstanceOf(StaleSaveError)
   expect(auditParams(queries, 'client_note.saved')).toBeUndefined()
   expect(queries.some(query => query.sql.includes('update app.clients'))).toBe(false)
 })
@@ -134,7 +134,7 @@ it('refuses a stale correction, including one that would change nothing, and wri
     changedByName: 'Dino Dispatcher',
   }
   const change = fakeTransaction({ stored })
-  await expect(saveClientNote(change.transaction, actorUserId, clientId, {
+  await expect(saveClientNote(change.transaction, { role: 'dispatcher' }, actorUserId, clientId, {
     note: 'Plaćanje do 15.',
     version: 1,
   })).rejects.toBeInstanceOf(StaleSaveError)
@@ -142,7 +142,7 @@ it('refuses a stale correction, including one that would change nothing, and wri
   expect(auditParams(change.queries, 'client_note.saved')).toBeUndefined()
 
   const same = fakeTransaction({ stored })
-  await expect(saveClientNote(same.transaction, actorUserId, clientId, {
+  await expect(saveClientNote(same.transaction, { role: 'dispatcher' }, actorUserId, clientId, {
     note,
     version: 1,
   })).rejects.toBeInstanceOf(StaleSaveError)
@@ -151,7 +151,7 @@ it('refuses a stale correction, including one that would change nothing, and wri
 
 it('a version for a note that is not there is a stale save', async () => {
   const { transaction, queries } = fakeTransaction()
-  await expect(saveClientNote(transaction, actorUserId, clientId, {
+  await expect(saveClientNote(transaction, { role: 'dispatcher' }, actorUserId, clientId, {
     note,
     version: 1,
   })).rejects.toBeInstanceOf(StaleSaveError)
@@ -168,7 +168,7 @@ it('writes nothing when a fresh save matches the stored text', async () => {
     changedByName: 'Dino Dispatcher',
   }
   const { transaction, queries } = fakeTransaction({ stored })
-  await expect(saveClientNote(transaction, actorUserId, clientId, { note, version: 4 })).resolves.toEqual({
+  await expect(saveClientNote(transaction, { role: 'dispatcher' }, actorUserId, clientId, { note, version: 4 })).resolves.toEqual({
     clientId,
     note,
     version: 4,
@@ -189,7 +189,7 @@ it('corrects the text and records the field name, not the new text', async () =>
     changedByName: 'Dino Dispatcher',
   }
   const { transaction, queries } = fakeTransaction({ stored })
-  await expect(saveClientNote(transaction, actorUserId, clientId, { note: next, version: 1 })).resolves.toMatchObject({
+  await expect(saveClientNote(transaction, { role: 'dispatcher' }, actorUserId, clientId, { note: next, version: 1 })).resolves.toMatchObject({
     note: next,
     version: 2,
     changedByName: 'Hana Admin',
@@ -208,7 +208,7 @@ it('an empty save clears the text and keeps the row', async () => {
     changedByName: 'Dino Dispatcher',
   }
   const { transaction, queries, read } = fakeTransaction({ stored })
-  await expect(saveClientNote(transaction, actorUserId, clientId, { note: null, version: 1 })).resolves.toMatchObject({
+  await expect(saveClientNote(transaction, { role: 'dispatcher' }, actorUserId, clientId, { note: null, version: 1 })).resolves.toMatchObject({
     note: null,
     version: 2,
   })

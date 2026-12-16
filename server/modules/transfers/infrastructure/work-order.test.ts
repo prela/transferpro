@@ -358,7 +358,7 @@ it('enqueues the one-minute job on the same transaction as the entry', async () 
       enqueued.push({ name, data, startAfter: options?.startAfter })
     },
   } as unknown as JobQueue
-  await stageWorkOrder(transaction, order, 'no_longer_yours', {
+  await stageWorkOrder(transaction, { role: 'dispatcher' }, order, 'no_longer_yours', {
     queue,
     context: { tenantId: '33333333-3333-4333-8333-333333333333' },
     now,
@@ -381,8 +381,8 @@ it('records the released vehicle only on no longer yours', async () => {
       return { rows: [{ id: 'd1d1d1d1-1111-4111-8111-111111111111' }] }
     },
   } as unknown as TenantTransaction
-  await stageWorkOrder(transaction, order, 'no_longer_yours')
-  await stageWorkOrder(transaction, order, 'assigned')
+  await stageWorkOrder(transaction, { role: 'dispatcher' }, order, 'no_longer_yours')
+  await stageWorkOrder(transaction, { role: 'dispatcher' }, order, 'assigned')
   expect(seen[0]).toContain(vehicleId)
   expect(seen[1]).not.toContain(vehicleId)
 })

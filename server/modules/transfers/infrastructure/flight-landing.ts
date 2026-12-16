@@ -1,10 +1,11 @@
 import type { FlightArrival, RideState } from '../../../../shared'
 import type { AppEnv, Logger, TenantTransaction } from '../../../core/index'
-import type { Mailer } from '../../tenancy'
+import type { Mailer, RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { addCalendarDays, calendarDateInTimeZone, chooseFlightArrival, FLIGHT_ASK_LEAD_MS, FLIGHT_MATCH_WINDOW_MS, flightDesignator, landingTimeInFuture, parseFlightArrivals, rememberWillNotArrive, rideStateSchema, storeExpectedArrival } from '../../../../shared'
 import { hideDatabaseError, nodeEnv } from '../../../core/index'
+import { requireRole } from '../../tenancy'
 import { createArrivalsPageStatus } from './arrivals-page'
 
 /**
@@ -520,10 +521,13 @@ export async function askFlightLandings(input: {
  */
 export async function recordLandingTime(
   transaction: TenantTransaction,
+  actor: RoleActor,
   rideId: string,
   landingAt: Date | null,
   now: Date,
 ): Promise<void> {
+  // A Driver, a Dispatcher, and an Admin record a landing. Any other role is refused before the read (ADR-0050).
+  requireRole(actor, ['admin', 'dispatcher', 'driver'])
   if (landingAt !== null && landingTimeInFuture(landingAt, now))
     throw new LandingTimeInFutureError()
 

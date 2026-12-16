@@ -77,7 +77,7 @@ export function stornoTransferInvoice(headers: Headers, transferId: unknown, bod
     return hideDatabaseError(async () => {
       adminOfInvoice(actor)
       await requireTransfer(transaction, id)
-      const invoice = await beginInvoiceStorno(transaction, id, actor.userId)
+      const invoice = await beginInvoiceStorno(transaction, actor, id, actor.userId)
       if (!invoice)
         throw new InvoiceNotCancellableError()
       const queue = await mailOutboxQueue()
@@ -102,7 +102,7 @@ export async function withdrawTransferInvoice(headers: Headers, transferId: unkn
     return hideDatabaseError(async () => {
       adminOfInvoice(actor)
       await requireTransfer(transaction, id)
-      const failed = await readFailedInvoiceForWithdraw(transaction, id)
+      const failed = await readFailedInvoiceForWithdraw(transaction, actor, id)
       if (!failed)
         throw new InvoiceNotWithdrawableError()
       return { role: actor.role, actorUserId: actor.userId, tenantId: actor.context.tenantId, invoice: failed }
@@ -113,16 +113,16 @@ export async function withdrawTransferInvoice(headers: Headers, transferId: unkn
   const port = invoicingMode() === 'fake' ? invoicingPort() : invoicingPortForTenant(prepared.tenantId)
   return withdrawFailedInvoice(prepared.role, prepared.actorUserId, prepared.invoice, port, {
     async adopt(invoiceId, found) {
-      return withOfficeWrite(headers, body, raw => parseEmpty(transferId, raw), async ({ transaction }) => {
-        const saved = await finishInvoiceWithdraw(transaction, invoiceId, prepared.actorUserId, prepared.invoice.transferReference, found)
+      return withOfficeWrite(headers, body, raw => parseEmpty(transferId, raw), async ({ actor, transaction }) => {
+        const saved = await finishInvoiceWithdraw(transaction, actor, invoiceId, prepared.actorUserId, prepared.invoice.transferReference, found)
         if (!saved)
           throw new InvoiceNotWithdrawableError()
         return saved
       })
     },
     async withdraw(invoiceId, actorUserId, transferReference) {
-      return withOfficeWrite(headers, body, raw => parseEmpty(transferId, raw), async ({ transaction }) => {
-        const saved = await finishInvoiceWithdraw(transaction, invoiceId, actorUserId, transferReference, null)
+      return withOfficeWrite(headers, body, raw => parseEmpty(transferId, raw), async ({ actor, transaction }) => {
+        const saved = await finishInvoiceWithdraw(transaction, actor, invoiceId, actorUserId, transferReference, null)
         if (!saved)
           throw new InvoiceNotWithdrawableError()
         return saved

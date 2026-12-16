@@ -2,6 +2,7 @@ import type { AuditEntryList, DisplayLocale, InvitationMailOutcome, InviteResult
 import type { TenantContext, TenantTransaction } from '../../../core/index'
 import type { Membership } from './auth'
 import type { InvitationMail } from './mailer'
+import type { RoleActor } from './require-role'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
@@ -303,6 +304,7 @@ export interface InvitationMailPort {
   deliver: (input: {
     readonly context: TenantContext
     readonly invitationId: string
+    readonly actor: RoleActor
     readonly open: <T>(run: (transaction: TenantTransaction) => Promise<T>) => Promise<T>
   }) => Promise<InvitationMailOutcome>
 }
@@ -334,9 +336,9 @@ export async function inviteMember(headers: Headers, raw: unknown, outbox: Invit
     `))
     if (selected.rows.length !== 1)
       throw new TenantSettingsMissingError()
-    return { context, input }
+    return { context, input, actor }
   })
-  const { context, input } = prepared
+  const { context, input, actor } = prepared
   const invitationId = await createInvitation(handle, headers, {
     email: input.email,
     role: input.role,
@@ -346,6 +348,7 @@ export async function inviteMember(headers: Headers, raw: unknown, outbox: Invit
   try {
     mail = await outbox.deliver({
       context,
+      actor,
       invitationId,
       open: run => db.transaction(transaction => openTenantSession(transaction, context, () => run(transaction))),
     })
@@ -432,7 +435,7 @@ export async function revokePendingInvitation(headers: Headers, invitationId: st
   const actor = await actorFromSession(handle, headers)
   assertExpectedTenant(actor.context.tenantId, office.expectedTenantId)
   adminOnly(actor)
-  await revokePendingInvitationImpl(handle, headers, actor.context.tenantId, actor.userId, invitationId)
+  await revokePendingInvitationImpl(handle, headers, actor.context.tenantId, actor, actor.userId, invitationId)
 }
 
 export async function previewMemberInvitation(raw: unknown, headers: Headers) {
@@ -532,7 +535,7 @@ export async function readMemberList(
  * Another Tenant sees nothing: `app.tenant_settings` has FORCE RLS.
  */
 export async function readTenantSettings(headers: Headers): Promise<TenantSettings> {
-  return withTenantFromSession(headers, async ({ transaction }) => loadTenantSettings(transaction))
+  return withTenantFromSession(headers, async ({ actor, transaction }) => loadTenantSettings(transaction, actor))
 }
 
 /**
@@ -544,7 +547,7 @@ export async function readTenantSettings(headers: Headers): Promise<TenantSettin
 export async function updateTenantSettings(headers: Headers, raw: unknown): Promise<TenantSettings> {
   return withOfficeWrite(headers, raw, parseTenantSettingsPatch, async ({ actor, transaction }, patch) => {
     adminOnly(actor)
-    return changeTenantSettings(transaction, actor.userId, patch)
+    return changeTenantSettings(transaction, actor, actor.userId, patch)
   })
 }
 
@@ -555,7 +558,7 @@ export async function updateTenantSettings(headers: Headers, raw: unknown): Prom
 export async function readAuditLog(headers: Headers): Promise<AuditEntryList> {
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
     adminOnly(actor)
-    return listAuditEntries(transaction)
+    return listAuditEntries(transaction, actor)
   })
 }
 

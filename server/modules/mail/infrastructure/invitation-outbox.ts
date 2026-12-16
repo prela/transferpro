@@ -4,11 +4,11 @@ import type { OutboxSender } from '../application/attempt'
 import type { InvitationReader } from './invitation-attempt'
 import { getLogger, loadAppEnv } from '../../../core/index'
 import { mailerForApp } from '../../tenancy'
-import { enqueueMailOutboxJob, firstOutboxAttempt } from '../application/attempt'
+import { firstOutboxAttempt } from '../application/attempt'
 import { deliverNewInvitation } from '../application/invitation'
 import { MAIL_RETRY_DELAYS_MS } from '../domain/retry'
 import { invitationAttemptStore } from './invitation-attempt'
-import { recordInvitation } from './outbox'
+import { enqueueOutboxJobForOffice, recordInvitation } from './outbox'
 import { mailOutboxQueue } from './queue'
 
 /**
@@ -26,7 +26,7 @@ export function invitationMailOutbox(deps: {
   readonly read?: InvitationReader
 } = {}): InvitationMailPort {
   return {
-    async deliver({ context, invitationId, open }) {
+    async deliver({ actor, context, invitationId, open }) {
       const log = deps.log ?? getLogger()
       const now = deps.now ?? (() => new Date())
       return deliverNewInvitation({
@@ -35,8 +35,8 @@ export function invitationMailOutbox(deps: {
           const queue = deps.queue ?? await mailOutboxQueue()
           return open(async (transaction) => {
             const nextAttemptAt = new Date(now().getTime() + MAIL_RETRY_DELAYS_MS[0])
-            const entryId = await recordInvitation(transaction, invitationId, nextAttemptAt)
-            await enqueueMailOutboxJob(queue, context, transaction, entryId, nextAttemptAt)
+            const entryId = await recordInvitation(transaction, actor, invitationId, nextAttemptAt)
+            await enqueueOutboxJobForOffice(queue, actor, context, transaction, entryId, nextAttemptAt, 'invitation')
             return entryId
           })
         },

@@ -190,7 +190,7 @@ it('a ticked Partner confirmation is a second audit, and a refusal writes neithe
 
 it('take-back claims the version without the capacity lock or a Partner read', async () => {
   const world = fakeTransaction({ state: 'handed_off', partnerId })
-  await takeBackRideForOffice(world.transaction, actorUserId, rideId, 4)
+  await takeBackRideForOffice(world.transaction, { role: 'dispatcher' }, actorUserId, rideId, 4)
   expect(world.steps()).toEqual(['lock', 'version', 'update', 'audit'])
 })
 

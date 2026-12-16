@@ -72,11 +72,12 @@ export async function listTransferDay(
   const requested = parseTransferDay(rawDate)
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
     officeOnly(actor)
-    const settings = await loadTenantSettings(transaction)
+    const settings = await loadTenantSettings(transaction, actor)
     const startHour = settings.operationalDayStartHour
     const date = requested ?? operationalDateInTimeZone(settings.timeZone, now, startHour)
     const rides = await loadRidesForDay(
       transaction,
+      actor,
       date,
       settings.timeZone,
       startHour,

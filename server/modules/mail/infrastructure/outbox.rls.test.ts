@@ -285,7 +285,7 @@ it('rolls the entry back with the Ride transaction, then a sent attempt marks it
   let written = ''
   await expect(appDb.transaction(async (transaction) => {
     await openTenantSession(transaction, { tenantId: world.tenantId }, async () => {
-      const id = await recordWorkOrder(transaction, {
+      const id = await recordWorkOrder(transaction, { role: 'dispatcher' }, {
         rideId: recorded.ride.id,
         driverId: driver.id,
         vehicleId: null,

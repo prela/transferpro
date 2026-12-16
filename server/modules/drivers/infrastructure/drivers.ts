@@ -319,6 +319,7 @@ export async function loadDriverLicencesForPhone(
  */
 export async function addDriver(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   input: CreateDriver,
   readSignInEmail: (userId: string) => Promise<string | null> = async () => null,
@@ -348,7 +349,7 @@ export async function addDriver(
   if (!row)
     throw new Error('Driver insert returned no row.')
   const driver = toDriver(row)
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'driver.created',
     actorUserId,
     subjectUserId: null,
@@ -364,6 +365,7 @@ export async function addDriver(
  */
 export async function archiveStoredDriver(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   driverId: string,
 ): Promise<Driver> {
@@ -381,7 +383,7 @@ export async function archiveStoredDriver(
   if (!row)
     throw new Error('Driver archive returned no row.')
   const driver = toDriver(row)
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'driver.archived',
     actorUserId,
     subjectUserId: null,
@@ -397,6 +399,7 @@ export async function archiveStoredDriver(
  */
 export async function unarchiveStoredDriver(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   driverId: string,
 ): Promise<Driver> {
@@ -414,7 +417,7 @@ export async function unarchiveStoredDriver(
   if (!row)
     throw new Error('Driver unarchive returned no row.')
   const driver = toDriver(row)
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'driver.unarchived',
     actorUserId,
     subjectUserId: null,
@@ -438,6 +441,7 @@ export async function unarchiveStoredDriver(
  */
 export async function correctDriver(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   role: string,
   driverId: string,
@@ -477,7 +481,7 @@ export async function correctDriver(
   `)
 
   for (const field of fields) {
-    await appendAuditEntry(transaction, {
+    await appendAuditEntry(transaction, actor, {
       action: 'driver.field_changed',
       actorUserId,
       subjectUserId: null,
@@ -540,7 +544,7 @@ export async function unlinkDepartingDriver(
       throw new Error('Driver write failed')
 
     for (const field of changedFields(driver, next)) {
-      await appendAuditEntry(transaction, {
+      await appendAuditEntry(transaction, actor, {
         action: 'driver.field_changed',
         actorUserId,
         subjectUserId: null,

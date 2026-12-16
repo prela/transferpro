@@ -1,11 +1,13 @@
 import type { TransferInvoice } from '../../../../shared'
 import type { JobQueue, Logger, QueuedJob, TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import type { ToolInvoice } from '../application/port'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { invoiceStateSchema, transferInvoiceSchema } from '../../../../shared'
 import { getLogger } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
+import { adminOnly } from '../../tenancy'
 import { performInvoiceStorno } from '../application/storno'
 import { invoicingPortForTenant } from './invoice-job'
 import { invoicingMode } from './mode'
@@ -55,9 +57,12 @@ export type InvoiceStornoStep = <T>(run: (transaction: TenantTransaction) => Pro
  */
 export async function beginInvoiceStorno(
   transaction: TenantTransaction,
+  actor: RoleActor,
   transferReference: string,
   actorUserId: string,
 ): Promise<TransferInvoice | null> {
+  // Storno is Admin only. A Dispatcher, a Driver, and any other role are refused before the update (ADR-0050).
+  adminOnly(actor)
   const updated = z.object({ rows: z.array(lockedRow) }).parse(await transaction.execute(sql`
     update app.invoices
     set state = 'cancelling',
@@ -78,7 +83,7 @@ export async function beginInvoiceStorno(
   const row = updated.rows[0]
   if (!row)
     return null
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'invoice.cancelled',
     actorUserId,
     subjectUserId: null,
@@ -90,8 +95,11 @@ export async function beginInvoiceStorno(
 /** The failed invoice for this Transfer, locked. Null when there is none. */
 export async function readFailedInvoiceForWithdraw(
   transaction: TenantTransaction,
+  actor: RoleActor,
   transferReference: string,
 ): Promise<{ id: string, transferReference: string, state: 'failed' } | null> {
+  // Withdraw reads a failed invoice. Admin only, before the lock (ADR-0050).
+  adminOnly(actor)
   const selected = z.object({
     rows: z.array(z.object({
       id: z.uuid(),
@@ -115,11 +123,14 @@ export async function readFailedInvoiceForWithdraw(
  */
 export async function finishInvoiceWithdraw(
   transaction: TenantTransaction,
+  actor: RoleActor,
   invoiceId: string,
   actorUserId: string,
   transferReference: string,
   found: ToolInvoice | null,
 ): Promise<TransferInvoice | null> {
+  // Withdraw writes the failed invoice. Admin only, before the update (ADR-0050).
+  adminOnly(actor)
   if (found) {
     const adopted = z.object({ rows: z.array(lockedRow) }).parse(await transaction.execute(sql`
       update app.invoices
@@ -163,7 +174,7 @@ export async function finishInvoiceWithdraw(
   const row = withdrawn.rows[0]
   if (!row)
     return null
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'invoice.withdrawn',
     actorUserId,
     subjectUserId: null,

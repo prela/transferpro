@@ -24,6 +24,6 @@ export async function readInvoicingSettings(headers: Headers): Promise<Invoicing
 export async function writeInvoicingSettings(headers: Headers, raw: unknown) {
   return withOfficeWrite(headers, raw, parseInvoicingSettingsSave, async ({ actor, transaction, context }, input) => {
     adminOnly(actor)
-    return changeInvoicingSettings(transaction, actor.userId, context.tenantId, input, readInvoicingSecretKey())
+    return changeInvoicingSettings(transaction, actor, actor.userId, context.tenantId, input, readInvoicingSecretKey())
   })
 }

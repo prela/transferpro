@@ -1,5 +1,6 @@
 import type { ClientNote, ClientNoteSave } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { CLIENT_NOTE_FIELD, clientNoteSchema, StaleSaveError } from '../../../../shared'
@@ -102,8 +103,8 @@ function isStaleSave(error: unknown): boolean {
   return error instanceof StaleSaveError
 }
 
-function recordNoteSaved(transaction: TenantTransaction, actorUserId: string, clientId: string) {
-  return appendAuditEntry(transaction, {
+function recordNoteSaved(transaction: TenantTransaction, actor: RoleActor, actorUserId: string, clientId: string) {
+  return appendAuditEntry(transaction, actor, {
     action: 'client_note.saved',
     actorUserId,
     subjectUserId: null,
@@ -119,6 +120,7 @@ function recordNoteSaved(transaction: TenantTransaction, actorUserId: string, cl
  */
 async function insertClientNote(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   clientId: string,
   note: string | null,
@@ -139,7 +141,7 @@ async function insertClientNote(
   }, 'Client note insert failed', { passthrough: isStaleSave }))
   if (!claimed.rows[0])
     throw new Error('Client note insert returned no row.')
-  await recordNoteSaved(transaction, actorUserId, clientId)
+  await recordNoteSaved(transaction, actor, actorUserId, clientId)
   return loadClientNote(transaction, clientId)
 }
 
@@ -154,6 +156,7 @@ async function insertClientNote(
  */
 export async function saveClientNote(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   clientId: string,
   input: ClientNoteSave,
@@ -167,7 +170,7 @@ export async function saveClientNote(
       if (current.version === null)
         return current
     }
-    return insertClientNote(transaction, actorUserId, clientId, input.note)
+    return insertClientNote(transaction, actor, actorUserId, clientId, input.note)
   }
 
   const locked = await lockClientNote(transaction, clientId)
@@ -190,6 +193,6 @@ export async function saveClientNote(
   `), 'Client note save failed'))
   if (!claimed.rows[0])
     throw new StaleSaveError()
-  await recordNoteSaved(transaction, actorUserId, clientId)
+  await recordNoteSaved(transaction, actor, actorUserId, clientId)
   return loadClientNote(transaction, clientId)
 }

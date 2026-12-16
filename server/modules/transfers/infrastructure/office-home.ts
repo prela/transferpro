@@ -69,7 +69,7 @@ export async function loadOfficeHome(
   actor: RoleActor,
   viewer?: { readonly context: TenantContext, readonly role: TenantRole },
 ): Promise<OfficeHome> {
-  const settings = await loadTenantSettings(transaction)
+  const settings = await loadTenantSettings(transaction, actor)
   const timeZone = settings.timeZone
   const startHour = settings.operationalDayStartHour
   const bounds = localDayBounds(operationalDateInTimeZone(timeZone, now, startHour), timeZone, startHour)
@@ -170,7 +170,7 @@ export async function loadOfficeHome(
   })
 
   const home = buildOfficeHome(rides, now, timeZone, startHour, settings.transferDurationMinutes)
-  const notices = await readInvoiceHomeNotices(transaction, now, timeZone)
+  const notices = await readInvoiceHomeNotices(transaction, actor, now, timeZone)
   const invoiceWarnings = await loadInvoiceWarnings(transaction, notices.warnings, clients, places, drivers, vehicles, home)
   // Derived on read. A finished Ride or a newer work order for this Driver drops the row.
   // Nothing is written, so a refresh cannot turn a failed row into stale by itself.

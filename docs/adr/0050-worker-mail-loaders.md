@@ -40,6 +40,6 @@ The tenancy module exports `requireRole(actor, allowedRoles)`, with `officeOnly`
 
 Each module has one table-driven test. It calls every exported reader with a role outside its allow-list, and with an unknown role, and expects a refusal before any query.
 
-A second lint rule refuses a function exported from a module's `index.ts` that takes a tenant transaction and no `Actor`, unless it is on `workerUsedLoaders`. It starts as a warning and becomes an error once the last loader phase of the gate merges.
+A second lint rule refuses a function exported from a module's `index.ts` that takes a tenant transaction and no `Actor`, unless it is on `workerUsedLoaders`. It started as a warning and became an error when the last loader phase merged (T5, #708). A `TenantTransaction` that appears only as a parameter of a nested callback is not that function's transaction.
 
-The shared guard and the lint rules landed in T2, loader phase 0 of the step 34 security gate. The second rule warns until the last loader phase merges.
+The shared guard and the lint rules landed in T2, loader phase 0 of the step 34 security gate. The second rule is an error as of T5.

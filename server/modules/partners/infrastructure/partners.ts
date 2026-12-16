@@ -212,6 +212,7 @@ export async function loadPartners(transaction: TenantTransaction, actor: RoleAc
  */
 export async function addPartner(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   input: CreatePartner,
 ): Promise<Partner> {
@@ -224,7 +225,7 @@ export async function addPartner(
   if (!row)
     throw new Error('Partner insert returned no row.')
   const partner = toPartner(row)
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'partner.created',
     actorUserId,
     subjectUserId: null,
@@ -242,6 +243,7 @@ export async function addPartner(
  */
 export async function correctPartner(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   partnerId: string,
   patch: PartnerPatch,
@@ -262,7 +264,7 @@ export async function correctPartner(
         note = ${next.note}
     where id = ${next.id}
   `)
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'partner.changed',
     actorUserId,
     subjectUserId: null,
@@ -277,6 +279,7 @@ export async function correctPartner(
  */
 export async function archiveStoredPartner(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   partnerId: string,
 ): Promise<Partner> {
@@ -294,7 +297,7 @@ export async function archiveStoredPartner(
   if (!row)
     throw new Error('Partner archive returned no row.')
   const partner = toPartner(row)
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'partner.archived',
     actorUserId,
     subjectUserId: null,
@@ -309,6 +312,7 @@ export async function archiveStoredPartner(
  */
 export async function restoreStoredPartner(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   partnerId: string,
 ): Promise<Partner> {
@@ -326,7 +330,7 @@ export async function restoreStoredPartner(
   if (!row)
     throw new Error('Partner restore returned no row.')
   const partner = toPartner(row)
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'partner.restored',
     actorUserId,
     subjectUserId: null,

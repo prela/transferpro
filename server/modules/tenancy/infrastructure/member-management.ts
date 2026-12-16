@@ -105,7 +105,7 @@ export async function changeMemberRole(
     if (target.role === 'admin' && newRole !== 'admin')
       await assertAnotherAdmin(client, organizationId, targetUserId)
     await client.query('update auth.member set role = $1 where id = $2', [newRole, target.id])
-    await appendAuditEntry(transaction, {
+    await appendAuditEntry(transaction, actor, {
       action: 'member.role_changed',
       actorUserId: actor.userId,
       subjectUserId: targetUserId,
@@ -146,7 +146,7 @@ export async function removeMember(
        where user_id = $1 and (active_organization_id = $2 or active_organization_id is null)`,
       [targetUserId, organizationId],
     )
-    await appendAuditEntry(transaction, {
+    await appendAuditEntry(transaction, actor, {
       action: 'member.removed',
       actorUserId: actor.userId,
       subjectUserId: targetUserId,

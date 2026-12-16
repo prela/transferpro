@@ -36,7 +36,7 @@ function ports(transaction: TenantTransaction, actor: RoleActor, actorUserId: st
     const { action, ...data } = fact
     // The shared shape narrows the action to its data, and refuses an instant in it.
     const entry = auditFactSchema.parse({ action, subjectUserId: null, data })
-    await appendAuditEntry(transaction, { ...entry, actorUserId })
+    await appendAuditEntry(transaction, actor, { ...entry, actorUserId })
   })
 }
 
@@ -85,7 +85,7 @@ export async function listUnavailabilityWeek(headers: Headers, rawWeek: unknown)
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
     // Capacity checks the role again; this check keeps a Driver from reading the settings row first.
     officeOnly(actor)
-    const { timeZone } = await loadTenantSettings(transaction)
+    const { timeZone } = await loadTenantSettings(transaction, actor)
     return listUnavailabilityDuring(ports(transaction, actor, actor.userId), actor, unavailabilityWeekRange(week, timeZone))
   })
 }

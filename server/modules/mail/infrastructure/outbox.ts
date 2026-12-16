@@ -1,10 +1,13 @@
 import type { WorkOrderStatus } from '../../../../shared'
-import type { TenantTransaction } from '../../../core/index'
+import type { JobQueue, TenantContext, TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import type { OutboxAttemptPatch, OutboxAttemptStore } from '../application/attempt'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { WORK_ORDER_STATUSES } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
+import { adminOnly, officeOnly } from '../../tenancy'
+import { enqueueMailOutboxJob } from '../application/attempt'
 
 /**
  * A work order recorded on the Ride's transaction (ADR-0045).
@@ -42,9 +45,12 @@ const insertedRows = z.object({
  */
 export async function recordWorkOrder(
   transaction: TenantTransaction,
+  actor: RoleActor,
   entry: WorkOrderEntry,
   nextAttemptAt: Date | null = null,
 ): Promise<string | null> {
+  // Recording a work order is office work. A refused role writes nothing (ADR-0050).
+  officeOnly(actor)
   const parsed = workOrderEntry.parse(entry)
   const address = parsed.email?.trim() ?? ''
   if (address === '')
@@ -75,9 +81,12 @@ const attemptResult = z.enum(['sent', 'pending'])
  */
 export async function noteWorkOrderAttempt(
   transaction: TenantTransaction,
+  actor: RoleActor,
   entryId: string,
   result: 'sent' | 'pending',
 ): Promise<void> {
+  // The office settles the first attempt. A refused role updates nothing (ADR-0050).
+  officeOnly(actor)
   const id = z.uuid().parse(entryId)
   const state = attemptResult.parse(result)
   const updated = insertedRows.parse(await hideDatabaseError(() => transaction.execute(sql`
@@ -100,8 +109,11 @@ export async function noteWorkOrderAttempt(
  */
 export async function markWorkOrderStale(
   transaction: TenantTransaction,
+  actor: RoleActor,
   entryId: string,
 ): Promise<void> {
+  // Marking a work order stale is office work. A refused role updates nothing (ADR-0050).
+  officeOnly(actor)
   const id = z.uuid().parse(entryId)
   const updated = insertedRows.parse(await hideDatabaseError(() => transaction.execute(sql`
     update app.mail_outbox
@@ -123,9 +135,12 @@ export async function markWorkOrderStale(
  */
 export async function recordInvitation(
   transaction: TenantTransaction,
+  actor: RoleActor,
   invitationId: string,
   nextAttemptAt: Date,
 ): Promise<string> {
+  // An invitation is Admin only. A refused role writes nothing (ADR-0050).
+  adminOnly(actor)
   const parsed = z.object({ invitationId: z.uuid(), nextAttemptAt: z.date() }).safeParse({ invitationId, nextAttemptAt })
   if (!parsed.success)
     throw new Error('Mail outbox write failed')
@@ -138,6 +153,27 @@ export async function recordInvitation(
   if (id === undefined)
     throw new Error('Mail outbox write failed')
   return id
+}
+
+/**
+ * Put a recorded entry on the queue inside `transaction`. An invitation is
+ * Admin only. A work order is office work. The job re-enqueues through
+ * `enqueueMailOutboxJob`, which checks no role (ADR-0050).
+ */
+export async function enqueueOutboxJobForOffice(
+  queue: JobQueue,
+  actor: RoleActor,
+  context: TenantContext,
+  transaction: TenantTransaction,
+  entryId: string,
+  startAfter: Date,
+  kind: OutboxKind,
+): Promise<void> {
+  if (kind === 'invitation')
+    adminOnly(actor)
+  else
+    officeOnly(actor)
+  await enqueueMailOutboxJob(queue, context, transaction, entryId, startAfter)
 }
 
 /** The update that settles one attempt, for any kind. A row that is no longer pending is a fixed error. */
@@ -169,10 +205,16 @@ export type OutboxKind = 'work_order' | 'invitation'
  */
 export async function settleFailedOutboxEntry(
   transaction: TenantTransaction,
+  actor: RoleActor,
   kind: OutboxKind,
   entryId: string,
   state: 'sent' | 'stale',
 ): Promise<void> {
+  // A work-order resend is office work. An invitation resend is Admin only, before the update (ADR-0050).
+  if (kind === 'invitation')
+    adminOnly(actor)
+  else
+    officeOnly(actor)
   const id = z.uuid().parse(entryId)
   const next = z.enum(['sent', 'stale']).parse(state)
   const updated = insertedRows.parse(await hideDatabaseError(() => transaction.execute(sql`
@@ -207,8 +249,21 @@ const kindRows = z.object({
   rows: z.array(z.object({ kind: z.enum(['work_order', 'invitation']) })),
 })
 
-/** The kind of one entry in this Tenant. Another Tenant's id is null, the same as a missing one. */
-export async function readOutboxKind(transaction: TenantTransaction, entryId: string): Promise<OutboxKind | null> {
+/**
+ * The kind of one entry in this Tenant. Another Tenant's id is null, the same as a missing one.
+ * Office only, before the read. The worker uses {@link readOutboxKindForJob} (ADR-0050).
+ */
+export async function readOutboxKind(
+  transaction: TenantTransaction,
+  actor: RoleActor,
+  entryId: string,
+): Promise<OutboxKind | null> {
+  officeOnly(actor)
+  return readOutboxKindForJob(transaction, entryId)
+}
+
+/** The mail job has no member. Only the worker store calls this (ADR-0050). */
+async function readOutboxKindForJob(transaction: TenantTransaction, entryId: string): Promise<OutboxKind | null> {
   const id = z.uuid().safeParse(entryId)
   if (!id.success)
     return null
@@ -228,7 +283,7 @@ export function outboxStoreByKind(
 ): OutboxAttemptStore {
   return {
     async load(entryId) {
-      const kind = await readOutboxKind(transaction, entryId)
+      const kind = await readOutboxKindForJob(transaction, entryId)
       return kind === null ? null : stores[kind].load(entryId)
     },
     save: (entryId, patch) => saveOutboxAttempt(transaction, entryId, patch),

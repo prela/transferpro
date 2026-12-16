@@ -28,7 +28,7 @@ export async function assignRide(
     officeOnly(actor)
     const assigned = await assignUnassignedRide(transaction, actor.userId, actor, input)
     const order = await readAssignedWorkOrder(transaction, assigned.ride.id)
-    const staged = await stageWorkOrder(transaction, order, 'assigned', { queue, context })
+    const staged = await stageWorkOrder(transaction, actor, order, 'assigned', { queue, context })
     return { ride: assigned.ride, staged, relocationWarnings: assigned.relocationWarnings }
   })
   const mailer = delivery?.mailer ?? mailerForApp(loadAppEnv())

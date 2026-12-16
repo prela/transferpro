@@ -3,16 +3,17 @@ import fs from 'node:fs'
 import { workerUsedLoaders } from './worker-used-loaders.mjs'
 
 /**
- * ADR-0050, loader phase 0. A function exported from a module's index.ts
- * that takes a tenant transaction and no Actor is a reader the HTTP layer
- * can call without a role check. The rule warns. It becomes an error once
- * the last loader phase of the gate merges. `workerUsedLoaders` is the
+ * ADR-0050. A function exported from a module's index.ts that takes a
+ * tenant transaction and no Actor is a reader the HTTP layer can call
+ * without a role check. The rule is an error. `workerUsedLoaders` is the
  * exception: those loaders have no actor because a job calls them.
  *
  * The name is enough. A parameter called `transaction`, or annotated
  * `TenantTransaction`, is the tenant transaction. A parameter called
  * `actor`, or annotated with a type ending in `Actor`, is the Actor.
- * A bare `role` string is not an Actor.
+ * A bare `role` string is not an Actor. A `TenantTransaction` that appears
+ * only as a parameter of a nested callback type is not this function's
+ * transaction (`askFlightLandings`, `handleMailOutboxJob`).
  */
 
 const EXEMPT = new Set(workerUsedLoaders)
@@ -129,7 +130,7 @@ export const exportedReaderActor = {
       if (published && !published.has(name))
         return
       seen.add(name)
-      if (!params.some(param => mentions(param, /\btransaction\b|\bTenantTransaction\b/)))
+      if (!params.some(param => takesTransaction(param)))
         return
       if (params.some(param => mentions(param, /\bactor\b|Actor\b/)))
         return
@@ -142,6 +143,81 @@ export const exportedReaderActor = {
      */
     function mentions(node, pattern) {
       return pattern.test(context.sourceCode.getText(node))
+    }
+
+    /**
+     * A direct parameter named `transaction`, or annotated `TenantTransaction`,
+     * including a property of an object parameter. A callback parameter inside
+     * that type is the callback's transaction, not this function's.
+     *
+     * @param {import('estree').Node} param
+     */
+    function takesTransaction(param) {
+      const id = param.type === 'AssignmentPattern' ? param.left : param
+      if (id?.type === 'Identifier' && id.name === 'transaction')
+        return true
+      if (id?.type === 'Identifier' && annotationHasTransaction(id.typeAnnotation))
+        return true
+      if (param.type === 'ObjectPattern') {
+        if (annotationHasTransaction(param.typeAnnotation))
+          return true
+        return param.properties.some(property =>
+          property.type === 'Property'
+          && property.key?.type === 'Identifier'
+          && property.key.name === 'transaction'
+          && property.value?.type !== 'ArrowFunctionExpression'
+          && property.value?.type !== 'FunctionExpression',
+        )
+      }
+      return false
+    }
+
+    /**
+     * @param {import('estree').Node | null | undefined} annotation
+     */
+    function annotationHasTransaction(annotation) {
+      if (!annotation)
+        return false
+      return typeNodeHasTransaction(annotation.typeAnnotation ?? annotation)
+    }
+
+    /**
+     * @param {import('estree').Node | null | undefined} node
+     */
+    function typeNodeHasTransaction(node) {
+      if (!node)
+        return false
+      if (node.type === 'TSTypeReference') {
+        if (node.typeName?.type === 'Identifier' && node.typeName.name === 'TenantTransaction')
+          return true
+        return (node.typeArguments?.params ?? []).some(typeNodeHasTransaction)
+      }
+      if (node.type === 'TSUnionType' || node.type === 'TSIntersectionType')
+        return node.types.some(typeNodeHasTransaction)
+      if (node.type === 'TSArrayType')
+        return typeNodeHasTransaction(node.elementType)
+      if (node.type === 'TSParenthesizedType')
+        return typeNodeHasTransaction(node.typeAnnotation)
+      if (node.type === 'TSTypeLiteral')
+        return node.members.some(memberHasTransaction)
+      // The callback's own parameters are not this function's transaction.
+      if (node.type === 'TSFunctionType')
+        return typeNodeHasTransaction(node.returnType?.typeAnnotation)
+      return false
+    }
+
+    /**
+     * @param {import('estree').Node} member
+     */
+    function memberHasTransaction(member) {
+      if (member.type === 'TSMethodSignature' || member.type === 'TSCallSignatureDeclaration')
+        return typeNodeHasTransaction(member.returnType?.typeAnnotation)
+      if (member.type !== 'TSPropertySignature')
+        return false
+      const inner = member.typeAnnotation?.typeAnnotation
+      if (member.key?.type === 'Identifier' && member.key.name === 'transaction' && inner?.type !== 'TSFunctionType')
+        return true
+      return typeNodeHasTransaction(inner)
     }
   },
 }

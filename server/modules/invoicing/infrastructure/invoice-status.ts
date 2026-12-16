@@ -1,9 +1,11 @@
 import type { InvoiceState } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import type { InvoiceStatusCandidate, InvoiceStatusEffect } from '../domain/invoice'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { invoiceStateSchema } from '../../../../shared'
+import { officeOnly } from '../../tenancy'
 import { INVOICE_STATUS_BUDGET, paymentReportingReminderDue } from '../domain/invoice'
 
 const candidateRow = z.object({
@@ -100,9 +102,12 @@ export interface InvoiceHomeNotice {
  */
 export async function readInvoiceHomeNotices(
   transaction: TenantTransaction,
+  actor: RoleActor,
   now: Date,
   timeZone: string,
 ): Promise<{ warnings: InvoiceHomeNotice[], paymentReportingReminder: boolean }> {
+  // Home's invoice warnings are office data. A Driver, and any other role, is refused before the query (ADR-0050).
+  officeOnly(actor)
   const selected = z.object({ rows: z.array(warningRow) }).parse(await transaction.execute(sql`
     select transfer_reference as "transferReference", state
     from app.invoices
@@ -137,8 +142,11 @@ const stateRow = z.object({
  */
 export async function readLatestInvoiceStates(
   transaction: TenantTransaction,
+  actor: RoleActor,
   transferIds: readonly string[],
 ): Promise<Map<string, InvoiceState>> {
+  // A Client's invoice states are office data. A Driver, and any other role, is refused before the query (ADR-0050).
+  officeOnly(actor)
   const found = new Map<string, InvoiceState>()
   if (transferIds.length === 0)
     return found

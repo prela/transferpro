@@ -151,7 +151,7 @@ export async function correctTransfer(
     ]
     for (const ride of mailed) {
       const order = await readAssignedWorkOrder(transaction, ride.rideId)
-      staged.push(await stageWorkOrder(transaction, order, 'changed', { queue, context }))
+      staged.push(await stageWorkOrder(transaction, actor, order, 'changed', { queue, context }))
     }
     return {
       recorded: corrected.recorded,
@@ -208,7 +208,7 @@ export async function correctTransferForOffice(
   refuseStaleVersion(current.version, version)
   // A done Ride stays closed unless an invoice is open. The invoice lock
   // is the same order as an issue: the Transfer row, then the invoice row.
-  const openInvoice = await lockOpenInvoice(transaction, transferId)
+  const openInvoice = await lockOpenInvoice(transaction, actor, transferId)
   if (!officeCanCorrectTransfer(current.state))
     throw new TransferNotCorrectableError()
   // An extra vehicle keeps Price 0 and has no group count. Either refusal
@@ -302,7 +302,7 @@ export async function correctTransferForOffice(
         mustAccept: current.mustAccept,
       }
 
-  await appendCorrected(transaction, actorUserId, {
+  await appendCorrected(transaction, actor, actorUserId, {
     transferId: current.id,
     rideId: ride.id,
     clientId: input.clientId,
@@ -311,12 +311,12 @@ export async function correctTransferForOffice(
     fields,
   })
   if (returned && ride.driverId)
-    await appendReturned(transaction, actorUserId, ride.id, ride.driverId)
+    await appendReturned(transaction, actor, actorUserId, ride.id, ride.driverId)
 
   // The correction entry above is unchanged. This one is written only when
   // a confirmation that was set is cleared, on this same transaction.
   let partnerConfirmationsCleared = 0
-  if (await clearPartnerConfirmationIfAgreed(transaction, actorUserId, current, changed, stored.flightNumber, input.flightNumber))
+  if (await clearPartnerConfirmationIfAgreed(transaction, actor, actorUserId, current, changed, stored.flightNumber, input.flightNumber))
     partnerConfirmationsCleared += 1
 
   const extraNotices: ExtraVehicleNotice[] = []
@@ -358,7 +358,7 @@ export async function correctTransferForOffice(
           vehicleId: extra.row.vehicleId,
           mustAccept: extra.row.mustAccept,
         }
-    await appendCorrected(transaction, actorUserId, {
+    await appendCorrected(transaction, actor, actorUserId, {
       transferId: extra.row.id,
       rideId: extraRide.id,
       clientId: extra.input.clientId,
@@ -367,9 +367,9 @@ export async function correctTransferForOffice(
       fields: extra.fields,
     })
     if (extraReturned && extraRide.driverId)
-      await appendReturned(transaction, actorUserId, extraRide.id, extraRide.driverId)
+      await appendReturned(transaction, actor, actorUserId, extraRide.id, extraRide.driverId)
     // Each extra vehicle is judged on the fields this copy actually changed.
-    if (await clearPartnerConfirmationIfAgreed(transaction, actorUserId, extra.row, extra.fields, extra.row.flightNumber, extra.input.flightNumber))
+    if (await clearPartnerConfirmationIfAgreed(transaction, actor, actorUserId, extra.row, extra.fields, extra.row.flightNumber, extra.input.flightNumber))
       partnerConfirmationsCleared += 1
     extraNotices.push({
       rideId: extraRide.id,
@@ -466,7 +466,7 @@ async function requireLiveBooking(transaction: TenantTransaction, actor: RoleAct
     throw new LocationArchivedError()
   // Before the empty-change return, so an unchanged archived class is
   // refused and the version stays where it was (ADR-0071).
-  await requireLiveVehicleClass(transaction, actor.role, input.vehicleClassId)
+  await requireLiveVehicleClass(transaction, actor, input.vehicleClassId)
 }
 
 const lockedTransferColumns = sql`
@@ -676,6 +676,7 @@ async function returnAcceptedRide(transaction: TenantTransaction, rideId: string
  */
 async function clearPartnerConfirmationIfAgreed(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   row: LockedTransfer,
   changed: readonly TransferCorrectionField[],
@@ -704,12 +705,13 @@ async function clearPartnerConfirmationIfAgreed(
   `)).rows[0]
   if (!cleared)
     return false
-  await appendPartnerConfirmationCleared(transaction, actorUserId, cleared.id, cleared.partnerId, 'Transfer correct failed')
+  await appendPartnerConfirmationCleared(transaction, actor, actorUserId, cleared.id, cleared.partnerId, 'Transfer correct failed')
   return true
 }
 
 async function appendCorrected(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   data: {
     transferId: string
@@ -720,7 +722,7 @@ async function appendCorrected(
     fields: TransferCorrectionField[]
   },
 ): Promise<void> {
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action: 'transfer.corrected',
     actorUserId,
     subjectUserId: null,
@@ -733,11 +735,12 @@ async function appendCorrected(
 
 async function appendReturned(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   rideId: string,
   driverId: string,
 ): Promise<void> {
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action: 'ride.returned_to_assigned',
     actorUserId,
     subjectUserId: null,

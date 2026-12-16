@@ -1,6 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import type { Ride } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import type { PhoneActor } from './phone-driver'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -104,7 +105,7 @@ async function declineOwnRide(
     throw new RideNotDeclinableError()
 
   await recordDeclineAlert(transaction, updated.id, driver.id)
-  await appendDeclined(transaction, actor.userId, updated.id, driver.id, current.vehicleId)
+  await appendDeclined(transaction, actor, actor.userId, updated.id, driver.id, current.vehicleId)
   return updated
 }
 
@@ -179,12 +180,13 @@ async function recordDeclineAlert(
 /** The declined row stores ids and the field names. The actor is the Driver. A name is not a key. */
 async function appendDeclined(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   rideId: string,
   driverId: string,
   vehicleId: string,
 ): Promise<void> {
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action: 'ride.declined',
     actorUserId,
     subjectUserId: null,

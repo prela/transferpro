@@ -24,6 +24,6 @@ export async function readClientNote(headers: Headers, clientId: string): Promis
 export async function writeClientNote(headers: Headers, clientId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parseClientNoteSave, async ({ actor, transaction }, input) => {
     officeOnly(actor)
-    return saveClientNote(transaction, actor.userId, clientId, input)
+    return saveClientNote(transaction, actor, actor.userId, clientId, input)
   })
 }

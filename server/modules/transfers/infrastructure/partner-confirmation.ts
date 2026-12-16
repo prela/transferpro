@@ -1,5 +1,6 @@
 import type { SQL } from 'drizzle-orm'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { parseRecordPartnerConfirmation, RIDE_PARTNER_CONFIRMATION_FIELDS, rideStateSchema } from '../../../../shared'
@@ -64,12 +65,13 @@ export async function recordPartnerConfirmation(
   return withOfficeWrite(headers, rawBody, body => parseRecordPartnerConfirmation(rawRideId, body), async ({ actor, transaction }, input) => {
     // Only the office speaks for a Partner. A driver is 403 (ADR-0062).
     officeOnly(actor)
-    return recordPartnerConfirmationForOffice(transaction, actor.userId, input.rideId, input.version)
+    return recordPartnerConfirmationForOffice(transaction, actor, actor.userId, input.rideId, input.version)
   })
 }
 
 export async function recordPartnerConfirmationForOffice(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   rideId: string,
   version: number,
@@ -97,7 +99,7 @@ export async function recordPartnerConfirmationForOffice(
   if (!updated)
     throw new RideNotAwaitingPartnerConfirmationError()
 
-  await appendPartnerConfirmed(transaction, actorUserId, updated.id, partnerId, 'Partner confirmation failed')
+  await appendPartnerConfirmed(transaction, actor, actorUserId, updated.id, partnerId, 'Partner confirmation failed')
   return recordedSchema.parse({
     rideId: updated.id,
     partnerConfirmed: true,
@@ -112,12 +114,13 @@ export async function recordPartnerConfirmationForOffice(
  */
 export async function appendPartnerConfirmed(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   rideId: string,
   partnerId: string,
   failure: string,
 ): Promise<void> {
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action: 'ride.partner_confirmed',
     actorUserId,
     subjectUserId: null,
@@ -137,12 +140,13 @@ export async function appendPartnerConfirmed(
  */
 export async function appendPartnerConfirmationCleared(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   rideId: string,
   partnerId: string,
   failure: string,
 ): Promise<void> {
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action: 'ride.partner_confirmation_cleared',
     actorUserId,
     subjectUserId: null,

@@ -1,6 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import type { Ride } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import type { PhoneActor } from './phone-driver'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -146,7 +147,7 @@ export async function acceptAssignedRide(
   if (!updated)
     throw new RideNotAcceptableError()
 
-  await appendAcceptance(transaction, 'ride.accepted', actor.userId, updated)
+  await appendAcceptance(transaction, actor, 'ride.accepted', actor.userId, updated)
   return updated
 }
 
@@ -160,6 +161,7 @@ export async function acceptAssignedRide(
  */
 export async function recordAcceptanceByPhone(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   rideId: string,
   driverId: string,
@@ -181,7 +183,7 @@ export async function recordAcceptanceByPhone(
   if (!updated)
     throw new RideNotAcceptableError()
 
-  await appendAcceptance(transaction, 'ride.accepted_by_phone', actorUserId, updated)
+  await appendAcceptance(transaction, actor, 'ride.accepted_by_phone', actorUserId, updated)
   return updated
 }
 
@@ -208,7 +210,7 @@ export async function acceptRide(headers: Headers, rawRideId: unknown, rawBody: 
 export async function acceptRideByPhone(headers: Headers, rawRideId: unknown, rawBody: unknown): Promise<Ride> {
   return withOfficeWrite(headers, rawBody, body => parseAcceptRideByPhone(rawRideId, body), async ({ actor, transaction }, input) => {
     officeOnly(actor)
-    return recordAcceptanceByPhone(transaction, actor.userId, input.rideId, input.driverId)
+    return recordAcceptanceByPhone(transaction, actor, actor.userId, input.rideId, input.driverId)
   })
 }
 
@@ -257,11 +259,12 @@ async function writeAcceptedRide(
 /** The acceptance row stores ids and the field name. A phone number is not a key. */
 async function appendAcceptance(
   transaction: TenantTransaction,
+  actor: RoleActor,
   action: 'ride.accepted' | 'ride.accepted_by_phone',
   actorUserId: string,
   updated: AcceptedRide,
 ): Promise<void> {
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action,
     actorUserId,
     subjectUserId: null,

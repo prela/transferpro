@@ -98,7 +98,7 @@ function auditParams(queries: Array<{ params: unknown[] }>, action: string): unk
 
 it('saves the first billing details at version 1 and records field names, not values', async () => {
   const { transaction, queries } = fakeTransaction()
-  await expect(saveClientBilling(transaction, actorUserId, clientId, firstSave)).resolves.toEqual({
+  await expect(saveClientBilling(transaction, { role: 'dispatcher' }, actorUserId, clientId, firstSave)).resolves.toEqual({
     clientId,
     ...firstSave,
     complete: true,
@@ -138,13 +138,13 @@ it('reads no row as incomplete, and a missing Client as not found', async () => 
   await expect(loadClientBillingDetails(driver.transaction, { role: 'driver' }, clientId)).rejects.toBeInstanceOf(TenantAccessError)
   expect(driver.queries).toEqual([])
   const missing = fakeTransaction({ client: false })
-  await expect(saveClientBilling(missing.transaction, actorUserId, clientId, firstSave)).rejects.toBeInstanceOf(ClientNotFoundError)
+  await expect(saveClientBilling(missing.transaction, { role: 'dispatcher' }, actorUserId, clientId, firstSave)).rejects.toBeInstanceOf(ClientNotFoundError)
   expect(missing.queries.some(query => query.sql.includes('insert'))).toBe(false)
 })
 
 it('a second first save that loses the race writes nothing and appends nothing', async () => {
   const { transaction, queries } = fakeTransaction({ race: true })
-  await expect(saveClientBilling(transaction, actorUserId, clientId, firstSave)).rejects.toBeInstanceOf(StaleSaveError)
+  await expect(saveClientBilling(transaction, { role: 'dispatcher' }, actorUserId, clientId, firstSave)).rejects.toBeInstanceOf(StaleSaveError)
   expect(auditParams(queries, 'billing_details.saved')).toBeUndefined()
   expect(queries.some(query => query.sql.includes('update app.clients'))).toBe(false)
 })
@@ -158,7 +158,7 @@ it('refuses a stale correction, including one that would change nothing, and wri
     changedByName: 'Dino Dispatcher',
   }
   const change = fakeTransaction({ stored })
-  await expect(saveClientBilling(change.transaction, actorUserId, clientId, {
+  await expect(saveClientBilling(change.transaction, { role: 'dispatcher' }, actorUserId, clientId, {
     ...firstSave,
     address: 'Nova adresa 2',
     version: 1,
@@ -167,7 +167,7 @@ it('refuses a stale correction, including one that would change nothing, and wri
   expect(auditParams(change.queries, 'billing_details.saved')).toBeUndefined()
 
   const same = fakeTransaction({ stored })
-  await expect(saveClientBilling(same.transaction, actorUserId, clientId, {
+  await expect(saveClientBilling(same.transaction, { role: 'dispatcher' }, actorUserId, clientId, {
     ...firstSave,
     version: 1,
   })).rejects.toBeInstanceOf(StaleSaveError)
@@ -176,7 +176,7 @@ it('refuses a stale correction, including one that would change nothing, and wri
 
 it('a version for billing details that are not there is a stale save', async () => {
   const { transaction, queries } = fakeTransaction()
-  await expect(saveClientBilling(transaction, actorUserId, clientId, {
+  await expect(saveClientBilling(transaction, { role: 'dispatcher' }, actorUserId, clientId, {
     ...firstSave,
     version: 1,
   })).rejects.toBeInstanceOf(StaleSaveError)
@@ -193,7 +193,7 @@ it('writes nothing when a fresh save matches the stored details', async () => {
     changedByName: 'Dino Dispatcher',
   }
   const { transaction, queries } = fakeTransaction({ stored })
-  await expect(saveClientBilling(transaction, actorUserId, clientId, { ...firstSave, version: 4 })).resolves.toMatchObject({
+  await expect(saveClientBilling(transaction, { role: 'dispatcher' }, actorUserId, clientId, { ...firstSave, version: 4 })).resolves.toMatchObject({
     version: 4,
     complete: true,
     changedByName: 'Dino Dispatcher',
@@ -212,7 +212,7 @@ it('corrects the address and records that field name, not the new address', asyn
     changedByName: 'Dino Dispatcher',
   }
   const { transaction, queries } = fakeTransaction({ stored })
-  await expect(saveClientBilling(transaction, actorUserId, clientId, {
+  await expect(saveClientBilling(transaction, { role: 'dispatcher' }, actorUserId, clientId, {
     ...firstSave,
     address: next,
     version: 1,
@@ -229,7 +229,7 @@ it('corrects the address and records that field name, not the new address', asyn
 
 it('a foreign Client with no OIB is complete', async () => {
   const { transaction } = fakeTransaction()
-  await expect(saveClientBilling(transaction, actorUserId, clientId, {
+  await expect(saveClientBilling(transaction, { role: 'dispatcher' }, actorUserId, clientId, {
     legalName: 'Alpine GmbH',
     country: 'DE',
     oib: null,

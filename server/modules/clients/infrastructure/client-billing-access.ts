@@ -23,6 +23,6 @@ export async function readClientBilling(headers: Headers, clientId: string): Pro
 export async function writeClientBilling(headers: Headers, clientId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parseClientBillingSave, async ({ actor, transaction }, input) => {
     officeOnly(actor)
-    return saveClientBilling(transaction, actor.userId, clientId, input)
+    return saveClientBilling(transaction, actor, actor.userId, clientId, input)
   })
 }

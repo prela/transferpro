@@ -1,5 +1,6 @@
 import type { TenantRole } from '../../../../shared'
 import type { AuthHandle } from './auth'
+import type { RoleActor } from './require-role'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { z } from 'zod'
 import { commonPasswordRule, invitationAcceptBodySchema, invitationPreviewBodySchema, inviteInputSchema, passwordLengthRule, pendingInvitationListSchema, tenantRoleSchema } from '../../../../shared'
@@ -149,13 +150,14 @@ export async function revokePendingInvitation(
   handle: AuthHandle,
   headers: Headers,
   organizationId: string,
+  actor: RoleActor,
   actorUserId: string,
   invitationId: string,
 ): Promise<void> {
   const pending = await listPendingInvitations(handle, headers, organizationId)
   if (!pending.invitations.some(row => row.id === invitationId))
     throw new InvitationAccessError(404)
-  await recordInvitationCanceled(handle, organizationId, actorUserId, invitationId)
+  await recordInvitationCanceled(handle, organizationId, actor, actorUserId, invitationId)
 }
 
 /**
@@ -166,6 +168,7 @@ export async function revokePendingInvitation(
 async function recordInvitationCanceled(
   handle: AuthHandle,
   organizationId: string,
+  actor: RoleActor,
   actorUserId: string,
   invitationId: string,
 ): Promise<void> {
@@ -197,7 +200,7 @@ async function recordInvitationCanceled(
         const role = tenantRoleSchema.safeParse(parsed.success ? parsed.data.role : undefined)
         if (!role.success)
           throw new InvitationAccessError(404)
-        await appendAuditEntry(transaction, {
+        await appendAuditEntry(transaction, actor, {
           action: 'member.invitation_revoked',
           actorUserId,
           subjectUserId: null,

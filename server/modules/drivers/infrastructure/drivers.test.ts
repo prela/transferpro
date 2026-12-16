@@ -131,7 +131,7 @@ const input = {
 
 it('adds a Driver with no account and records field names, not the phone or the dates', async () => {
   const { transaction, queries } = fakeTransaction([])
-  await expect(addDriver(transaction, actorUserId, input)).resolves.toEqual(stored)
+  await expect(addDriver(transaction, { role: 'dispatcher' }, actorUserId, input)).resolves.toEqual(stored)
   const created = auditPayloads(queries)
   expect(created).toEqual([
     JSON.stringify({
@@ -146,7 +146,7 @@ it('adds a Driver with no account and records field names, not the phone or the 
 
 it('adds a Driver with an email and records the field name, not the address', async () => {
   const { transaction, queries } = fakeTransaction([])
-  await expect(addDriver(transaction, actorUserId, { ...input, email: signIn })).resolves.toEqual({
+  await expect(addDriver(transaction, { role: 'dispatcher' }, actorUserId, { ...input, email: signIn })).resolves.toEqual({
     ...stored,
     email: signIn,
   })
@@ -162,7 +162,7 @@ it('adds a Driver with an email and records the field name, not the address', as
 
 it('adds a Driver linked to a driver member, copies the sign-in email, and does not record the address', async () => {
   const { transaction, queries } = fakeTransaction([], [{ userId: memberUserId, role: 'driver' }])
-  const added = await addDriver(transaction, actorUserId, { ...input, memberUserId }, signInReader())
+  const added = await addDriver(transaction, { role: 'dispatcher' }, actorUserId, { ...input, memberUserId }, signInReader())
   expect(added.memberUserId).toBe(memberUserId)
   expect(added.email).toBe(signIn)
   expect(auditPayloads(queries)[0]).toContain('memberUserId')
@@ -173,11 +173,11 @@ it('adds a Driver linked to a driver member, copies the sign-in email, and does 
 
 it('refuses a member who is not a driver, and a member the session cannot see', async () => {
   const dispatcher = fakeTransaction([], [{ userId: memberUserId, role: 'dispatcher' }])
-  await expect(addDriver(dispatcher.transaction, actorUserId, { ...input, memberUserId })).rejects.toBeInstanceOf(DriverInputError)
+  await expect(addDriver(dispatcher.transaction, { role: 'dispatcher' }, actorUserId, { ...input, memberUserId })).rejects.toBeInstanceOf(DriverInputError)
   expect(auditPayloads(dispatcher.queries)).toEqual([])
 
   const otherTenant = fakeTransaction([], [])
-  await expect(addDriver(otherTenant.transaction, actorUserId, { ...input, memberUserId })).rejects.toBeInstanceOf(DriverInputError)
+  await expect(addDriver(otherTenant.transaction, { role: 'dispatcher' }, actorUserId, { ...input, memberUserId })).rejects.toBeInstanceOf(DriverInputError)
   expect(otherTenant.queries.some(query => query.sql.includes('insert'))).toBe(false)
 })
 
@@ -186,7 +186,7 @@ it('drops a database error that carries the phone, so the log line does not', as
     code: '23505',
     message: `duplicate key ${phone}`,
   })
-  const error = await addDriver(transaction, actorUserId, { ...input, memberUserId }, signInReader()).catch(caught => caught)
+  const error = await addDriver(transaction, { role: 'dispatcher' }, actorUserId, { ...input, memberUserId }, signInReader()).catch(caught => caught)
   expect(error).toBeInstanceOf(DriverInputError)
   expect(error).toMatchObject({ message: 'Bad request', statusCode: 400 })
   expect(JSON.stringify(error)).not.toContain(phone)
@@ -199,7 +199,7 @@ it('replaces any other write failure so the log line does not keep the phone', a
     code: '22008',
     message: `invalid input ${phone}`,
   })
-  const error = await addDriver(transaction, actorUserId, input).catch(caught => caught)
+  const error = await addDriver(transaction, { role: 'dispatcher' }, actorUserId, input).catch(caught => caught)
   expect(error).toMatchObject({ message: 'Driver write failed' })
   expect(error).not.toBeInstanceOf(DriverInputError)
   expect(String(error)).not.toContain(phone)
@@ -225,7 +225,7 @@ it('returns only the Driver linked to the given member', async () => {
 
 it('records each corrected field by name, and not the phone or the date', async () => {
   const { transaction, queries } = fakeTransaction([stored])
-  await expect(correctDriver(transaction, actorUserId, 'dispatcher', driverId, {
+  await expect(correctDriver(transaction, { role: 'dispatcher' }, actorUserId, 'dispatcher', driverId, {
     name: 'Mara Marić',
     phone: '+385911110000',
     drivingLicenceExpiresOn: '2029-03-03',
@@ -251,14 +251,14 @@ it('records each corrected field by name, and not the phone or the date', async 
 
 it('writes nothing when the correction matches the row', async () => {
   const { transaction, queries } = fakeTransaction([stored])
-  await expect(correctDriver(transaction, actorUserId, 'admin', driverId, { name: stored.name, phone })).resolves.toEqual(stored)
+  await expect(correctDriver(transaction, { role: 'dispatcher' }, actorUserId, 'admin', driverId, { name: stored.name, phone })).resolves.toEqual(stored)
   expect(queries.filter(query => query.sql.includes('update') && !query.sql.includes('for update'))).toEqual([])
   expect(auditPayloads(queries)).toEqual([])
 })
 
 it('lets an admin change must-accept and refuses a dispatcher before any write', async () => {
   const admin = fakeTransaction([stored])
-  await expect(correctDriver(admin.transaction, actorUserId, 'admin', driverId, { mustAccept: true })).resolves.toMatchObject({
+  await expect(correctDriver(admin.transaction, { role: 'dispatcher' }, actorUserId, 'admin', driverId, { mustAccept: true })).resolves.toMatchObject({
     mustAccept: true,
   })
   expect(auditPayloads(admin.queries)).toEqual([
@@ -266,7 +266,7 @@ it('lets an admin change must-accept and refuses a dispatcher before any write',
   ])
 
   const dispatcher = fakeTransaction([stored])
-  await expect(correctDriver(dispatcher.transaction, actorUserId, 'dispatcher', driverId, {
+  await expect(correctDriver(dispatcher.transaction, { role: 'dispatcher' }, actorUserId, 'dispatcher', driverId, {
     name: 'Mara Marić',
     mustAccept: true,
   })).rejects.toBeInstanceOf(TenantAccessError)
@@ -277,7 +277,7 @@ it('lets an admin change must-accept and refuses a dispatcher before any write',
 it('refuses an email on a linked Driver and writes nothing', async () => {
   const linked = { ...stored, memberUserId, email: signIn }
   const { transaction, queries } = fakeTransaction([linked])
-  await expect(correctDriver(transaction, actorUserId, 'dispatcher', driverId, {
+  await expect(correctDriver(transaction, { role: 'dispatcher' }, actorUserId, 'dispatcher', driverId, {
     email: 'other@example.test',
   })).rejects.toBeInstanceOf(DriverInputError)
   expect(queries.filter(query => query.sql.includes('update') && !query.sql.includes('for update'))).toEqual([])
@@ -287,7 +287,7 @@ it('refuses an email on a linked Driver and writes nothing', async () => {
 it('replaces a stored email with the sign-in email when an account is linked', async () => {
   const withAddress = { ...stored, email: 'old@example.test' }
   const { transaction, queries } = fakeTransaction([withAddress], [{ userId: memberUserId, role: 'driver' }])
-  await expect(correctDriver(transaction, actorUserId, 'dispatcher', driverId, {
+  await expect(correctDriver(transaction, { role: 'dispatcher' }, actorUserId, 'dispatcher', driverId, {
     memberUserId,
   }, signInReader())).resolves.toMatchObject({ memberUserId, email: signIn })
   const text = JSON.stringify(auditPayloads(queries))
@@ -300,7 +300,7 @@ it('replaces a stored email with the sign-in email when an account is linked', a
 it('leaves the email in place when the link is removed, then lets the office clear it', async () => {
   const linked = { ...stored, memberUserId, email: signIn }
   const unlinked = fakeTransaction([linked])
-  await expect(correctDriver(unlinked.transaction, actorUserId, 'dispatcher', driverId, {
+  await expect(correctDriver(unlinked.transaction, { role: 'dispatcher' }, actorUserId, 'dispatcher', driverId, {
     memberUserId: null,
   })).resolves.toMatchObject({ memberUserId: null, email: signIn })
   expect(auditPayloads(unlinked.queries)).toEqual([
@@ -309,7 +309,7 @@ it('leaves the email in place when the link is removed, then lets the office cle
 
   const kept = { ...stored, email: signIn }
   const cleared = fakeTransaction([kept])
-  await expect(correctDriver(cleared.transaction, actorUserId, 'admin', driverId, {
+  await expect(correctDriver(cleared.transaction, { role: 'dispatcher' }, actorUserId, 'admin', driverId, {
     email: null,
   })).resolves.toMatchObject({ email: null })
   expect(auditPayloads(cleared.queries)).toEqual([
@@ -321,7 +321,7 @@ it('leaves the email in place when the link is removed, then lets the office cle
 it('clears a member link and refuses a second shape that is not a driver', async () => {
   const linked = { ...stored, memberUserId }
   const { transaction, queries } = fakeTransaction([linked])
-  await expect(correctDriver(transaction, actorUserId, 'dispatcher', driverId, {
+  await expect(correctDriver(transaction, { role: 'dispatcher' }, actorUserId, 'dispatcher', driverId, {
     memberUserId: null,
   })).resolves.toMatchObject({ memberUserId: null })
   expect(auditPayloads(queries)).toEqual([
@@ -329,14 +329,14 @@ it('clears a member link and refuses a second shape that is not a driver', async
   ])
 
   const taken = fakeTransaction([stored], [{ userId: memberUserId, role: 'admin' }])
-  await expect(correctDriver(taken.transaction, actorUserId, 'admin', driverId, {
+  await expect(correctDriver(taken.transaction, { role: 'dispatcher' }, actorUserId, 'admin', driverId, {
     memberUserId,
   })).rejects.toBeInstanceOf(DriverInputError)
 })
 
 it('archives a Driver without storing the name, and a second archive writes nothing', async () => {
   const { transaction, queries } = fakeTransaction([stored])
-  const archived = await archiveStoredDriver(transaction, actorUserId, driverId)
+  const archived = await archiveStoredDriver(transaction, { role: 'dispatcher' }, actorUserId, driverId)
   expect(archived.archivedAt).toBe('2026-10-05T10:00:00.000Z')
   expect(auditPayloads(queries)).toEqual([
     JSON.stringify({ driverId }),
@@ -345,7 +345,7 @@ it('archives a Driver without storing the name, and a second archive writes noth
   expect(JSON.stringify(auditPayloads(queries))).not.toContain(phone)
 
   const already = fakeTransaction([{ ...stored, archivedAt: '2026-10-05T10:00:00.000Z' }])
-  await expect(archiveStoredDriver(already.transaction, actorUserId, driverId)).resolves.toMatchObject({
+  await expect(archiveStoredDriver(already.transaction, { role: 'dispatcher' }, actorUserId, driverId)).resolves.toMatchObject({
     archivedAt: '2026-10-05T10:00:00.000Z',
   })
   expect(already.queries.filter(query => query.sql.includes('update') && !query.sql.includes('for update'))).toEqual([])
@@ -355,7 +355,7 @@ it('archives a Driver without storing the name, and a second archive writes noth
 it('restores an archived Driver, and a second restore writes nothing', async () => {
   const archived = { ...stored, archivedAt: '2026-10-05T10:00:00.000Z' }
   const { transaction, queries } = fakeTransaction([archived])
-  await expect(unarchiveStoredDriver(transaction, actorUserId, driverId)).resolves.toMatchObject({
+  await expect(unarchiveStoredDriver(transaction, { role: 'dispatcher' }, actorUserId, driverId)).resolves.toMatchObject({
     archivedAt: null,
   })
   expect(auditPayloads(queries)).toEqual([
@@ -364,7 +364,7 @@ it('restores an archived Driver, and a second restore writes nothing', async () 
   expect(JSON.stringify(auditPayloads(queries))).not.toContain('Marko')
 
   const live = fakeTransaction([stored])
-  await expect(unarchiveStoredDriver(live.transaction, actorUserId, driverId)).resolves.toEqual(stored)
+  await expect(unarchiveStoredDriver(live.transaction, { role: 'dispatcher' }, actorUserId, driverId)).resolves.toEqual(stored)
   expect(live.queries.filter(query => query.sql.includes('update') && !query.sql.includes('for update'))).toEqual([])
   expect(auditPayloads(live.queries)).toEqual([])
 })
@@ -372,14 +372,14 @@ it('restores an archived Driver, and a second restore writes nothing', async () 
 it('refuses a correction of an archived Driver and writes nothing', async () => {
   const archived = { ...stored, archivedAt: '2026-10-05T10:00:00.000Z' }
   const { transaction, queries } = fakeTransaction([archived])
-  await expect(correctDriver(transaction, actorUserId, 'admin', driverId, { kind: 'external' })).rejects.toBeInstanceOf(DriverArchivedError)
+  await expect(correctDriver(transaction, { role: 'dispatcher' }, actorUserId, 'admin', driverId, { kind: 'external' })).rejects.toBeInstanceOf(DriverArchivedError)
   expect(queries.filter(query => query.sql.includes('update') && !query.sql.includes('for update'))).toEqual([])
   expect(auditPayloads(queries)).toEqual([])
 })
 
 it('does not find a Driver the session cannot see', async () => {
   const { transaction, queries } = fakeTransaction([])
-  await expect(correctDriver(transaction, actorUserId, 'admin', driverId, { kind: 'external' })).rejects.toBeInstanceOf(DriverNotFoundError)
+  await expect(correctDriver(transaction, { role: 'dispatcher' }, actorUserId, 'admin', driverId, { kind: 'external' })).rejects.toBeInstanceOf(DriverNotFoundError)
   expect(auditPayloads(queries)).toEqual([])
 })
 

@@ -25,7 +25,7 @@ export async function listContactPersons(headers: Headers, clientId: string): Pr
 export async function createContactPerson(headers: Headers, clientId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parseCreateContactPerson, async ({ actor, transaction }, input) => {
     officeOnly(actor)
-    return addContactPerson(transaction, actor.userId, clientId, input)
+    return addContactPerson(transaction, actor, actor.userId, clientId, input)
   })
 }
 
@@ -36,7 +36,7 @@ export async function createContactPerson(headers: Headers, clientId: string, ra
 export async function updateContactPerson(headers: Headers, clientId: string, contactPersonId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parseContactPersonPatch, async ({ actor, transaction }, patch) => {
     officeOnly(actor)
-    return correctContactPerson(transaction, actor.userId, clientId, contactPersonId, patch)
+    return correctContactPerson(transaction, actor, actor.userId, clientId, contactPersonId, patch)
   })
 }
 
@@ -47,6 +47,6 @@ export async function updateContactPerson(headers: Headers, clientId: string, co
 export async function removeClientContactPerson(headers: Headers, clientId: string, contactPersonId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parseRemoveContactPerson, async ({ actor, transaction }, body) => {
     officeOnly(actor)
-    return removeContactPerson(transaction, actor.userId, clientId, contactPersonId, body.version)
+    return removeContactPerson(transaction, actor, actor.userId, clientId, contactPersonId, body.version)
   })
 }

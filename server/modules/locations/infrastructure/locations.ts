@@ -202,6 +202,7 @@ export async function loadLocationForDriver(
  */
 export async function addLocation(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   input: CreateLocation,
 ): Promise<Location> {
@@ -225,7 +226,7 @@ export async function addLocation(
   if (!row)
     throw new Error('Location insert returned no row.')
   const location = toLocation(row)
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'location.created',
     actorUserId,
     subjectUserId: null,
@@ -247,6 +248,7 @@ export async function addLocation(
  */
 export async function correctLocation(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   locationId: string,
   patch: LocationPatch,
@@ -276,7 +278,7 @@ export async function correctLocation(
   `)
 
   for (const field of fields) {
-    await appendAuditEntry(transaction, {
+    await appendAuditEntry(transaction, actor, {
       action: 'location.field_changed',
       actorUserId,
       subjectUserId: null,
@@ -292,6 +294,7 @@ export async function correctLocation(
  */
 export async function archiveStoredLocation(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   locationId: string,
 ): Promise<Location> {
@@ -309,7 +312,7 @@ export async function archiveStoredLocation(
   if (!row)
     throw new Error('Location archive returned no row.')
   const location = toLocation(row)
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'location.archived',
     actorUserId,
     subjectUserId: null,

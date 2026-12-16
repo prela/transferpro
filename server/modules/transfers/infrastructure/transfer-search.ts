@@ -39,7 +39,7 @@ function likePattern(query: string): string {
  * Drizzle's error message never reaches the log.
  */
 async function loadTransferSearch(transaction: TenantTransaction, actor: RoleActor, query: string, now: Date): Promise<TransferSearch> {
-  const settings = await loadTenantSettings(transaction)
+  const settings = await loadTenantSettings(transaction, actor)
   const pattern = likePattern(query)
   const today = operationalDateInTimeZone(settings.timeZone, now, settings.operationalDayStartHour)
   // A pickup at or after this instant is today or a later operational day.
