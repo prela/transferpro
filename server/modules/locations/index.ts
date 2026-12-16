@@ -5,6 +5,7 @@
  * The fake place refs and the test query log stay on the maps infrastructure file.
  */
 export { archiveLocation, createLocation, listLocations, LocationArchivedError, LocationIataTakenError, LocationNotFoundError, suggestAddresses, updateLocation } from './infrastructure/location-access'
-export { loadLocation, loadLocations } from './infrastructure/locations'
+export { loadLocation, loadLocationForDriver, loadLocationForWorkOrder, loadLocations } from './infrastructure/locations'
+export type { DriverLocationLine, WorkOrderLocation } from './infrastructure/locations'
 export { mapsForApp, setTestMapsEmbedOff, TEST_SUGGESTIONS_UNAVAILABLE_COOKIE } from './infrastructure/maps'
 export { startPlaceRefreshWorker } from './infrastructure/place-refresh-worker'

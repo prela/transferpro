@@ -1,14 +1,15 @@
 import type { SQL } from 'drizzle-orm'
 import type { Ride } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { PhoneActor } from './phone-driver'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { canDeclineRide, RIDE_ASSIGNMENT_FIELDS, rideStateSchema } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
-import { loadDriverLinkedToMember } from '../../drivers'
 import { TenantAccessError, withOfficeWrite } from '../../tenancy'
 import { RideNotFoundError } from './assign'
+import { linkedPhoneDriver } from './phone-driver'
 
 /** The body was not an empty object, or the path was not a Ride id. Nothing is written. */
 export class DeclineRideInputError extends Error {
@@ -79,14 +80,10 @@ function parseDecline(rideId: unknown, body: unknown): string {
  */
 async function declineOwnRide(
   transaction: TenantTransaction,
-  actorUserId: string,
+  actor: PhoneActor,
   rideId: string,
 ): Promise<Ride> {
-  const linked = await hideDatabaseError(
-    () => loadDriverLinkedToMember(transaction, actorUserId),
-    'Ride decline failed',
-  )
-  const driver = linked.length === 1 ? linked[0] : undefined
+  const driver = await linkedPhoneDriver(transaction, actor, 'Ride decline failed')
   // A member with no Driver record cannot decline. The same 404 as a missing Ride.
   if (!driver)
     throw new RideNotFoundError()
@@ -107,7 +104,7 @@ async function declineOwnRide(
     throw new RideNotDeclinableError()
 
   await recordDeclineAlert(transaction, updated.id, driver.id)
-  await appendDeclined(transaction, actorUserId, updated.id, driver.id, current.vehicleId)
+  await appendDeclined(transaction, actor.userId, updated.id, driver.id, current.vehicleId)
   return updated
 }
 
@@ -120,7 +117,7 @@ export async function declineRide(headers: Headers, rawRideId: unknown, rawBody:
   return withOfficeWrite(headers, rawBody, body => parseDecline(rawRideId, body), async ({ actor, transaction }, rideId) => {
     if (actor.role !== 'driver')
       throw new TenantAccessError(403)
-    return declineOwnRide(transaction, actor.userId, rideId)
+    return declineOwnRide(transaction, actor, rideId)
   })
 }
 

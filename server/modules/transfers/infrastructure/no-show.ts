@@ -1,14 +1,15 @@
 import type { SQL } from 'drizzle-orm'
 import type { Ride } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { PhoneActor } from './phone-driver'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { canCloseHandedOffRide, canMarkNoShow, noShowWaitElapsed, RIDE_ACCEPTED_FIELDS, rideStateSchema } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
-import { loadDriverLinkedToMember } from '../../drivers'
 import { loadTenantSettings, officeOnly, TenantAccessError, withOfficeWrite } from '../../tenancy'
 import { RideNotFoundError } from './assign'
+import { linkedPhoneDriver } from './phone-driver'
 
 /** The body was not an empty object, or the path was not a Ride id. Nothing is written. */
 export class MarkNoShowInputError extends Error {
@@ -119,15 +120,11 @@ function parseMarkNoShow(rideId: unknown, body: unknown): string {
  */
 export async function markOwnNoShow(
   transaction: TenantTransaction,
-  actorUserId: string,
+  actor: PhoneActor,
   rideId: string,
   now: Date,
 ): Promise<Ride> {
-  const linked = await hideDatabaseError(
-    () => loadDriverLinkedToMember(transaction, actorUserId),
-    'Ride no-show failed',
-  )
-  const driver = linked.length === 1 ? linked[0] : undefined
+  const driver = await linkedPhoneDriver(transaction, actor, 'Ride no-show failed')
   // A member with no Driver record cannot mark a No-show. The same 404 as a missing Ride.
   if (!driver)
     throw new RideNotFoundError()
@@ -152,7 +149,7 @@ export async function markOwnNoShow(
   if (!updated)
     throw new RideNotNoShowError()
 
-  await appendNoShow(transaction, actorUserId, updated.id, updated.driverId, 'ride.no_show')
+  await appendNoShow(transaction, actor.userId, updated.id, updated.driverId, 'ride.no_show')
   return updated
 }
 
@@ -230,7 +227,7 @@ export async function markNoShow(headers: Headers, rawRideId: unknown, rawBody: 
   return withOfficeWrite(headers, rawBody, body => parseMarkNoShow(rawRideId, body), async ({ actor, transaction }, rideId) => {
     const now = new Date()
     if (actor.role === 'driver')
-      return markOwnNoShow(transaction, actor.userId, rideId, now)
+      return markOwnNoShow(transaction, actor, rideId, now)
     officeOnly(actor)
     return markNoShowForOffice(transaction, actor.userId, rideId, now)
   })

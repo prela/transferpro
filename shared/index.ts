@@ -31,7 +31,7 @@ export type { DriverRideSource, DriverUpcomingList, DriverUpcomingRide } from '.
 export { applyOfficeClaim, isOfficeWrite, officeWriteExemption, TENANT_CHANGED } from './expected-tenant'
 export type { OfficeClaimRequest, OfficeClaimResult } from './expected-tenant'
 export { EXPIRING_DOCUMENT_KINDS, EXPIRING_DOCUMENT_STATUSES, expiringDocumentKindSchema, expiringDocumentListSchema, expiringDocumentSchema, expiringDocumentStatusSchema, EXPIRY_WINDOW_DAYS, selectExpiringDocuments } from './expiring-documents'
-export type { ExpiringDocument, ExpiringDocumentKind, ExpiringDocumentList, ExpiringDocumentStatus } from './expiring-documents'
+export type { ExpiringDocument, ExpiringDocumentKind, ExpiringDocumentList, ExpiringDocumentStatus, ExpiringDriverFacts } from './expiring-documents'
 export { ARRIVAL_MOVED_MS, chooseFlightArrival, FLIGHT_ASK_EVERY_MINUTES, FLIGHT_ASK_LEAD_MS, FLIGHT_MATCH_WINDOW_MS, flightAskDates, flightDesignator, flightNumberChangeClearsLanding, landingTimeInFuture, parseFlightArrivals, rememberWillNotArrive, sameFlightDesignator, storeExpectedArrival } from './flight-landing'
 export type { FlightArrival, FlightArrivalChoice, FlightStatusName } from './flight-landing'
 export { arrivalNotConfirmed, flightWillNotArriveWarning } from './flight-notice'

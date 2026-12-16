@@ -1,10 +1,12 @@
 import type { SQL } from 'drizzle-orm'
 import type { CreateLocation, Location, LocationField, LocationPatch } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { LOCATION_FIELDS, LocationInputError, locationKindSchema, locationPlaceSchema, locationSchema } from '../../../../shared'
 import { appendAuditEntry } from '../../audit'
+import { requireRole } from '../../tenancy'
 
 const locationRowSchema = z.object({
   id: z.uuid(),
@@ -99,6 +101,86 @@ export async function loadLocation(
   if (!row)
     throw new LocationNotFoundError()
   return toLocation(row)
+}
+
+const workOrderLocationRows = z.object({
+  rows: z.array(z.object({
+    name: locationSchema.shape.name,
+    iata: locationSchema.shape.iata,
+  })),
+})
+
+const driverLocationRows = z.object({
+  rows: z.array(z.object({
+    name: locationSchema.shape.name,
+    iata: locationSchema.shape.iata,
+    address: locationSchema.shape.address,
+    placeProvider: z.string().nullable(),
+    placeRef: z.string().nullable(),
+  })),
+})
+
+/** The name and airport code the work-order mail prints. */
+export interface WorkOrderLocation {
+  readonly name: string
+  readonly iata: string | null
+}
+
+/**
+ * The place line the Driver phone shows: the label, the address, and the
+ * map target. The office reader stays `loadLocation`.
+ */
+export interface DriverLocationLine {
+  readonly name: string
+  readonly iata: string | null
+  readonly address: string | null
+  readonly place: Location['place']
+}
+
+/**
+ * The place the work-order mail names. The job has no actor, so this checks
+ * no role (ADR-0050). The address and the map reference stay unread. A
+ * missing id is the same not-found as `loadLocation`.
+ */
+export async function loadLocationForWorkOrder(transaction: TenantTransaction, locationId: string): Promise<WorkOrderLocation> {
+  const selected = workOrderLocationRows.parse(await transaction.execute(sql`
+    select name, iata
+    from app.locations
+    where id = ${locationId}
+  `))
+  const row = selected.rows[0]
+  if (!row)
+    throw new LocationNotFoundError()
+  return { name: row.name, iata: row.iata }
+}
+
+/**
+ * One Location for the Driver phone. An Admin, a Dispatcher, and any other
+ * role are refused before the query. An archived Location still has its
+ * name and address.
+ */
+export async function loadLocationForDriver(
+  transaction: TenantTransaction,
+  actor: RoleActor,
+  locationId: string,
+): Promise<DriverLocationLine> {
+  requireRole(actor, ['driver'])
+  const selected = driverLocationRows.parse(await transaction.execute(sql`
+    select name, iata, address,
+      place_provider as "placeProvider",
+      place_ref as "placeRef"
+    from app.locations
+    where id = ${locationId}
+  `))
+  const row = selected.rows[0]
+  if (!row)
+    throw new LocationNotFoundError()
+  return {
+    name: row.name,
+    iata: row.iata,
+    address: row.address,
+    place: placeFromRow(row),
+  }
 }
 
 /**
@@ -331,7 +413,7 @@ function toLocation(row: z.infer<typeof locationRowSchema>): Location {
  * Both columns are set or both are empty. A broken pair is a fixed error.
  * The reference is not copied into the message, because that text is logged.
  */
-function placeFromRow(row: z.infer<typeof locationRowSchema>): Location['place'] {
+function placeFromRow(row: { readonly placeProvider: string | null, readonly placeRef: string | null }): Location['place'] {
   if (row.placeProvider === null && row.placeRef === null)
     return null
   const parsed = locationPlaceSchema.safeParse({

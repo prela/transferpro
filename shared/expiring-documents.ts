@@ -1,4 +1,3 @@
-import type { Driver } from './driver'
 import type { TenantRole } from './tenant-role'
 import type { Vehicle } from './vehicle'
 import { z } from 'zod'
@@ -58,6 +57,20 @@ export const expiringDocumentListSchema = z.object({
 export type ExpiringDocumentList = z.infer<typeof expiringDocumentListSchema>
 
 /**
+ * The Driver fields the expiry list reads. The phone reader returns this
+ * shape and leaves the phone and the email unread. A full Driver still
+ * fits: the office list passes one.
+ */
+export interface ExpiringDriverFacts {
+  readonly id: string
+  readonly name: string
+  readonly memberUserId: string | null
+  readonly drivingLicenceExpiresOn: string
+  readonly transportLicenceExpiresOn: string
+  readonly archivedAt: string | null
+}
+
+/**
  * Driving licence before transport licence, then the three vehicle documents.
  * Two rows on the same day use this order so the list does not jump around.
  */
@@ -93,7 +106,7 @@ export function selectExpiringDocuments(input: {
   readonly role: TenantRole
   readonly userId: string
   readonly today: string
-  readonly drivers: readonly Driver[]
+  readonly drivers: readonly ExpiringDriverFacts[]
   readonly vehicles: readonly Vehicle[]
 }): ExpiringDocument[] {
   if (!isCalendarDate(input.today))
@@ -113,7 +126,7 @@ export function selectExpiringDocuments(input: {
 function sources(input: {
   readonly role: TenantRole
   readonly userId: string
-  readonly drivers: readonly Driver[]
+  readonly drivers: readonly ExpiringDriverFacts[]
   readonly vehicles: readonly Vehicle[]
 }): DatedDocument[] {
   const drivers = input.role === 'driver'
@@ -136,7 +149,7 @@ function sources(input: {
   return rows
 }
 
-function driverDocument(driver: Driver, kind: ExpiringDocumentKind, expiresOn: string): DatedDocument {
+function driverDocument(driver: ExpiringDriverFacts, kind: ExpiringDocumentKind, expiresOn: string): DatedDocument {
   return {
     subject: 'driver',
     subjectId: driver.id,

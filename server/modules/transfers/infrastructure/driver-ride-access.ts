@@ -1,12 +1,13 @@
 import type { ClientKind, DriverUpcomingList, DriverUpcomingRide, LocationPlace } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { locationLabel, presentDriverRide } from '../../../../shared'
 import { loadAppEnv } from '../../../core/index'
-import { loadClient } from '../../clients'
-import { loadDriverLinkedToMember } from '../../drivers'
-import { loadLocation, mapsForApp } from '../../locations'
+import { loadClientForDriver } from '../../clients'
+import { loadDriverIdForPhone } from '../../drivers'
+import { loadLocationForDriver, mapsForApp } from '../../locations'
 import { loadTenantSettings, requireRole, withTenantFromSession } from '../../tenancy'
-import { loadVehicle } from '../../vehicles'
+import { loadVehiclePlateForDriver } from '../../vehicles'
 import { loadUpcomingRidesForDriver } from './driver-rides'
 
 interface LocationLine {
@@ -26,11 +27,16 @@ interface ClientLine {
  * (ADR-0018: a Transfer points at a Location, it does not list the catalog).
  * The address stays null when the Location has none.
  */
-async function locationLine(transaction: TenantTransaction, locationId: string, locations: Map<string, LocationLine>): Promise<LocationLine> {
+async function locationLine(
+  transaction: TenantTransaction,
+  actor: RoleActor,
+  locationId: string,
+  locations: Map<string, LocationLine>,
+): Promise<LocationLine> {
   const known = locations.get(locationId)
   if (known)
     return known
-  const location = await loadLocation(transaction, locationId)
+  const location = await loadLocationForDriver(transaction, actor, locationId)
   const line: LocationLine = {
     name: location.name,
     iata: location.iata,
@@ -45,11 +51,16 @@ async function locationLine(transaction: TenantTransaction, locationId: string, 
  * One Client, by id. An external Driver sees the same name and kind the
  * office recorded. The id itself is not put on the phone.
  */
-async function clientLine(transaction: TenantTransaction, clientId: string, clients: Map<string, ClientLine>): Promise<ClientLine> {
+async function clientLine(
+  transaction: TenantTransaction,
+  actor: RoleActor,
+  clientId: string,
+  clients: Map<string, ClientLine>,
+): Promise<ClientLine> {
   const known = clients.get(clientId)
   if (known)
     return known
-  const client = await loadClient(transaction, clientId)
+  const client = await loadClientForDriver(transaction, actor, clientId)
   const line: ClientLine = { name: client.name, kind: client.kind }
   clients.set(clientId, line)
   return line
@@ -59,11 +70,16 @@ async function clientLine(transaction: TenantTransaction, clientId: string, clie
  * The plate, by id, including after the Vehicle is archived. There is no
  * archived mark: the card shows the plate the Ride was given.
  */
-async function plateOf(transaction: TenantTransaction, vehicleId: string, plates: Map<string, string>): Promise<string> {
+async function plateOf(
+  transaction: TenantTransaction,
+  actor: RoleActor,
+  vehicleId: string,
+  plates: Map<string, string>,
+): Promise<string> {
   const known = plates.get(vehicleId)
   if (known)
     return known
-  const vehicle = await loadVehicle(transaction, vehicleId)
+  const vehicle = await loadVehiclePlateForDriver(transaction, actor, vehicleId)
   plates.set(vehicleId, vehicle.registrationPlate)
   return vehicle.registrationPlate
 }
@@ -85,7 +101,7 @@ export async function listUpcomingRides(headers: Headers): Promise<DriverUpcomin
         airportWaitMinutes: settings.airportWaitMinutes,
         elsewhereWaitMinutes: settings.elsewhereWaitMinutes,
       }
-      const linked = await loadDriverLinkedToMember(transaction, actor.userId)
+      const linked = await loadDriverIdForPhone(transaction, actor, actor.userId)
       // One member, one Driver. The partial unique index is that rule.
       const driverId = linked[0]?.id
       if (!driverId)
@@ -97,9 +113,9 @@ export async function listUpcomingRides(headers: Headers): Promise<DriverUpcomin
       const rides: DriverUpcomingRide[] = []
       const maps = mapsForApp(loadAppEnv())
       for (const row of rows) {
-        const from = await locationLine(transaction, row.startLocationId, locations)
-        const to = await locationLine(transaction, row.endLocationId, locations)
-        const client = await clientLine(transaction, row.clientId, clients)
+        const from = await locationLine(transaction, actor, row.startLocationId, locations)
+        const to = await locationLine(transaction, actor, row.endLocationId, locations)
+        const client = await clientLine(transaction, actor, row.clientId, clients)
         rides.push(presentDriverRide({
           rideId: row.rideId,
           pickupAt: row.pickupAt,
@@ -124,7 +140,7 @@ export async function listUpcomingRides(headers: Headers): Promise<DriverUpcomin
           childSeatCount: row.childSeatCount,
           note: row.note,
           tabla: row.tabla,
-          registrationPlate: await plateOf(transaction, row.vehicleId, plates),
+          registrationPlate: await plateOf(transaction, actor, row.vehicleId, plates),
           price: row.price,
           payment: row.payment,
           state: row.state,

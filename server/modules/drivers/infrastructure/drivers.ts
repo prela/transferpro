@@ -1,12 +1,13 @@
 import type { SQL } from 'drizzle-orm'
-import type { CreateDriver, Driver, DriverField, DriverPatch } from '../../../../shared'
+import type { CreateDriver, Driver, DriverField, DriverPatch, ExpiringDriverFacts } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { DRIVER_FIELDS, driverDateSchema, driverEmailSchema, DriverInputError, driverKindSchema, driverSchema } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
-import { adminOnly, officeOnly } from '../../tenancy'
+import { adminOnly, officeOnly, requireRole } from '../../tenancy'
 
 const driverRowSchema = z.object({
   id: z.uuid(),
@@ -211,8 +212,9 @@ export async function loadDriverDocumentExpiry(
 
 /**
  * The Driver linked to this member, or none.
- * The expiry list uses this so a driver member's query does not select
- * other Drivers' licence dates. The office list stays `loadDrivers`.
+ * The office list stays `loadDrivers`. The phone uses
+ * `loadDriverIdForPhone` and `loadDriverLicencesForPhone`, which leave
+ * the phone number and the email unread.
  */
 export async function loadDriverLinkedToMember(transaction: TenantTransaction, memberUserId: string): Promise<Driver[]> {
   const selected = driverRows.parse(await transaction.execute(sql`
@@ -222,6 +224,73 @@ export async function loadDriverLinkedToMember(transaction: TenantTransaction, m
     order by name, id
   `))
   return selected.rows.map(toDriver)
+}
+
+const phoneDriverIdRows = z.object({
+  rows: z.array(z.object({ id: z.uuid() })),
+})
+
+const phoneLicenceRows = z.object({
+  rows: z.array(z.object({
+    id: z.uuid(),
+    name: driverSchema.shape.name,
+    drivingLicenceExpiresOn: driverDateSchema,
+    transportLicenceExpiresOn: driverDateSchema,
+    memberUserId: driverSchema.shape.memberUserId,
+    archivedAt: z.unknown().nullable(),
+  })),
+})
+
+/**
+ * The linked Driver's id, for the phone's Ride commands. An Admin, a
+ * Dispatcher, and any other role are refused before the query. The name,
+ * the phone, the email, and the licence dates stay unread. More than one
+ * row is returned as-is: the caller treats that the same as none.
+ */
+export async function loadDriverIdForPhone(
+  transaction: TenantTransaction,
+  actor: RoleActor,
+  memberUserId: string,
+): Promise<{ readonly id: string }[]> {
+  requireRole(actor, ['driver'])
+  const selected = phoneDriverIdRows.parse(await transaction.execute(sql`
+    select id
+    from app.drivers
+    where member_user_id = ${memberUserId}
+    order by name, id
+  `))
+  return selected.rows
+}
+
+/**
+ * The linked Driver's name and licence dates, for the phone's expiry list.
+ * An Admin, a Dispatcher, and any other role are refused before the query.
+ * The phone number and the email stay unread.
+ */
+export async function loadDriverLicencesForPhone(
+  transaction: TenantTransaction,
+  actor: RoleActor,
+  memberUserId: string,
+): Promise<ExpiringDriverFacts[]> {
+  requireRole(actor, ['driver'])
+  const selected = phoneLicenceRows.parse(await transaction.execute(sql`
+    select id, name,
+      driving_licence_expires_on::text as "drivingLicenceExpiresOn",
+      transport_licence_expires_on::text as "transportLicenceExpiresOn",
+      member_user_id as "memberUserId",
+      archived_at as "archivedAt"
+    from app.drivers
+    where member_user_id = ${memberUserId}
+    order by name, id
+  `))
+  return selected.rows.map(row => ({
+    id: row.id,
+    name: row.name,
+    memberUserId: row.memberUserId,
+    drivingLicenceExpiresOn: row.drivingLicenceExpiresOn,
+    transportLicenceExpiresOn: row.transportLicenceExpiresOn,
+    archivedAt: toArchivedAt(row.archivedAt),
+  }))
 }
 
 /**

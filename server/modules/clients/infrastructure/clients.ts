@@ -1,10 +1,12 @@
 import type { AuditFact, Client, ClientListEntry, ClientPatch, CreateClient } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { clientKindSchema, clientListEntrySchema, clientNameSchema, clientSchema, StaleSaveError } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
+import { requireRole } from '../../tenancy'
 
 const clientRow = z.object({
   id: z.uuid(),
@@ -81,8 +83,8 @@ export async function loadClientList(transaction: TenantTransaction): Promise<Cl
 /**
  * One Client in this Tenant, by id.
  * A missing id and another Tenant's id are the same result.
- * The Driver upcoming read calls this through the Clients index. It does
- * not apply the office role check: the caller already required a Driver.
+ * The Driver phone uses `loadClientForDriver`. The work-order mail uses
+ * `loadClientNameForWorkOrder`. This reader stays the office shape.
  */
 export async function loadClient(transaction: TenantTransaction, clientId: string): Promise<Client> {
   const selected = clientRows.parse(await transaction.execute(sql`
@@ -94,6 +96,62 @@ export async function loadClient(transaction: TenantTransaction, clientId: strin
   if (!row)
     throw new ClientNotFoundError()
   return toClient(row)
+}
+
+const clientNameRows = z.object({
+  rows: z.array(z.object({ name: clientNameSchema })),
+})
+
+const driverClientRows = z.object({
+  rows: z.array(z.object({
+    name: clientNameSchema,
+    kind: clientKindSchema,
+  })),
+})
+
+/** The name and kind on the Driver phone. The office reader stays `loadClient`. */
+export interface DriverClientLine {
+  readonly name: string
+  readonly kind: Client['kind']
+}
+
+/**
+ * The Client name the work-order mail states. The job has no actor, so this
+ * checks no role (ADR-0050). Kind, contact persons, and the note stay unread
+ * (ADR-0049). A missing id is the same not-found as `loadClient`.
+ */
+export async function loadClientNameForWorkOrder(transaction: TenantTransaction, clientId: string): Promise<{ readonly name: string }> {
+  const selected = clientNameRows.parse(await transaction.execute(sql`
+    select name
+    from app.clients
+    where id = ${clientId}
+  `))
+  const row = selected.rows[0]
+  if (!row)
+    throw new ClientNotFoundError()
+  return { name: row.name }
+}
+
+/**
+ * The name and kind the Driver phone shows for one Client. An Admin, a
+ * Dispatcher, and any other role are refused before the query. The phone
+ * does not receive the id.
+ */
+export async function loadClientForDriver(
+  transaction: TenantTransaction,
+  actor: RoleActor,
+  clientId: string,
+): Promise<DriverClientLine> {
+  requireRole(actor, ['driver'])
+  const selected = driverClientRows.parse(await transaction.execute(sql`
+    select name, kind
+    from app.clients
+    where id = ${clientId}
+  `))
+  const row = selected.rows[0]
+  if (!row)
+    throw new ClientNotFoundError()
+  return { name: row.name, kind: row.kind }
 }
 
 /**

@@ -411,6 +411,10 @@ const WORKER_USED_LOADERS = [
   'mailOutboxStore',
   'readInvitationForMail',
   'loadClientBillingForInvoice',
+  'loadClientNameForWorkOrder',
+  'loadLocationForWorkOrder',
+  'loadVehicleForWorkOrder',
+  'driverHasHoldingRide',
 ] as const
 
 async function workerLoaderRole(filePath: string, source: string) {
@@ -490,6 +494,7 @@ it('rejects an alias, a member call, a re-export, and an import of a loader modu
     `export * from '../modules/transfers/infrastructure/work-order-attempt'\n`,
     `import * as mail from '../modules/mail'\nexport default function handler() {\n  const { loadInvitationAttempt } = mail\n  return 1\n}\n`,
     `export * from '../modules/mail'\n`,
+    `export * from '../modules/clients'\n`,
   ]
   for (const source of cases)
     expect(await workerLoaderRole('server/api/leak.get.ts', source), source).not.toEqual([])
@@ -512,7 +517,7 @@ it('keeps the worker-used loader names in one list', async () => {
   const listed = await import('../../eslint/worker-used-loaders.mjs')
   expect([...listed.workerUsedLoaders].sort()).toEqual([...WORKER_USED_LOADERS].sort())
   expect([...listed.workerLoaderModules].sort()).toEqual(['invitation-attempt', 'work-order-attempt'])
-  expect([...listed.workerLoaderBarrels].sort()).toEqual(['mail', 'tenancy', 'transfers'])
+  expect([...listed.workerLoaderBarrels].sort()).toEqual(['clients', 'locations', 'mail', 'tenancy', 'transfers', 'vehicles'])
   expect(listed.workerLoaderRoleModule).toBe('tenancy')
 })
 

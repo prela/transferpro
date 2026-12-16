@@ -5,11 +5,11 @@ import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { composeWorkOrder, locationLabel, paymentMethodSchema, transferGroupRole } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
-import { loadClient } from '../../clients'
-import { loadLocation } from '../../locations'
+import { loadClientNameForWorkOrder } from '../../clients'
+import { loadLocationForWorkOrder } from '../../locations'
 import { OutboxComposeError, saveOutboxAttempt } from '../../mail'
 import { ResendTransportError } from '../../tenancy'
-import { loadVehicle } from '../../vehicles'
+import { loadVehicleForWorkOrder } from '../../vehicles'
 import { toPrice } from './transfers'
 
 /**
@@ -231,10 +231,10 @@ async function composeAttempt(
   const vehicleId = vehicleForAttempt(row.status, row.vehicleId, row.rideVehicleId)
   if (vehicleId === null)
     return null
-  const client = await loadClient(transaction, row.clientId)
-  const pickup = await loadLocation(transaction, row.startLocationId)
-  const dropOff = await loadLocation(transaction, row.endLocationId)
-  const vehicle = await loadVehicle(transaction, vehicleId)
+  const client = await loadClientNameForWorkOrder(transaction, row.clientId)
+  const pickup = await loadLocationForWorkOrder(transaction, row.startLocationId)
+  const dropOff = await loadLocationForWorkOrder(transaction, row.endLocationId)
+  const vehicle = await loadVehicleForWorkOrder(transaction, vehicleId)
   return composeWorkOrder({
     locale: row.locale,
     timeZone: row.timeZone,

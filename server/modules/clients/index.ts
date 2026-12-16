@@ -24,7 +24,8 @@ export { loadClientOfficeBriefs } from './infrastructure/client-office-briefs'
  * The list a Transfer offers, inside the caller's tenant transaction.
  * This module does not import transfers (ADR-0018).
  */
-export { loadClient, loadClients } from './infrastructure/clients'
+export { loadClient, loadClientForDriver, loadClientNameForWorkOrder, loadClients } from './infrastructure/clients'
+export type { DriverClientLine } from './infrastructure/clients'
 export { ContactPersonNotFoundError, createContactPerson, listContactPersons, removeClientContactPerson, updateContactPerson } from './infrastructure/contact-person-access'
 /** The daily delete of contact persons removed more than 90 days ago (ADR-0049). */
 export { startContactPersonRetention } from './infrastructure/retention'

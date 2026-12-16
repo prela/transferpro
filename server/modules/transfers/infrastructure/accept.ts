@@ -1,14 +1,15 @@
 import type { SQL } from 'drizzle-orm'
 import type { Ride } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { PhoneActor } from './phone-driver'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { RIDE_ACCEPTED_FIELDS } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
-import { loadDriverLinkedToMember } from '../../drivers'
 import { officeOnly, TenantAccessError, withOfficeWrite } from '../../tenancy'
 import { RideNotFoundError } from './assign'
+import { linkedPhoneDriver } from './phone-driver'
 
 /**
  * The Driver's accept body was not empty, the office body did not name a
@@ -121,14 +122,10 @@ function parseAcceptRideByPhone(rideId: unknown, body: unknown): { rideId: strin
  */
 export async function acceptAssignedRide(
   transaction: TenantTransaction,
-  actorUserId: string,
+  actor: PhoneActor,
   rideId: string,
 ): Promise<Ride> {
-  const linked = await hideDatabaseError(
-    () => loadDriverLinkedToMember(transaction, actorUserId),
-    'Ride accept failed',
-  )
-  const driver = linked.length === 1 ? linked[0] : undefined
+  const driver = await linkedPhoneDriver(transaction, actor, 'Ride accept failed')
   // A member with no Driver record cannot accept. The same 404 as a missing Ride.
   if (!driver)
     throw new RideNotFoundError()
@@ -149,7 +146,7 @@ export async function acceptAssignedRide(
   if (!updated)
     throw new RideNotAcceptableError()
 
-  await appendAcceptance(transaction, 'ride.accepted', actorUserId, updated)
+  await appendAcceptance(transaction, 'ride.accepted', actor.userId, updated)
   return updated
 }
 
@@ -198,7 +195,7 @@ export async function acceptRide(headers: Headers, rawRideId: unknown, rawBody: 
     // Phone acceptance is a different route. A dispatcher or an admin is 403 here.
     if (actor.role !== 'driver')
       throw new TenantAccessError(403)
-    return acceptAssignedRide(transaction, actor.userId, rideId)
+    return acceptAssignedRide(transaction, actor, rideId)
   })
 }
 

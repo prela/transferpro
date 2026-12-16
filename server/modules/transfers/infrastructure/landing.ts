@@ -1,15 +1,16 @@
 import type { SQL } from 'drizzle-orm'
 import type { RecordedLanding } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { PhoneActor } from './phone-driver'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { canRecordLandingTime, landingTimeInFuture, recordedLandingSchema, RIDE_LANDING_FIELDS, rideStateSchema } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
-import { loadDriverLinkedToMember } from '../../drivers'
 import { officeOnly, withOfficeWrite } from '../../tenancy'
 import { RideNotFoundError } from './assign'
 import { LandingTimeClosedError, LandingTimeInFutureError, recordLandingTime } from './flight-landing'
+import { linkedPhoneDriver } from './phone-driver'
 
 /** The body was not `{ landingAt }`, or the path was not a Ride id. Nothing is written. */
 export class RecordLandingInputError extends Error {
@@ -186,15 +187,11 @@ async function applyLanding(
  */
 async function recordForDriver(
   transaction: TenantTransaction,
-  actorUserId: string,
+  actor: PhoneActor,
   request: LandingRequest,
   now: Date,
 ): Promise<RecordedLanding> {
-  const linked = await hideDatabaseError(
-    () => loadDriverLinkedToMember(transaction, actorUserId),
-    'Landing time failed',
-  )
-  const driver = linked.length === 1 ? linked[0] : undefined
+  const driver = await linkedPhoneDriver(transaction, actor, 'Landing time failed')
   // A member with no Driver record cannot record a landing. The same 404 as a missing Ride.
   if (!driver)
     throw new RideNotFoundError()
@@ -202,7 +199,7 @@ async function recordForDriver(
   const current = await lockRideForLanding(transaction, request.rideId)
   if (!current || current.driverId !== driver.id)
     throw new RideNotFoundError()
-  return applyLanding(transaction, actorUserId, request, now, current)
+  return applyLanding(transaction, actor.userId, request, now, current)
 }
 
 /**
@@ -240,7 +237,7 @@ export async function recordRideLanding(headers: Headers, rawRideId: unknown, ra
     return { request, now }
   }, async ({ actor, transaction }, parsed) => {
     if (actor.role === 'driver')
-      return recordForDriver(transaction, actor.userId, parsed.request, parsed.now)
+      return recordForDriver(transaction, actor, parsed.request, parsed.now)
     officeOnly(actor)
     return recordForOffice(transaction, actor.userId, parsed.request, parsed.now)
   })
