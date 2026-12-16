@@ -5,16 +5,8 @@ import { z } from 'zod'
 import { billingDetailsAreComplete, billingDetailsChangedFields, clientBillingSchema, EMPTY_BILLING_DETAILS, isoCountrySchema, StaleSaveError } from '../../../../shared'
 import { hideDatabaseError, postgresErrorCode } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
-import { TenantAccessError } from '../../tenancy'
+import { officeOnly } from '../../tenancy'
 import { ClientNotFoundError } from './clients'
-
-function officeOnly(role: string): void {
-  // Legal name, OIB, VAT id, and address are office facts. A driver is
-  // refused here, not by whoever already holds the transaction (ADR-0051).
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
-}
 
 const billingRow = z.object({
   clientId: z.uuid(),
@@ -104,7 +96,9 @@ const billingSelect = sql`
  * the clients module entry, inside a tenant session.
  */
 export async function loadClientBillingDetails(transaction: TenantTransaction, clientId: string, role: string): Promise<ClientBilling> {
-  officeOnly(role)
+  // Legal name, OIB, VAT id, and address are office facts. A driver is
+  // refused here, not by whoever already holds the transaction (ADR-0051).
+  officeOnly({ role })
   return readBilling(transaction, clientId)
 }
 

@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { driverEmailSchema, driverPhoneSchema, partnerChangedFields, partnerCreatedFields, partnerNameSchema, partnerNoteSchema, partnerOfficeContactSchema, partnerSchema } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
-import { TenantAccessError } from '../../tenancy'
+import { officeOnly } from '../../tenancy'
 
 const partnerRowSchema = z.object({
   id: z.uuid(),
@@ -146,8 +146,7 @@ export async function loadPartner(
   role: string,
   partnerId: string,
 ): Promise<Partner> {
-  if (role !== 'admin' && role !== 'dispatcher')
-    throw new TenantAccessError(403)
+  officeOnly({ role })
   const selected = partnerRows.parse(await readPartner(transaction, sql`
     select ${partnerColumns}
     from app.partners
@@ -169,8 +168,7 @@ export async function loadPartnerOfficeContacts(
   transaction: TenantTransaction,
   role: string,
 ): Promise<PartnerOfficeContact[]> {
-  if (role !== 'admin' && role !== 'dispatcher')
-    throw new TenantAccessError(403)
+  officeOnly({ role })
   const selected = z.object({ rows: z.array(partnerOfficeContactSchema) }).parse(await readPartner(transaction, sql`
     select id as "partnerId", phone, email
     from app.partners

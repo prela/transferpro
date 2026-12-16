@@ -1,4 +1,3 @@
-import type { TenantRole } from '../../shared'
 import { loadEnvFile } from 'node:process'
 import { hashPassword } from 'better-auth/crypto'
 import { createApp, toWebHandler } from 'h3'
@@ -101,7 +100,7 @@ async function tenant(slug: string, adminName: string) {
   })
 }
 
-async function addMember(tenantId: string, email: string, name: string, role: TenantRole): Promise<string> {
+async function addMember(tenantId: string, email: string, name: string, role: string): Promise<string> {
   const userId = crypto.randomUUID()
   await authPool.query(
     `insert into auth."user" (id, name, email, email_verified, created_at, updated_at)
@@ -280,6 +279,20 @@ it('a dispatcher and an admin can add, correct, and list a Driver, and a driver 
     { driverId: row.id, field: 'drivingLicenceExpiresOn' },
     { driverId: row.id, field: 'mustAccept' },
   ]))
+})
+
+it('an unknown role is refused the driver list, and an admin and a dispatcher still read it', async () => {
+  const created = await tenant('hdr-unknown', 'Hana Admin')
+  await addMember(created.tenantId, 'hdr-unknown-dispatcher@example.test', 'Dino Dispatcher', 'dispatcher')
+  // billing is not a Tenant role. The list stays closed to it.
+  await addMember(created.tenantId, 'hdr-unknown-billing@example.test', 'Boro Billing', 'billing')
+  const admin = await signIn('hdr-unknown-admin@example.test')
+  const dispatcher = await signIn('hdr-unknown-dispatcher@example.test')
+  const billing = await signIn('hdr-unknown-billing@example.test')
+
+  expect((await call('GET', '/api/drivers', billing)).status).toBe(403)
+  expect((await call('GET', '/api/drivers', admin)).status).toBe(200)
+  expect((await call('GET', '/api/drivers', dispatcher)).status).toBe(200)
 })
 
 it('archives and restores a Driver without storing the name, and another Tenant cannot', async () => {

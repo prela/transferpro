@@ -4,21 +4,14 @@ import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { officeGroupPassengerCount, rideStateSchema, transferGroupSchema, TransferInputError } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
-import { TenantAccessError, withTenantFromSession } from '../../tenancy'
+import { officeOnly, TenantAccessError, withTenantFromSession } from '../../tenancy'
 import { TransferNotFoundError } from './transfer-errors'
 import { toInstant } from './transfers'
 
 /**
- * Reading a group is office work. A driver is refused before a Transfer
- * is read. The list is this function, not the caller.
+ * Reading a group is office work. A driver, and any other role, is refused
+ * before a Transfer is read. The allow-list is `officeOnly`, not the caller.
  */
-const TRANSFER_GROUP_ROLES = ['admin', 'dispatcher'] as const
-
-function officeOnly(role: string): void {
-  if ((TRANSFER_GROUP_ROLES as readonly string[]).includes(role))
-    return
-  throw new TenantAccessError(403)
-}
 
 const anchorSchema = z.object({
   rows: z.array(z.object({
@@ -122,7 +115,7 @@ export async function readTransferGroup(headers: Headers, rawId: unknown): Promi
   if (!id.success)
     throw new TransferInputError()
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     try {
       return await loadTransferGroup(transaction, id.data)
     }

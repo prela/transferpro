@@ -1,4 +1,3 @@
-import type { TenantRole } from '../../shared'
 import { loadEnvFile } from 'node:process'
 import { hashPassword } from 'better-auth/crypto'
 import { createApp, toWebHandler } from 'h3'
@@ -99,7 +98,7 @@ async function tenant(slug: string, adminName: string) {
   })
 }
 
-async function addMember(tenantId: string, email: string, name: string, role: TenantRole): Promise<string> {
+async function addMember(tenantId: string, email: string, name: string, role: string): Promise<string> {
   const userId = crypto.randomUUID()
   await authPool.query(
     `insert into auth."user" (id, name, email, email_verified, created_at, updated_at)
@@ -326,6 +325,20 @@ it('a dispatcher and an admin can set, change, and clear a day, and a driver is 
     driverId: firstDriver.id,
     vehicleId: secondVehicle.id,
   })
+})
+
+it('an unknown role is refused the roster, and an admin and a dispatcher still read it', async () => {
+  const created = await tenant('hro-unknown', 'Hana Admin')
+  await addMember(created.tenantId, 'hro-unknown-dispatcher@example.test', 'Dino Dispatcher', 'dispatcher')
+  // billing is not a Tenant role. The day stays closed to it.
+  await addMember(created.tenantId, 'hro-unknown-billing@example.test', 'Boro Billing', 'billing')
+  const admin = await signIn('hro-unknown-admin@example.test')
+  const dispatcher = await signIn('hro-unknown-dispatcher@example.test')
+  const billing = await signIn('hro-unknown-billing@example.test')
+
+  expect((await call('GET', `/api/roster?date=${day}`, billing)).status).toBe(403)
+  expect((await call('GET', `/api/roster?date=${day}`, admin)).status).toBe(200)
+  expect((await call('GET', `/api/roster?date=${day}`, dispatcher)).status).toBe(200)
 })
 
 it('keeps an archived vehicle readable and does not give it to someone else', async () => {

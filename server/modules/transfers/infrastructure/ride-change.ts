@@ -9,7 +9,7 @@ import { hideDatabaseError, loadAppEnv } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
 import { lockTenantCapacity } from '../../capacity'
 import { driverAssignState } from '../../drivers'
-import { mailerForApp, TenantAccessError, withOfficeWrite } from '../../tenancy'
+import { mailerForApp, officeOnly, withOfficeWrite } from '../../tenancy'
 import { vehiclePresenceForAssign } from '../../vehicles'
 import { RideDriverArchivedError, RideNotFoundError, RideVehicleArchivedError } from './assign'
 import { checkRideCapacity } from './capacity-check'
@@ -299,13 +299,6 @@ export async function reassignAssignedRide(
   }
 }
 
-function officeOnly(role: string): void {
-  // These three commands are office work. A driver does none of them (ADR-0005).
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
-}
-
 /**
  * Change only the Vehicle. The body is parsed first. A driver is 403.
  * The update and `ride.vehicle_changed` commit together. The current Driver
@@ -316,7 +309,8 @@ function officeOnly(role: string): void {
 export async function changeVehicle(headers: Headers, raw: unknown, delivery?: Delivery): Promise<AssignedRide> {
   const queue = await mailOutboxQueue()
   const saved = await withOfficeWrite(headers, raw, parseChangeRideVehicle, async ({ actor, context, transaction }, input) => {
-    officeOnly(actor.role)
+    // These three commands are office work. A driver does none of them (ADR-0005).
+    officeOnly(actor)
     const changed = await changeRideVehicle(transaction, actor.userId, input)
     const order = await readAssignedWorkOrder(transaction, changed.ride.id)
     const staged = await stageWorkOrder(transaction, order, 'changed', { queue, context })
@@ -336,7 +330,7 @@ export async function changeVehicle(headers: Headers, raw: unknown, delivery?: D
 export async function clearRide(headers: Headers, rawRideId: unknown, rawBody: unknown, delivery?: Delivery): Promise<AssignedRide> {
   const queue = await mailOutboxQueue()
   const saved = await withOfficeWrite(headers, rawBody, body => parseClearRide(rawRideId, body), async ({ actor, context, transaction }, parsed) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     const cleared = await clearAssignedRide(transaction, actor.userId, parsed.rideId, parsed.version)
     const order = await readAssignedWorkOrder(transaction, cleared.ride.id, cleared.released)
     const staged = await stageWorkOrder(transaction, order, 'no_longer_yours', { queue, context })
@@ -357,7 +351,7 @@ export async function clearRide(headers: Headers, rawRideId: unknown, rawBody: u
 export async function reassignRide(headers: Headers, raw: unknown, delivery?: Delivery): Promise<AssignedRide> {
   const queue = await mailOutboxQueue()
   const saved = await withOfficeWrite(headers, raw, parseReassignRide, async ({ actor, context, transaction }, input) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     const moved = await reassignAssignedRide(transaction, actor.userId, input)
     const nextOrder = await readAssignedWorkOrder(transaction, moved.ride.id)
     const previousOrder = await readAssignedWorkOrder(transaction, moved.ride.id, moved.released)

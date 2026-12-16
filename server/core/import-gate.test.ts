@@ -398,8 +398,8 @@ it('blocks console outside the logger module', async () => {
  * Lint seam (ADR-0050): the mail outbox worker has no actor, so its loaders
  * check no role. An HTTP handler under server/api or server/routes may
  * use one only when the function that uses it, or a function enclosing
- * that use, calls officeOnly or requireRole imported from the tenancy
- * module, and that call precedes the use. A local function or any
+ * that use, calls requireRole, officeOnly, or adminOnly imported from
+ * the tenancy module, and that call precedes the use. A local function or any
  * same-named callee does not count. The names below are the spec.
  * eslint/worker-used-loaders.mjs is the list the rule reads.
  */
@@ -427,13 +427,14 @@ it('rejects an HTTP handler that uses a worker-used loader without a role guard'
     const fromRoutes = await workerLoaderRole('server/routes/leak.get.ts', source)
     expect(fromApi, name).not.toEqual([])
     expect(fromApi.some(message => message.message.includes(name)), name).toBe(true)
+    expect(fromApi.some(message => message.message.includes('adminOnly')), name).toBe(true)
     expect(fromApi.some(message => message.message.includes('ADR-0050')), name).toBe(true)
     expect(fromRoutes, name).not.toEqual([])
   }
 })
 
-it('allows the loader when the same handler calls officeOnly or requireRole', async () => {
-  for (const guard of ['officeOnly', 'requireRole']) {
+it('allows the loader when the same handler calls requireRole, officeOnly, or adminOnly', async () => {
+  for (const guard of ['requireRole', 'officeOnly', 'adminOnly']) {
     const source = `import { loadInvitationAttempt } from '../modules/mail'\nimport { ${guard} } from '../modules/tenancy'\nexport default function handler(role: string) {\n  ${guard}(role)\n  return loadInvitationAttempt()\n}\n`
     expect(await workerLoaderRole('server/api/guarded.get.ts', source), guard).toEqual([])
   }
@@ -528,6 +529,42 @@ it('leaves the current HTTP tree alone', async () => {
 it('does not let a role call in another function cover an unused loader import', async () => {
   const source = `import { mailOutboxStore } from '../modules/transfers'\nimport { requireRole } from '../modules/tenancy'\nfunction other(role: string) {\n  requireRole(role)\n}\nexport default function handler() {\n  return 1\n}\n`
   expect(await workerLoaderRole('server/api/leak.get.ts', source)).not.toEqual([])
+})
+
+/**
+ * Lint seam (ADR-0050): a function exported from a module index that takes
+ * a tenant transaction and no Actor is warned. A name on workerUsedLoaders
+ * stays quiet. The rule is a warning so the later loader phases can follow.
+ */
+async function exportedReader(filePath: string, source: string) {
+  const [result] = await eslint.lintText(source, { filePath })
+  return (result?.messages ?? []).filter(message =>
+    message.ruleId === 'transferpro/exported-reader-actor',
+  )
+}
+
+it('warns on an exported transaction reader with no Actor and stays quiet for an ADR-0050 loader', async () => {
+  const source = [
+    'export function loadClient(transaction) {',
+    '  return transaction',
+    '}',
+    'export function loadInvitationAttempt(transaction) {',
+    '  return transaction',
+    '}',
+    'export function loadWithActor(transaction, actor) {',
+    '  return actor',
+    '}',
+    'function hidden(transaction) {',
+    '  return transaction',
+    '}',
+    '',
+  ].join('\n')
+  const messages = await exportedReader('server/modules/clients/index.ts', source)
+  expect(messages).toHaveLength(1)
+  expect(messages[0]?.severity).toBe(1)
+  expect(messages[0]?.message).toContain('loadClient')
+  expect(messages[0]?.message).toContain('ADR-0050')
+  expect(messages[0]?.message).not.toContain('loadInvitationAttempt')
 })
 
 it('rejects an unused import of a worker loader and allows a type-only import', async () => {

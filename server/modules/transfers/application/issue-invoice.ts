@@ -1,6 +1,7 @@
 import type { InvoiceState, InvoicingVatRate, PaymentMethod, RideState, TransferInvoice } from '../../../../shared'
 import { calendarDateInTimeZone, invoiceLocksTransfer, officeGroupPassengerCount } from '../../../../shared'
 import { invoiceLanguage, invoiceLineText } from '../../invoicing'
+import { officeOnly, TenantAccessError } from '../../tenancy'
 
 /**
  * Whether the office may issue, and the request it stores. A refusal
@@ -112,9 +113,19 @@ export interface IssueInvoiceSink {
   replaceRequested: (draft: IssueInvoiceDraft) => Promise<TransferInvoice>
 }
 
+/**
+ * The allow-list is the shared guard. Issuing still throws this module's
+ * office error, so a Driver and an unknown role stay `InvoiceOfficeOnlyError`.
+ */
 function office(role: string): void {
-  if (role !== 'admin' && role !== 'dispatcher')
-    throw new InvoiceOfficeOnlyError()
+  try {
+    officeOnly({ role })
+  }
+  catch (error) {
+    if (error instanceof TenantAccessError)
+      throw new InvoiceOfficeOnlyError()
+    throw error
+  }
 }
 
 function priceAboveZero(price: string): boolean {

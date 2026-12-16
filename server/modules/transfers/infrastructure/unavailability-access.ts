@@ -19,7 +19,7 @@ import {
   removeUnavailability as removeWindow,
   unavailabilityPorts,
 } from '../../capacity'
-import { loadTenantSettings, TenantAccessError, withOfficeWrite, withTenantFromSession } from '../../tenancy'
+import { loadTenantSettings, officeOnly, withOfficeWrite, withTenantFromSession } from '../../tenancy'
 import { rideOccupation } from './occupation-port'
 
 /*
@@ -83,8 +83,7 @@ export async function listUnavailabilityWeek(headers: Headers, rawWeek: unknown)
   const week = parseUnavailabilityWeek(rawWeek)
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
     // Capacity checks the role again; this check keeps a Driver from reading the settings row first.
-    if (actor.role !== 'admin' && actor.role !== 'dispatcher')
-      throw new TenantAccessError(403)
+    officeOnly(actor)
     const { timeZone } = await loadTenantSettings(transaction)
     return listUnavailabilityDuring(ports(transaction, actor.userId), actor.role, unavailabilityWeekRange(week, timeZone))
   })

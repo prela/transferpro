@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { canCancelRide, RIDE_ACCEPTED_FIELDS, rideStateSchema } from '../../../../shared'
 import { hideDatabaseError, loadAppEnv } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
-import { mailerForApp, TenantAccessError, withOfficeWrite } from '../../tenancy'
+import { mailerForApp, officeOnly, withOfficeWrite } from '../../tenancy'
 import { RideNotFoundError } from './assign'
 import { cancellableRideStatesSql } from './cancellable-ride-states'
 import { mailOutboxQueue } from './mail-outbox-worker'
@@ -150,8 +150,7 @@ export async function cancelRide(
 ): Promise<CancelledRideResult> {
   const queue = await mailOutboxQueue()
   const saved = await withOfficeWrite(headers, rawBody, body => parseCancel(rawRideId, body), async ({ actor, context, transaction }, rideId) => {
-    if (actor.role !== 'admin' && actor.role !== 'dispatcher')
-      throw new TenantAccessError(403)
+    officeOnly(actor)
     const rides = await cancelRideForOffice(transaction, actor.userId, rideId)
     // The array is the cancelled Rides. `staged` on each row is the outbox
     // entry, or null when that Ride has no Driver to mail.

@@ -17,7 +17,7 @@ import {
   readFailedInvoiceForWithdraw,
   withdrawFailedInvoice,
 } from '../../invoicing'
-import { withOfficeWrite } from '../../tenancy'
+import { adminOnly, TenantAccessError, withOfficeWrite } from '../../tenancy'
 import { InvoicingNotReadyError } from '../application/issue-invoice'
 import { mailOutboxQueue } from './mail-outbox-worker'
 import { TransferNotFoundError } from './transfer-errors'
@@ -56,12 +56,26 @@ function passthrough(error: unknown): boolean {
     || error instanceof InvoicingNotReadyError
 }
 
+/**
+ * The allow-list is the shared guard. Storno and withdraw still throw this
+ * module's admin error, so a Dispatcher stays `InvoiceAdminOnlyError`.
+ */
+function adminOfInvoice(actor: { role: string }): void {
+  try {
+    adminOnly(actor)
+  }
+  catch (error) {
+    if (error instanceof TenantAccessError)
+      throw new InvoiceAdminOnlyError()
+    throw error
+  }
+}
+
 /** POST /api/transfers/:id/invoice/storno. Admin only. The job calls the tool once. */
 export function stornoTransferInvoice(headers: Headers, transferId: unknown, body: unknown): Promise<TransferInvoice> {
   return withOfficeWrite(headers, body, raw => parseEmpty(transferId, raw), async ({ actor, transaction }, id) => {
     return hideDatabaseError(async () => {
-      if (actor.role !== 'admin')
-        throw new InvoiceAdminOnlyError()
+      adminOfInvoice(actor)
       await requireTransfer(transaction, id)
       const invoice = await beginInvoiceStorno(transaction, id, actor.userId)
       if (!invoice)
@@ -86,8 +100,7 @@ export function stornoTransferInvoice(headers: Headers, transferId: unknown, bod
 export async function withdrawTransferInvoice(headers: Headers, transferId: unknown, body: unknown): Promise<TransferInvoice> {
   const prepared = await withOfficeWrite(headers, body, raw => parseEmpty(transferId, raw), async ({ actor, transaction }, id) => {
     return hideDatabaseError(async () => {
-      if (actor.role !== 'admin')
-        throw new InvoiceAdminOnlyError()
+      adminOfInvoice(actor)
       await requireTransfer(transaction, id)
       const failed = await readFailedInvoiceForWithdraw(transaction, id)
       if (!failed)

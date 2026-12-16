@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { EMPTY_INVOICING_SETTINGS, invoicingSettingsSchema, invoicingVatRateSchema, StaleSaveError } from '../../../../shared'
 import { hideDatabaseError, loadAppEnv, postgresErrorCode } from '../../../core'
 import { appendAuditEntry } from '../../audit'
-import { TenantAccessError } from '../../tenancy'
+import { officeOnly } from '../../tenancy'
 import { saveInvoicingSettings } from '../application/save-settings'
 import { decryptInvoicingToken, InvoicingKeyMissingError, InvoicingTokenDecryptError, InvoicingTokenMissingError } from '../domain/token-cipher'
 
@@ -76,8 +76,7 @@ export async function readInvoicingReadiness(transaction: TenantTransaction, rol
   vatRate: InvoicingSettings['vatRate']
   lineText: string
 }> {
-  if (role !== 'admin' && role !== 'dispatcher')
-    throw new TenantAccessError(403)
+  officeOnly({ role })
   const view = await loadInvoicingSettings(transaction)
   return {
     tokenSet: view.tokenSet,

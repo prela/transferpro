@@ -10,7 +10,7 @@ import { appendAuditEntry } from '../../audit'
 import { ClientNotFoundError, loadClient, loadClientBillingDetails } from '../../clients'
 import { insertRequestedInvoice, INVOICE_CREATE_QUEUE, invoicingMode, readInvoicingReadiness, readOpenInvoice, replaceFailedInvoice } from '../../invoicing'
 import { loadLocation } from '../../locations'
-import { loadTenantSettings, withOfficeWrite } from '../../tenancy'
+import { loadTenantSettings, officeOnly, TenantAccessError, withOfficeWrite } from '../../tenancy'
 import {
   BillingDetailsMissingError,
   ClientNotInvoiceableError,
@@ -104,8 +104,15 @@ async function runIssue(
 ): Promise<TransferInvoice> {
   return withOfficeWrite(headers, body, raw => parseEmpty(transferId, raw), async ({ actor, transaction }, id) => {
     return hideDatabaseError(async () => {
-      if (actor.role !== 'admin' && actor.role !== 'dispatcher')
-        throw new InvoiceOfficeOnlyError()
+      // The allow-list is the shared guard. The route still answers with this module's office error.
+      try {
+        officeOnly(actor)
+      }
+      catch (error) {
+        if (error instanceof TenantAccessError)
+          throw new InvoiceOfficeOnlyError()
+        throw error
+      }
       const row = await lockTransfer(transaction, id)
       if (!row)
         throw new TransferNotFoundError()

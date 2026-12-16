@@ -1,5 +1,6 @@
 import type { InvoiceState, TransferInvoice } from '../../../../shared'
 import type { InvoicingPort, ToolInvoice } from './port'
+import { adminOnly, TenantAccessError } from '../../tenancy'
 import { InvoiceAdminOnlyError } from './storno'
 
 /**
@@ -36,8 +37,15 @@ export async function withdrawFailedInvoice(
   port: Pick<InvoicingPort, 'findByReference'>,
   store: InvoiceWithdrawStore,
 ): Promise<TransferInvoice> {
-  if (role !== 'admin')
-    throw new InvoiceAdminOnlyError()
+  // The allow-list is the shared guard. Withdraw still throws this module's admin error.
+  try {
+    adminOnly({ role })
+  }
+  catch (error) {
+    if (error instanceof TenantAccessError)
+      throw new InvoiceAdminOnlyError()
+    throw error
+  }
   if (!invoice || invoice.state !== 'failed')
     throw new InvoiceNotWithdrawableError()
   const found = await port.findByReference(invoice.id)

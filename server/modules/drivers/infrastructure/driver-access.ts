@@ -1,20 +1,15 @@
 import type { DriverList } from '../../../../shared'
 import { parseCreateDriver, parseDriverPatch } from '../../../../shared'
-import { readSignInEmail, TenantAccessError, withOfficeWrite, withTenantFromSession } from '../../tenancy'
+import { officeOnly, readSignInEmail, withOfficeWrite, withTenantFromSession } from '../../tenancy'
 import { addDriver, archiveStoredDriver, correctDriver, DriverArchivedError, DriverNotFoundError, loadDriverLinkedToMember, loadDrivers, unarchiveStoredDriver } from './drivers'
 
 export { DriverArchivedError, DriverNotFoundError, loadDriverLinkedToMember, loadDrivers }
 
-function officeOnly(role: string): void {
-  // A driver sees their own Rides. Adding a Driver is office work.
-  if (role === 'driver')
-    throw new TenantAccessError(403)
-}
-
 /** This Tenant's Drivers. A driver is 403. Another Tenant sees none. Archived rows stay out unless asked for. */
 export async function listDrivers(headers: Headers, includeArchived: boolean): Promise<DriverList> {
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    // A driver sees their own Rides. Adding a Driver is office work.
+    officeOnly(actor)
     return { drivers: await loadDrivers(transaction, includeArchived) }
   })
 }
@@ -25,7 +20,7 @@ export async function listDrivers(headers: Headers, includeArchived: boolean): P
  */
 export async function createDriver(headers: Headers, raw: unknown) {
   return withOfficeWrite(headers, raw, parseCreateDriver, async ({ actor, transaction }, input) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return addDriver(transaction, actor.userId, input, readSignInEmail)
   })
 }
@@ -37,7 +32,7 @@ export async function createDriver(headers: Headers, raw: unknown) {
  */
 export async function updateDriver(headers: Headers, driverId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parseDriverPatch, async ({ actor, transaction }, patch) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return correctDriver(transaction, actor.userId, actor.role, driverId, patch, readSignInEmail)
   })
 }
@@ -48,7 +43,7 @@ export async function updateDriver(headers: Headers, driverId: string, raw: unkn
  */
 export async function archiveDriver(headers: Headers, driverId: string, raw?: unknown) {
   return withOfficeWrite(headers, raw, () => undefined, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return archiveStoredDriver(transaction, actor.userId, driverId)
   })
 }
@@ -59,7 +54,7 @@ export async function archiveDriver(headers: Headers, driverId: string, raw?: un
  */
 export async function unarchiveDriver(headers: Headers, driverId: string, raw?: unknown) {
   return withOfficeWrite(headers, raw, () => undefined, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return unarchiveStoredDriver(transaction, actor.userId, driverId)
   })
 }

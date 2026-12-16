@@ -1,16 +1,10 @@
 import type { ContactPersonList } from '../../../../shared'
 import { parseContactPersonPatch, parseCreateContactPerson, parseRemoveContactPerson } from '../../../../shared'
-import { TenantAccessError, withOfficeWrite, withTenantFromSession } from '../../tenancy'
+import { officeOnly, withOfficeWrite, withTenantFromSession } from '../../tenancy'
 import { ClientNotFoundError } from './clients'
 import { addContactPerson, ContactPersonNotFoundError, correctContactPerson, loadContactPersons, removeContactPerson } from './contact-persons'
 
 export { ClientNotFoundError, ContactPersonNotFoundError }
-
-function officeOnly(role: string): void {
-  // A driver does not keep the Client card. Listing contacts is office work.
-  if (role !== 'admin' && role !== 'dispatcher')
-    throw new TenantAccessError(403)
-}
 
 /**
  * This Client's contact persons. The role is checked here, not by the route's
@@ -18,7 +12,8 @@ function officeOnly(role: string): void {
  */
 export async function listContactPersons(headers: Headers, clientId: string): Promise<ContactPersonList> {
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    // A driver does not keep the Client card. Listing contacts is office work.
+    officeOnly(actor)
     return { contactPersons: await loadContactPersons(transaction, clientId) }
   })
 }
@@ -29,7 +24,7 @@ export async function listContactPersons(headers: Headers, clientId: string): Pr
  */
 export async function createContactPerson(headers: Headers, clientId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parseCreateContactPerson, async ({ actor, transaction }, input) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return addContactPerson(transaction, actor.userId, clientId, input)
   })
 }
@@ -40,7 +35,7 @@ export async function createContactPerson(headers: Headers, clientId: string, ra
  */
 export async function updateContactPerson(headers: Headers, clientId: string, contactPersonId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parseContactPersonPatch, async ({ actor, transaction }, patch) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return correctContactPerson(transaction, actor.userId, clientId, contactPersonId, patch)
   })
 }
@@ -51,7 +46,7 @@ export async function updateContactPerson(headers: Headers, clientId: string, co
  */
 export async function removeClientContactPerson(headers: Headers, clientId: string, contactPersonId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parseRemoveContactPerson, async ({ actor, transaction }, body) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return removeContactPerson(transaction, actor.userId, clientId, contactPersonId, body.version)
   })
 }

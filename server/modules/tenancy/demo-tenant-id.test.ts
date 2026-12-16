@@ -47,4 +47,5 @@ it('loads the public entry with an empty environment and opens no connection', (
   expect(ran.stderr).toBe('')
   expect(ran.status).toBe(0)
   expect(ran.stdout).toBe(`${SEEDED_DEMO_TENANT_ID}\n`)
-})
+  // A second Node process. Twenty seconds matches the other operator-script spawns.
+}, 20_000)

@@ -4,8 +4,8 @@
  *
  * A non-test file under server/api or server/routes may import or call a
  * name here only when the function that uses it, or a function enclosing
- * that use, calls `officeOnly` or `requireRole` imported from the tenancy
- * module (`workerLoaderRoleModule`), and that call precedes the use. A
+ * that use, calls `requireRole`, `officeOnly`, or `adminOnly` imported from
+ * the tenancy module (`workerLoaderRoleModule`), and that call precedes the use. A
  * local function or any same-named callee does not count. The lint rule
  * `transferpro/worker-loader-role` reads this array.
  *
@@ -40,7 +40,7 @@ export const workerLoaderBarrels = [
 ]
 
 /**
- * HTTP code imports `officeOnly` and `requireRole` from the tenancy module
+ * HTTP code imports `requireRole`, `officeOnly`, and `adminOnly` from the tenancy module
  * index. Tenancy owns the session role. A deep import, a local function,
  * and a same-named import from any other module are not that check.
  */

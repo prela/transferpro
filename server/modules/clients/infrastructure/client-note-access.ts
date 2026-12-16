@@ -1,13 +1,7 @@
 import type { ClientNote } from '../../../../shared'
 import { parseClientNoteSave } from '../../../../shared'
-import { TenantAccessError, withOfficeWrite, withTenantFromSession } from '../../tenancy'
+import { officeOnly, withOfficeWrite, withTenantFromSession } from '../../tenancy'
 import { loadClientNote, saveClientNote } from './client-notes'
-
-function officeOnly(role: string): void {
-  // A driver does not keep the Client card. The note is office work.
-  if (role !== 'admin' && role !== 'dispatcher')
-    throw new TenantAccessError(403)
-}
 
 /**
  * This Client's standing note. The role is checked here, not by the route's
@@ -16,7 +10,8 @@ function officeOnly(role: string): void {
  */
 export async function readClientNote(headers: Headers, clientId: string): Promise<ClientNote> {
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    // A driver does not keep the Client card. The note is office work.
+    officeOnly(actor)
     return loadClientNote(transaction, clientId)
   })
 }
@@ -28,7 +23,7 @@ export async function readClientNote(headers: Headers, clientId: string): Promis
  */
 export async function writeClientNote(headers: Headers, clientId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parseClientNoteSave, async ({ actor, transaction }, input) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return saveClientNote(transaction, actor.userId, clientId, input)
   })
 }

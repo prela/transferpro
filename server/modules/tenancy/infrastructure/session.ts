@@ -15,6 +15,7 @@ import { acceptInvitation, createInvitation, parseInviteInput, previewInvitation
 import { mailerForApp, ResendTransportError } from './mailer'
 import { changeMemberRole as changeMemberRoleImpl, parseChangeMemberRole, removeMember as removeMemberImpl } from './member-management'
 import { officeClaimFixtureEnabled } from './office-claim-fixture'
+import { adminOnly, officeOnly, TenantAccessError } from './require-role'
 import { changeTenantSettings, loadTenantSettings, TenantSettingsMissingError } from './tenant-settings'
 
 /**
@@ -110,23 +111,6 @@ export function assertExpectedTenant(activeTenantId: string, expectedTenantId: u
 async function refuseStaleTenant(headers: Headers, claim: OfficeWriteClaim): Promise<void> {
   const actor = await actorFromSession(tenantRuntime().handle, headers)
   assertExpectedTenant(actor.context.tenantId, claim.expectedTenantId)
-}
-
-export class TenantAccessError extends Error {
-  readonly statusCode: 401 | 403 | 409
-
-  /**
-   * Set when a signed-in user is refused, so a platform log can name the
-   * actor without a second session read. Absent on 401.
-   */
-  readonly userId?: string
-
-  constructor(statusCode: 401 | 403 | 409, userId?: string) {
-    super(statusCode === 401 ? 'Unauthorized' : statusCode === 409 ? 'Conflict' : 'Forbidden')
-    this.name = 'TenantAccessError'
-    this.statusCode = statusCode
-    this.userId = userId
-  }
 }
 
 const sessionSchema = z.object({
@@ -334,8 +318,15 @@ export interface InvitationMailPort {
 export async function inviteMember(headers: Headers, raw: unknown, outbox: InvitationMailPort): Promise<InviteResult> {
   const { handle, db } = tenantRuntime()
   const prepared = await withOfficeWrite(headers, raw, parseInviteInput, async ({ context, actor, transaction }, input) => {
-    if (actor.role !== 'admin')
-      throw new TenantAccessError(403, actor.userId)
+    // The shared guard refuses the role. This throw names the user for the log.
+    try {
+      adminOnly(actor)
+    }
+    catch (error) {
+      if (error instanceof TenantAccessError)
+        throw new TenantAccessError(403, actor.userId)
+      throw error
+    }
     // Every attempt composes in the Tenant default locale. A Tenant with no
     // settings row would leave an entry that can never be composed.
     const selected = localeRows.parse(await transaction.execute(sql`
@@ -414,8 +405,7 @@ export async function readInvitationForMail(tenantId: string, invitationId: stri
  * The app role cannot read them. Do not log the result.
  */
 export async function readInvitationEmails(viewer: Pick<Actor, 'context' | 'role'>, invitationIds: readonly string[]): Promise<Map<string, string>> {
-  if (viewer.role !== 'admin')
-    throw new TenantAccessError(403)
+  adminOnly(viewer)
   return tenantRuntime().handle.invitationEmailsById(viewer.context.tenantId, invitationIds)
 }
 
@@ -428,8 +418,7 @@ export async function readInvitationEmails(viewer: Pick<Actor, 'context' | 'role
 export async function listPendingInvitations(headers: Headers) {
   const { handle } = tenantRuntime()
   const actor = await actorFromSession(handle, headers)
-  if (actor.role !== 'admin')
-    throw new TenantAccessError(403)
+  adminOnly(actor)
   return readPendingInvitations(handle, headers, actor.context.tenantId)
 }
 
@@ -442,8 +431,7 @@ export async function revokePendingInvitation(headers: Headers, invitationId: st
   const { handle } = tenantRuntime()
   const actor = await actorFromSession(handle, headers)
   assertExpectedTenant(actor.context.tenantId, office.expectedTenantId)
-  if (actor.role !== 'admin')
-    throw new TenantAccessError(403)
+  adminOnly(actor)
   await revokePendingInvitationImpl(handle, headers, actor.context.tenantId, actor.userId, invitationId)
 }
 
@@ -488,39 +476,52 @@ export async function repairInvitationRequest(headers: Headers) {
  */
 export async function listMembers(headers: Headers) {
   const { handle } = tenantRuntime()
-  return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    if (actor.role === 'driver')
-      throw new TenantAccessError(403)
-    const memberRows = z.object({
-      rows: z.array(z.object({
-        user_id: z.string(),
-        name: z.string(),
-        role: tenantRoleSchema,
-      })),
-    })
-    const selected = memberRows.parse(await transaction.execute(sql`
-      select user_id, name, role from app.tenant_member
-      order by name
-    `))
-    const emails = actor.role === 'admin'
-      ? await handle.emailsByUserId(selected.rows.map(row => row.user_id))
-      : null
-    return memberListSchema.parse({
-      members: selected.rows.map((row) => {
-        const member = {
-          userId: row.user_id,
-          name: row.name,
-          role: row.role,
-        }
-        if (emails === null)
-          return member
-        const email = emails.get(row.user_id)
-        // A member row without an account cannot be shown. The message has no address.
-        if (email === undefined)
-          throw new Error('Member email is missing.')
-        return { ...member, email }
-      }),
-    })
+  return withTenantFromSession(headers, ({ actor, transaction }) =>
+    readMemberList(actor, transaction, ids => handle.emailsByUserId(ids)))
+}
+
+/**
+ * The member list once a session has an actor.
+ * The session gate already drops a membership role it does not know, so a
+ * test of this allow-list passes the actor in directly.
+ * Admin and Dispatcher. A Driver, and any role that is not those two, is 403.
+ */
+export async function readMemberList(
+  actor: { readonly role: string },
+  transaction: TenantTransaction,
+  emailsByUserId: (userIds: readonly string[]) => Promise<Map<string, string>>,
+) {
+  // Admin and Dispatcher. A Driver, and any role that is not those two, is 403.
+  officeOnly(actor)
+  const memberRows = z.object({
+    rows: z.array(z.object({
+      user_id: z.string(),
+      name: z.string(),
+      role: tenantRoleSchema,
+    })),
+  })
+  const selected = memberRows.parse(await transaction.execute(sql`
+    select user_id, name, role from app.tenant_member
+    order by name
+  `))
+  const emails = actor.role === 'admin'
+    ? await emailsByUserId(selected.rows.map(row => row.user_id))
+    : null
+  return memberListSchema.parse({
+    members: selected.rows.map((row) => {
+      const member = {
+        userId: row.user_id,
+        name: row.name,
+        role: row.role,
+      }
+      if (emails === null)
+        return member
+      const email = emails.get(row.user_id)
+      // A member row without an account cannot be shown. The message has no address.
+      if (email === undefined)
+        throw new Error('Member email is missing.')
+      return { ...member, email }
+    }),
   })
 }
 
@@ -542,8 +543,7 @@ export async function readTenantSettings(headers: Headers): Promise<TenantSettin
  */
 export async function updateTenantSettings(headers: Headers, raw: unknown): Promise<TenantSettings> {
   return withOfficeWrite(headers, raw, parseTenantSettingsPatch, async ({ actor, transaction }, patch) => {
-    if (actor.role !== 'admin')
-      throw new TenantAccessError(403)
+    adminOnly(actor)
     return changeTenantSettings(transaction, actor.userId, patch)
   })
 }
@@ -554,8 +554,7 @@ export async function updateTenantSettings(headers: Headers, raw: unknown): Prom
  */
 export async function readAuditLog(headers: Headers): Promise<AuditEntryList> {
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    if (actor.role !== 'admin')
-      throw new TenantAccessError(403)
+    adminOnly(actor)
     return listAuditEntries(transaction)
   })
 }

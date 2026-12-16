@@ -3,18 +3,10 @@ import type { Logger } from '../../../core/index'
 import type { Mailer } from '../../tenancy'
 import { parseAssignRide, parseRosterVehicleRead } from '../../../../shared'
 import { loadAppEnv } from '../../../core/index'
-import { mailerForApp, TenantAccessError, withOfficeWrite, withTenantFromSession } from '../../tenancy'
+import { mailerForApp, officeOnly, withOfficeWrite, withTenantFromSession } from '../../tenancy'
 import { assignUnassignedRide, suggestRosterVehicle } from './assign'
 import { mailOutboxQueue } from './mail-outbox-worker'
 import { deliverStagedWorkOrder, readAssignedWorkOrder, stageWorkOrder } from './work-order'
-
-function officeOnly(role: string): void {
-  // Assigning a Ride is office work. A driver does none of it (ADR-0005).
-  // The check runs before a Ride, a Driver, or a Vehicle is loaded.
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
-}
 
 /**
  * Assign a Driver and a Vehicle together. The body is parsed first, so a
@@ -31,7 +23,9 @@ export async function assignRide(
 ): Promise<AssignedRide> {
   const queue = await mailOutboxQueue()
   const saved = await withOfficeWrite(headers, raw, parseAssignRide, async ({ actor, context, transaction }, input) => {
-    officeOnly(actor.role)
+    // Assigning a Ride is office work. A driver does none of it (ADR-0005).
+    // The check runs before a Ride, a Driver, or a Vehicle is loaded.
+    officeOnly(actor)
     const assigned = await assignUnassignedRide(transaction, actor.userId, input)
     const order = await readAssignedWorkOrder(transaction, assigned.ride.id)
     const staged = await stageWorkOrder(transaction, order, 'assigned', { queue, context })
@@ -49,7 +43,7 @@ export async function assignRide(
 export async function rosterVehicleForRide(headers: Headers, rawRideId: unknown, rawDriverId: unknown): Promise<RosterVehicleSuggestion> {
   const input = parseRosterVehicleRead(rawRideId, rawDriverId)
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return suggestRosterVehicle(transaction, input.rideId, input.driverId)
   })
 }

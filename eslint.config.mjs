@@ -1,5 +1,6 @@
 import path from 'node:path'
 import antfu from '@antfu/eslint-config'
+import { exportedReaderActor } from './eslint/exported-reader-actor.mjs'
 import { workerLoaderBarrels, workerLoaderModules, workerLoaderRoleModule, workerUsedLoaders } from './eslint/worker-used-loaders.mjs'
 
 /**
@@ -750,14 +751,14 @@ const capacityCoreImports = {
 /**
  * ADR-0050: the mail outbox worker has no actor, so the loaders it calls
  * check no role. A non-test file under server/api or server/routes may use
- * one only from a function that calls officeOnly or requireRole imported
- * from the tenancy module, or from a function enclosed by that call, and
+ * one only from a function that calls requireRole, officeOnly, or adminOnly
+ * imported from the tenancy module, or from a function enclosed by that call, and
  * the call has to precede the use. A local function, a same-named callee,
  * and a guard in a sibling function do not cover the handler. The names
  * live in worker-used-loaders.mjs. A renamed destructure is judged at the
  * pattern. The path check sees string-literal sources.
  */
-const WORKER_LOADER_GUARDS = new Set(['officeOnly', 'requireRole'])
+const WORKER_LOADER_GUARDS = new Set(['adminOnly', 'officeOnly', 'requireRole'])
 const WORKER_LOADER_NAMES = new Set(workerUsedLoaders)
 
 const workerLoaderRole = {
@@ -765,7 +766,7 @@ const workerLoaderRole = {
     type: 'problem',
     schema: [],
     messages: {
-      unguarded: 'A worker-used mail loader ({{name}}) needs officeOnly or requireRole, imported from the tenancy module and called before that use (ADR-0050).',
+      unguarded: 'A worker-used mail loader ({{name}}) needs requireRole, officeOnly, or adminOnly, imported from the tenancy module and called before that use (ADR-0050).',
     },
   },
   create(context) {
@@ -826,7 +827,7 @@ const workerLoaderRole = {
     }
 
     /**
-     * True when this call is the tenancy binding officeOnly or requireRole.
+     * True when this call is the tenancy binding requireRole, officeOnly, or adminOnly.
      * A local function, a member call, and an import from any other module
      * resolve to something else, so they do not count (ADR-0050).
      * @param {import('estree').CallExpression} node
@@ -1252,6 +1253,7 @@ export default antfu(
           'no-platform-boundary-import': platformBoundaryImport,
           'capacity-boundary-import': capacityBoundaryImport,
           'worker-loader-role': workerLoaderRole,
+          'exported-reader-actor': exportedReaderActor,
           'no-legacy-import-import': legacyImportImport,
         },
       },
@@ -1273,6 +1275,8 @@ export default antfu(
       'transferpro/no-platform-boundary-import': 'error',
       'transferpro/capacity-boundary-import': 'error',
       'transferpro/worker-loader-role': 'error',
+      // Warning until the last loader phase of the gate. ADR-0050.
+      'transferpro/exported-reader-actor': 'warn',
       'transferpro/no-legacy-import-import': 'error',
     },
   },

@@ -1,7 +1,7 @@
 import type { ScheduleRide } from '../../../../shared'
 import type { OccupationPort } from './ports'
 import { localDayBounds } from '../../../../shared'
-import { TenantAccessError } from '../../tenancy'
+import { officeOnly } from '../../tenancy'
 import { boardOccupationRange } from '../domain/board-range'
 import { toScheduleRide } from '../domain/occupation'
 
@@ -30,8 +30,7 @@ export async function readBoardOccupation(
     readonly rides: readonly BoardOccupyingRide[]
   },
 ): Promise<ScheduleRide[]> {
-  if (role !== 'admin' && role !== 'dispatcher')
-    throw new TenantAccessError(403)
+  officeOnly({ role })
   const driverIds = idsOf(input.rides.map(ride => ride.driverId))
   const vehicleIds = idsOf(input.rides.map(ride => ride.vehicleId))
   if (driverIds.length === 0 && vehicleIds.length === 0)

@@ -2,6 +2,7 @@ import type { PriceLookupQuery, PriceRow, PriceZone, VehicleClass } from '../../
 import type { PriceLookupClass, PriceLookupResult } from '../domain/lookup'
 import type { PriceListActor, PriceListDeps, PriceListStore } from './ports'
 import { PRICE_LIST_NAME_FIELDS, PRICE_ROW_CHANGED_FIELDS, PRICE_ROW_CREATED_FIELDS } from '../../../../shared'
+import { adminOnly as allowAdmin, officeOnly, TenantAccessError } from '../../tenancy'
 import { PriceListConflictError, PriceListForbiddenError, PriceListNotFoundError } from '../domain/errors'
 import { resolvePrice } from '../domain/lookup'
 
@@ -12,16 +13,28 @@ import { resolvePrice } from '../domain/lookup'
  * an amount. A no-op writes nothing and appends nothing.
  */
 
-function adminOnly(role: string): void {
-  if (role === 'admin')
-    return
-  throw new PriceListForbiddenError()
+/**
+ * The allow-list is the shared guard. This module still throws its own
+ * forbidden error, so a Driver and an unknown role stay `PriceListForbiddenError`
+ * (ADR-0071). The HTTP status is the same 403.
+ */
+function forbidUnless(check: () => void): void {
+  try {
+    check()
+  }
+  catch (error) {
+    if (error instanceof TenantAccessError)
+      throw new PriceListForbiddenError()
+    throw error
+  }
 }
 
-function officeRead(role: string): void {
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new PriceListForbiddenError()
+function adminOnly(actor: { role: string }): void {
+  forbidUnless(() => allowAdmin(actor))
+}
+
+function officeRead(actor: { role: string }): void {
+  forbidUnless(() => officeOnly(actor))
 }
 
 /**
@@ -33,7 +46,7 @@ export async function findVehicleClass(
   store: Pick<PriceListStore, 'findClass'>,
   id: string,
 ): Promise<VehicleClass | null> {
-  officeRead(actor.role)
+  officeRead(actor)
   return store.findClass(id)
 }
 
@@ -42,7 +55,7 @@ export async function listVehicleClasses(
   deps: PriceListDeps,
   includeArchived: boolean,
 ): Promise<VehicleClass[]> {
-  officeRead(actor.role)
+  officeRead(actor)
   return deps.store.listClasses(includeArchived)
 }
 
@@ -51,7 +64,7 @@ export async function createVehicleClass(
   deps: PriceListDeps,
   input: { name: string },
 ): Promise<VehicleClass> {
-  adminOnly(actor.role)
+  adminOnly(actor)
   if (await deps.store.activeClassNameTaken(input.name, null))
     throw new PriceListConflictError('vehicle_class_name_taken')
   const created = await deps.store.insertClass(input.name)
@@ -69,7 +82,7 @@ export async function renameVehicleClass(
   id: string,
   input: { name: string },
 ): Promise<VehicleClass> {
-  adminOnly(actor.role)
+  adminOnly(actor)
   const current = await deps.store.lockClass(id)
   if (!current)
     throw new PriceListNotFoundError()
@@ -93,7 +106,7 @@ export async function archiveVehicleClass(
   deps: PriceListDeps,
   id: string,
 ): Promise<VehicleClass> {
-  adminOnly(actor.role)
+  adminOnly(actor)
   const current = await deps.store.lockClass(id)
   if (!current)
     throw new PriceListNotFoundError()
@@ -109,7 +122,7 @@ export async function archiveVehicleClass(
 }
 
 export async function listPriceZones(actor: PriceListActor, deps: PriceListDeps): Promise<PriceZone[]> {
-  officeRead(actor.role)
+  officeRead(actor)
   return deps.store.listZones()
 }
 
@@ -118,7 +131,7 @@ export async function createPriceZone(
   deps: PriceListDeps,
   input: { name: string },
 ): Promise<PriceZone> {
-  adminOnly(actor.role)
+  adminOnly(actor)
   if (await deps.store.zoneNameTaken(input.name, null))
     throw new PriceListConflictError('price_zone_name_taken')
   const created = await deps.store.insertZone(input.name)
@@ -136,7 +149,7 @@ export async function renamePriceZone(
   id: string,
   input: { name: string },
 ): Promise<PriceZone> {
-  adminOnly(actor.role)
+  adminOnly(actor)
   const current = await deps.store.lockZone(id)
   if (!current)
     throw new PriceListNotFoundError()
@@ -166,7 +179,7 @@ export async function addPriceZoneLocation(
   zoneId: string,
   input: { locationId: string },
 ): Promise<PriceZone> {
-  adminOnly(actor.role)
+  adminOnly(actor)
   const zone = await deps.store.lockZone(zoneId)
   if (!zone)
     throw new PriceListNotFoundError()
@@ -191,7 +204,7 @@ export async function movePriceZoneLocation(
   locationId: string,
   input: { zoneId: string },
 ): Promise<PriceZone> {
-  adminOnly(actor.role)
+  adminOnly(actor)
   const target = await deps.store.lockZone(input.zoneId)
   if (!target)
     throw new PriceListNotFoundError()
@@ -221,7 +234,7 @@ export async function removePriceZoneLocation(
   zoneId: string,
   locationId: string,
 ): Promise<PriceZone> {
-  adminOnly(actor.role)
+  adminOnly(actor)
   const zone = await deps.store.lockZone(zoneId)
   if (!zone)
     throw new PriceListNotFoundError()
@@ -242,7 +255,7 @@ export async function listPriceRows(
   deps: PriceListDeps,
   includeArchived: boolean,
 ): Promise<PriceRow[]> {
-  officeRead(actor.role)
+  officeRead(actor)
   return deps.store.listRows(includeArchived)
 }
 
@@ -251,7 +264,7 @@ export async function createPriceRow(
   deps: PriceListDeps,
   input: { fromZoneId: string, toZoneId: string, vehicleClassId: string, amount: string },
 ): Promise<PriceRow> {
-  adminOnly(actor.role)
+  adminOnly(actor)
   // Lock the lower id first so two creates cannot wait on each other.
   // An archived class may still gain a row. The lookup will not suggest it.
   const zoneIds = [...new Set([input.fromZoneId, input.toZoneId])].sort()
@@ -278,7 +291,7 @@ export async function changePriceRowAmount(
   id: string,
   input: { amount: string },
 ): Promise<PriceRow> {
-  adminOnly(actor.role)
+  adminOnly(actor)
   const current = await deps.store.lockRow(id)
   if (!current)
     throw new PriceListNotFoundError()
@@ -300,7 +313,7 @@ export async function archivePriceRow(
   deps: PriceListDeps,
   id: string,
 ): Promise<PriceRow> {
-  adminOnly(actor.role)
+  adminOnly(actor)
   const current = await deps.store.lockRow(id)
   if (!current)
     throw new PriceListNotFoundError()
@@ -335,7 +348,7 @@ export async function lookupPrice(
   deps: PriceListDeps,
   input: PriceLookupQuery,
 ): Promise<PriceLookupResult> {
-  officeRead(actor.role)
+  officeRead(actor)
   const zones = await deps.store.zonesOfLocations([input.startLocationId, input.endLocationId])
   const vehicleClass = await classChoice(deps, input.vehicleClassId)
   const rows = vehicleClass.kind === 'active' ? await deps.store.rowsForClass(vehicleClass.id) : []

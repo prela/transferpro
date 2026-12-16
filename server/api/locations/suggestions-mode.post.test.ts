@@ -1,6 +1,7 @@
 import { createApp, toWebHandler } from 'h3'
 import { expect, it } from 'vitest'
-import { mapsForApp, setTestMapsUnavailable, TEST_SUGGESTIONS_UNAVAILABLE_COOKIE } from '../../modules/locations'
+import { mapsForApp, TEST_SUGGESTIONS_UNAVAILABLE_COOKIE } from '../../modules/locations'
+import { setTestMapsUnavailable } from '../../modules/locations/infrastructure/maps'
 import postSuggestionsMode from './suggestions-mode.post'
 
 const app = createApp()

@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { isCalendarDate, RosterInputError } from '../../../../shared'
 import { appendAuditEntry } from '../../audit'
 import { driverPresence } from '../../drivers'
-import { TenantAccessError } from '../../tenancy'
+import { officeOnly } from '../../tenancy'
 import { vehiclePresence } from '../../vehicles'
 
 const rosterRowSchema = z.object({
@@ -21,13 +21,6 @@ const rosterRows = z.object({
 })
 
 type RosterRow = z.infer<typeof rosterRowSchema>
-
-function officeOnly(role: string): void {
-  // Who is rostered to a Vehicle is office data. A driver is refused on this read.
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
-}
 
 const assignmentRows = z.object({
   rows: z.array(z.object({
@@ -140,7 +133,8 @@ export async function rosteredDriversOnDates(
   role: string,
   dates: readonly string[],
 ): Promise<RosteredDriver[]> {
-  officeOnly(role)
+  // Who is rostered to a Vehicle is office data. A driver is refused on this read.
+  officeOnly({ role })
   const unique = [...new Set(dates)]
   if (unique.length === 0)
     return []

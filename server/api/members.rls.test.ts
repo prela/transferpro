@@ -1,5 +1,4 @@
 import type { H3Event } from 'h3'
-import type { TenantRole } from '../../shared'
 import { loadEnvFile } from 'node:process'
 import { hashPassword } from 'better-auth/crypto'
 import { createApp, toWebHandler } from 'h3'
@@ -103,7 +102,7 @@ async function tenant(slug: string, adminName: string) {
   })
 }
 
-async function addMember(tenantId: string, email: string, name: string, role: TenantRole): Promise<string> {
+async function addMember(tenantId: string, email: string, name: string, role: string): Promise<string> {
   const userId = crypto.randomUUID()
   await authPool.query(
     `insert into auth."user" (id, name, email, email_verified, created_at, updated_at)
@@ -179,6 +178,21 @@ it('a dispatcher lists members and a driver is refused', async () => {
   expect(text).not.toContain('hmr-list-admin@example.test')
   expect(text).not.toContain('hmr-list-dispatcher@example.test')
   expect(text).not.toContain('hmr-list-driver@example.test')
+})
+
+it('an unknown role is refused the member list, and an admin and a dispatcher still read it', async () => {
+  const created = await tenant('hmr-unknown', 'Hana Admin')
+  await addMember(created.tenantId, 'hmr-unknown-dispatcher@example.test', 'Dino Dispatcher', 'dispatcher')
+  const admin = await signIn('hmr-unknown-admin@example.test')
+  const dispatcher = await signIn('hmr-unknown-dispatcher@example.test')
+  expect((await call('GET', '/api/members', admin)).status).toBe(200)
+  expect((await call('GET', '/api/members', dispatcher)).status).toBe(200)
+
+  // billing is not a Tenant role, so this caller is refused. The row is inserted
+  // after the office read: the list schema only names admin, dispatcher, and driver.
+  await addMember(created.tenantId, 'hmr-unknown-billing@example.test', 'Boro Billing', 'billing')
+  const billing = await signIn('hmr-unknown-billing@example.test')
+  expect((await call('GET', '/api/members', billing)).status).toBe(403)
 })
 
 it('a dispatcher cannot change a role or remove a member', async () => {
