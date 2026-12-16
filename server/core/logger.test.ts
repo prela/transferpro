@@ -161,6 +161,43 @@ it('redacts a reset token in the hash and in the callback path', () => {
   expect(text).toContain('reset-password/[Redacted]')
 })
 
+/**
+ * MAIL_ALLOWLIST, a DSN, and a passphrase are secrets whose normalised
+ * names are not caught by the older secret parts. The flight-status page
+ * address is redacted whole: the name does not contain those parts, and
+ * the value is an address. SENTRY_RELEASE is not a secret. ADR-0043.
+ */
+it('redacts the mail allowlist, a dsn, a passphrase, and the flight-status page address', () => {
+  const logs = captureLogs()
+  const allowlist = 'owner@example.com'
+  const dsn = 'https://o0.ingest.sentry.io/0'
+  const passphrase = 'backup-passphrase-value'
+  const page = 'https://board.example/arrivals'
+  logs.logger.info({
+    MAIL_ALLOWLIST: allowlist,
+    SENTRY_DSN: dsn,
+    passphrase,
+    FLIGHT_STATUS_PAGE_URL: page,
+    SENTRY_RELEASE: 'abc123',
+  })
+
+  const [line] = logs.lines()
+  expect(line).toMatchObject({
+    MAIL_ALLOWLIST: '[Redacted]',
+    SENTRY_DSN: '[Redacted]',
+    passphrase: '[Redacted]',
+    FLIGHT_STATUS_PAGE_URL: '[Redacted]',
+    SENTRY_RELEASE: 'abc123',
+  })
+  const text = JSON.stringify(line)
+  expect(text).not.toContain(allowlist)
+  expect(text).not.toContain(dsn)
+  expect(text).not.toContain(passphrase)
+  expect(text).not.toContain(page)
+  expect(text).not.toContain('board.example')
+  expect(text).toContain('abc123')
+})
+
 it('redacts secret-like keys by substring and a postgres detail field', () => {
   const logs = captureLogs()
   const duplicate = new Error('duplicate key')

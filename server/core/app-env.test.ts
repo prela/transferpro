@@ -5,6 +5,9 @@ import { parseAppEnv } from './index'
 /**
  * Env seam: `parseAppEnv` is what boot reads. The log level is part of that
  * result, not a separate `process.env` lookup at log time.
+ * Production cases that are not about the auth scheme use https. An http
+ * URL is refused when NODE_ENV is production and DEPLOY_ENV is not preview.
+ * Fixture only: those assertions are unchanged.
  */
 const base = {
   DATABASE_URL: 'postgres://app@127.0.0.1:5432/transferpro',
@@ -24,13 +27,13 @@ const base = {
 const trustedProxyFixture = '192.0.2.10, 192.0.2.0/24, 2001:db8::/32'
 
 it('defaults the log level to info in production and debug locally', () => {
-  expect(parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend' }).LOG_LEVEL).toBe('info')
+  expect(parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend', BETTER_AUTH_URL: 'https://localhost:3000' }).LOG_LEVEL).toBe('info')
   expect(parseAppEnv({ ...base, NODE_ENV: 'development' }).LOG_LEVEL).toBe('debug')
   expect(parseAppEnv({ ...base, LOG_LEVEL: '' }).LOG_LEVEL).toBe('debug')
 })
 
 it('uses an explicit log level from the environment', () => {
-  expect(parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend', LOG_LEVEL: 'warn' }).LOG_LEVEL).toBe('warn')
+  expect(parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend', BETTER_AUTH_URL: 'https://localhost:3000', LOG_LEVEL: 'warn' }).LOG_LEVEL).toBe('warn')
 })
 
 it('rejects an unknown log level', () => {
@@ -41,16 +44,16 @@ it('allows a missing RESEND_API_KEY outside production', () => {
   const { RESEND_API_KEY: _removed, ...withoutKey } = base
   expect(parseAppEnv({ ...withoutKey, NODE_ENV: 'test' }).RESEND_API_KEY).toBeUndefined()
   expect(parseAppEnv({ ...base, NODE_ENV: 'test' }).RESEND_API_KEY).toBe('test-resend-key')
-  expect(() => parseAppEnv({ ...withoutKey, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend' })).toThrow()
+  expect(() => parseAppEnv({ ...withoutKey, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend', BETTER_AUTH_URL: 'https://localhost:3000' })).toThrow()
   expect(parseAppEnv(withoutKey).RESEND_API_KEY).toBeUndefined()
 })
 
 it('requires MAILER=resend and the Resend key in production', () => {
   const { RESEND_API_KEY: _removed, ...withoutKey } = base
   expect(() => parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture })).toThrow()
-  expect(() => parseAppEnv({ ...withoutKey, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend' })).toThrow()
+  expect(() => parseAppEnv({ ...withoutKey, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend', BETTER_AUTH_URL: 'https://localhost:3000' })).toThrow()
   expect(() => parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'console' })).toThrow()
-  expect(parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend' })).toMatchObject({
+  expect(parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend', BETTER_AUTH_URL: 'https://localhost:3000' })).toMatchObject({
     MAILER: 'resend',
     RESEND_API_KEY: 'test-resend-key',
   })
@@ -69,6 +72,7 @@ it('allows MAILER=console in production only when ALLOW_CONSOLE_MAILER is 1', ()
     TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'console',
     ALLOW_CONSOLE_MAILER: '1',
+    BETTER_AUTH_URL: 'https://localhost:3000',
   })).toMatchObject({
     MAILER: 'console',
     RESEND_API_KEY: undefined,
@@ -79,6 +83,7 @@ it('allows MAILER=console in production only when ALLOW_CONSOLE_MAILER is 1', ()
     TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'resend',
     ALLOW_CONSOLE_MAILER: '1',
+    BETTER_AUTH_URL: 'https://localhost:3000',
   })).toMatchObject({
     MAILER: 'resend',
     RESEND_API_KEY: 'test-resend-key',
@@ -102,6 +107,7 @@ it('allows MAILER=console in production only when ALLOW_CONSOLE_MAILER is 1', ()
     TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'resend',
     ALLOW_CONSOLE_MAILER: '1',
+    BETTER_AUTH_URL: 'https://localhost:3000',
   })).toThrow()
 })
 
@@ -144,6 +150,7 @@ it('parses MAIL_ALLOWLIST as trimmed, case-insensitive emails', () => {
     NODE_ENV: 'production',
     TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'resend',
+    BETTER_AUTH_URL: 'https://localhost:3000',
     MAIL_ALLOWLIST: ' Owner@Example.COM , second@example.com ',
   }).MAIL_ALLOWLIST).toEqual(['owner@example.com', 'second@example.com'])
   const listed = 'owner@example.com'
@@ -221,12 +228,14 @@ it('leaves MAIL_ALLOWLIST optional when DEPLOY_ENV is unset, blank, or productio
     NODE_ENV: 'production',
     TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'resend',
+    BETTER_AUTH_URL: 'https://localhost:3000',
   }).MAIL_ALLOWLIST).toBeUndefined()
   expect(parseAppEnv({
     ...base,
     NODE_ENV: 'production',
     TRUSTED_PROXIES: trustedProxyFixture,
     MAILER: 'resend',
+    BETTER_AUTH_URL: 'https://localhost:3000',
     DEPLOY_ENV: 'production',
   })).toMatchObject({
     DEPLOY_ENV: 'production',
@@ -241,6 +250,7 @@ it('leaves MAIL_ALLOWLIST optional when DEPLOY_ENV is unset, blank, or productio
     MAILER: 'console',
     ALLOW_CONSOLE_MAILER: '1',
     DEPLOY_ENV: 'production',
+    BETTER_AUTH_URL: 'https://localhost:3000',
   })).toMatchObject({
     DEPLOY_ENV: 'production',
     MAILER: 'console',
@@ -264,7 +274,7 @@ it('rejects an unknown DEPLOY_ENV without echoing the value', () => {
 it('defaults MAPS to none and refuses google without a key', () => {
   expect(parseAppEnv(base).MAPS).toBe('none')
   expect(parseAppEnv(base).MAPS_API_KEY).toBeUndefined()
-  expect(parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend' }).MAPS).toBe('none')
+  expect(parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend', BETTER_AUTH_URL: 'https://localhost:3000' }).MAPS).toBe('none')
   expect(parseAppEnv({ ...base, MAPS: 'none', MAPS_API_KEY: '' }).MAPS_API_KEY).toBeUndefined()
   expect(() => parseAppEnv({ ...base, MAPS: 'google' })).toThrow()
   expect(() => parseAppEnv({ ...base, MAPS: 'google', MAPS_API_KEY: '' })).toThrow()
@@ -325,7 +335,7 @@ it('defaults FLIGHT_STATUS to none and refuses an unknown value without echoing 
   expect(parseAppEnv(base).FLIGHT_STATUS_PAGE_URL).toBeUndefined()
   expect(parseAppEnv({ ...base, FLIGHT_STATUS: '' }).FLIGHT_STATUS).toBe('none')
   expect(parseAppEnv({ ...base, FLIGHT_STATUS: 'none' }).FLIGHT_STATUS).toBe('none')
-  expect(parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend' }).FLIGHT_STATUS).toBe('none')
+  expect(parseAppEnv({ ...base, NODE_ENV: 'production', TRUSTED_PROXIES: trustedProxyFixture, MAILER: 'resend', BETTER_AUTH_URL: 'https://localhost:3000' }).FLIGHT_STATUS).toBe('none')
   const unexpected = 'vendor-name'
   const airport = 'XMP'
   const page = 'https://board.example/arrivals'
@@ -469,6 +479,7 @@ it('parses TRUSTED_PROXIES and does not echo an invalid entry', () => {
     NODE_ENV: 'production',
     MAILER: 'resend',
     TRUSTED_PROXIES: trustedProxyFixture,
+    BETTER_AUTH_URL: 'https://localhost:3000',
   }).TRUSTED_PROXIES).toEqual(['192.0.2.10', '192.0.2.0/24', '2001:db8::/32'])
   const invalid = 'not-a-proxy'
   const listed = '192.0.2.10'
@@ -488,5 +499,146 @@ it('parses TRUSTED_PROXIES and does not echo an invalid entry', () => {
     const text = String(error)
     expect(text).not.toContain(listed)
     expect(text).not.toContain(invalid)
+  }
+})
+
+/**
+ * Production may leave DEPLOY_ENV unset. That still counts as production:
+ * a fake invoicing adapter and an http auth URL are refused. Preview keeps
+ * both for the rehearsal. A refusal names the rule and not the URL. ADR-0043.
+ */
+it('refuses a fake invoicing adapter and an http auth URL on production', () => {
+  const https = 'https://localhost:3000'
+  const http = 'http://localhost:3000'
+  const fake = {
+    INVOICING: 'fake',
+    INVOICING_SECRET_KEY: invoicingKey,
+  }
+  const production = {
+    NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
+    MAILER: 'resend',
+    BETTER_AUTH_URL: https,
+  }
+  expect(() => parseAppEnv({ ...base, ...production, ...fake })).toThrow(
+    'INVOICING must not be fake when NODE_ENV is production.',
+  )
+  expect(() => parseAppEnv({
+    ...base,
+    ...production,
+    ...fake,
+    DEPLOY_ENV: 'production',
+  })).toThrow('INVOICING must not be fake when NODE_ENV is production.')
+  expect(() => parseAppEnv({
+    ...base,
+    ...production,
+    ...fake,
+    DEPLOY_ENV: '',
+  })).toThrow('INVOICING must not be fake when NODE_ENV is production.')
+
+  expect(() => parseAppEnv({
+    ...base,
+    ...production,
+    BETTER_AUTH_URL: http,
+  })).toThrow('BETTER_AUTH_URL must use https when NODE_ENV is production.')
+  expect(() => parseAppEnv({
+    ...base,
+    ...production,
+    DEPLOY_ENV: 'production',
+    BETTER_AUTH_URL: http,
+  })).toThrow('BETTER_AUTH_URL must use https when NODE_ENV is production.')
+  try {
+    parseAppEnv({
+      ...base,
+      ...production,
+      BETTER_AUTH_URL: http,
+    })
+  }
+  catch (error) {
+    expect(String(error)).not.toContain(http)
+  }
+
+  expect(parseAppEnv({
+    ...base,
+    ...production,
+    DEPLOY_ENV: 'preview',
+    MAIL_ALLOWLIST: 'owner@example.com',
+    BETTER_AUTH_URL: http,
+    ...fake,
+  })).toMatchObject({
+    DEPLOY_ENV: 'preview',
+    INVOICING: 'fake',
+    BETTER_AUTH_URL: http,
+  })
+  expect(parseAppEnv({
+    ...base,
+    ...fake,
+    BETTER_AUTH_URL: http,
+  })).toMatchObject({
+    INVOICING: 'fake',
+    BETTER_AUTH_URL: http,
+  })
+  expect(parseAppEnv({ ...base, ...production }).BETTER_AUTH_URL).toBe(https)
+  expect(parseAppEnv({
+    ...base,
+    ...production,
+    DEPLOY_ENV: 'production',
+  }).DEPLOY_ENV).toBe('production')
+})
+
+/**
+ * The migrator URL is not app configuration. Boot refuses it in every
+ * environment, including preview and an unset deploy env. Blank is unset.
+ * The message does not include the URL. ADR-0043.
+ */
+it('refuses a migrate URL in the app env in every environment', () => {
+  const migrateUrl = 'postgres://owner@127.0.0.1:5432/transferpro'
+  const message = 'DATABASE_MIGRATE_URL must not be set.'
+  const https = 'https://localhost:3000'
+  expect(() => parseAppEnv({ ...base, DATABASE_MIGRATE_URL: migrateUrl })).toThrow(message)
+  expect(() => parseAppEnv({
+    ...base,
+    NODE_ENV: 'development',
+    DATABASE_MIGRATE_URL: migrateUrl,
+  })).toThrow(message)
+  expect(() => parseAppEnv({
+    ...base,
+    NODE_ENV: 'test',
+    DATABASE_MIGRATE_URL: migrateUrl,
+  })).toThrow(message)
+  expect(() => parseAppEnv({
+    ...base,
+    NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
+    MAILER: 'resend',
+    BETTER_AUTH_URL: https,
+    DATABASE_MIGRATE_URL: migrateUrl,
+  })).toThrow(message)
+  expect(() => parseAppEnv({
+    ...base,
+    NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
+    MAILER: 'resend',
+    DEPLOY_ENV: 'production',
+    BETTER_AUTH_URL: https,
+    DATABASE_MIGRATE_URL: migrateUrl,
+  })).toThrow(message)
+  expect(() => parseAppEnv({
+    ...base,
+    NODE_ENV: 'production',
+    TRUSTED_PROXIES: trustedProxyFixture,
+    MAILER: 'resend',
+    DEPLOY_ENV: 'preview',
+    MAIL_ALLOWLIST: 'owner@example.com',
+    DATABASE_MIGRATE_URL: migrateUrl,
+  })).toThrow(message)
+  expect(() => parseAppEnv({ ...base, DATABASE_MIGRATE_URL: '   ' })).toThrow(message)
+  expect(parseAppEnv({ ...base, DATABASE_MIGRATE_URL: '' }).DATABASE_URL).toBe(base.DATABASE_URL)
+  try {
+    parseAppEnv({ ...base, DATABASE_MIGRATE_URL: migrateUrl })
+  }
+  catch (error) {
+    expect(String(error)).not.toContain(migrateUrl)
+    expect(String(error)).not.toContain('127.0.0.1')
   }
 })
