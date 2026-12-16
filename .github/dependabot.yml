@@ -1,0 +1,12 @@
+# Weekly update pull requests for npm (the pnpm lockfile at the repository
+# root) and for the CI actions. CHARTER.md, Dependencies.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
