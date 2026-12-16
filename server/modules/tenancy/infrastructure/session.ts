@@ -476,39 +476,52 @@ export async function repairInvitationRequest(headers: Headers) {
  */
 export async function listMembers(headers: Headers) {
   const { handle } = tenantRuntime()
-  return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    // Admin and Dispatcher. A Driver, and any role that is not those two, is 403.
-    officeOnly(actor)
-    const memberRows = z.object({
-      rows: z.array(z.object({
-        user_id: z.string(),
-        name: z.string(),
-        role: tenantRoleSchema,
-      })),
-    })
-    const selected = memberRows.parse(await transaction.execute(sql`
-      select user_id, name, role from app.tenant_member
-      order by name
-    `))
-    const emails = actor.role === 'admin'
-      ? await handle.emailsByUserId(selected.rows.map(row => row.user_id))
-      : null
-    return memberListSchema.parse({
-      members: selected.rows.map((row) => {
-        const member = {
-          userId: row.user_id,
-          name: row.name,
-          role: row.role,
-        }
-        if (emails === null)
-          return member
-        const email = emails.get(row.user_id)
-        // A member row without an account cannot be shown. The message has no address.
-        if (email === undefined)
-          throw new Error('Member email is missing.')
-        return { ...member, email }
-      }),
-    })
+  return withTenantFromSession(headers, ({ actor, transaction }) =>
+    readMemberList(actor, transaction, ids => handle.emailsByUserId(ids)))
+}
+
+/**
+ * The member list once a session has an actor.
+ * The session gate already drops a membership role it does not know, so a
+ * test of this allow-list passes the actor in directly.
+ * Admin and Dispatcher. A Driver, and any role that is not those two, is 403.
+ */
+export async function readMemberList(
+  actor: { readonly role: string },
+  transaction: TenantTransaction,
+  emailsByUserId: (userIds: readonly string[]) => Promise<Map<string, string>>,
+) {
+  // Admin and Dispatcher. A Driver, and any role that is not those two, is 403.
+  officeOnly(actor)
+  const memberRows = z.object({
+    rows: z.array(z.object({
+      user_id: z.string(),
+      name: z.string(),
+      role: tenantRoleSchema,
+    })),
+  })
+  const selected = memberRows.parse(await transaction.execute(sql`
+    select user_id, name, role from app.tenant_member
+    order by name
+  `))
+  const emails = actor.role === 'admin'
+    ? await emailsByUserId(selected.rows.map(row => row.user_id))
+    : null
+  return memberListSchema.parse({
+    members: selected.rows.map((row) => {
+      const member = {
+        userId: row.user_id,
+        name: row.name,
+        role: row.role,
+      }
+      if (emails === null)
+        return member
+      const email = emails.get(row.user_id)
+      // A member row without an account cannot be shown. The message has no address.
+      if (email === undefined)
+        throw new Error('Member email is missing.')
+      return { ...member, email }
+    }),
   })
 }
 

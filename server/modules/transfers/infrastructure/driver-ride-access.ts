@@ -5,17 +5,9 @@ import { loadAppEnv } from '../../../core/index'
 import { loadClient } from '../../clients'
 import { loadDriverLinkedToMember } from '../../drivers'
 import { loadLocation, mapsForApp } from '../../locations'
-import { loadTenantSettings, TenantAccessError, withTenantFromSession } from '../../tenancy'
+import { loadTenantSettings, requireRole, withTenantFromSession } from '../../tenancy'
 import { loadVehicle } from '../../vehicles'
 import { loadUpcomingRidesForDriver } from './driver-rides'
-
-function driverOnly(role: string): void {
-  // The phone list is the Driver's. The office keeps the day list, which
-  // still shows every price. A dispatcher or an admin is refused here.
-  if (role === 'driver')
-    return
-  throw new TenantAccessError(403)
-}
 
 interface LocationLine {
   readonly name: string
@@ -84,7 +76,9 @@ async function plateOf(transaction: TenantTransaction, vehicleId: string, plates
  */
 export async function listUpcomingRides(headers: Headers): Promise<DriverUpcomingList> {
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    driverOnly(actor.role)
+    // The phone list is the Driver's. The office keeps the day list, which
+    // still shows every price. A dispatcher, an admin, and any other role are refused.
+    requireRole(actor, ['driver'])
     try {
       const settings = await loadTenantSettings(transaction)
       const waits = {
