@@ -35,7 +35,7 @@ jobs:
         with:
           version: 12.28.0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24.24.0
           cache: pnpm
@@ -79,7 +79,7 @@ jobs:
         with:
           version: 12.28.0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24.24.0
           cache: pnpm
@@ -126,7 +126,7 @@ jobs:
         with:
           version: 12.28.0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24.24.0
           cache: pnpm
@@ -233,7 +233,7 @@ jobs:
         with:
           version: 12.28.0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24.24.0
           cache: pnpm
@@ -312,7 +312,7 @@ jobs:
         with:
           version: 12.28.0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24.24.0
           cache: pnpm
