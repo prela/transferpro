@@ -139,7 +139,7 @@ jobs:
 
       - name: Restore Nuxt build
         id: nuxt-build
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .output
           key: ${{ steps.nuxt-cache.outputs.key }}
@@ -156,7 +156,7 @@ jobs:
       - name: Save Nuxt build
         if: steps.nuxt-build.outputs.cache-hit != 'true'
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .output
           key: ${{ steps.nuxt-cache.outputs.key }}
