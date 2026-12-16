@@ -1,7 +1,9 @@
 import type { ScheduleClash, ScheduleRide, UnavailableResource } from '../../../../shared'
+import type { RoleActor } from '../../tenancy'
 import type { CapacityVerdict } from '../domain/occupation'
 import type { ActiveFleet, CapacityPorts } from './ports'
 import { occupiedEnd } from '../../../../shared'
+import { officeOnly } from '../../tenancy'
 import { judgeOccupation } from '../domain/occupation'
 import { partnerUnavailable, unavailableResources } from '../domain/unavailability'
 import { readFullyBooked } from './fully-booked'
@@ -28,9 +30,12 @@ const noFleet: ActiveFleet = {
  */
 export async function judgeRideCapacity(
   ports: CapacityPorts,
+  actor: RoleActor,
   subject: ScheduleRide,
   fleet: ActiveFleet = noFleet,
 ): Promise<CapacityVerdict> {
+  // The verdict reads occupation and windows. The caller is not the check (ADR-0050).
+  officeOnly(actor)
   const minutes = await ports.minutes()
   const occupying = await ports.occupation.ridesOf({
     rideId: subject.rideId,
@@ -49,7 +54,7 @@ export async function judgeRideCapacity(
   const partial = unavailable.length > 0 ? { ...verdict, unavailable } : verdict
   if (chosenPairFree(verdict.overlaps, unavailable))
     return { ...partial, fullyBooked: false }
-  const fullyBooked = await readFullyBooked(ports, fleet, {
+  const fullyBooked = await readFullyBooked(ports, fleet, actor, {
     rideId: subject.rideId,
     pickupAt: subject.pickupAt,
     landingAt: subject.landingAt,
@@ -69,9 +74,12 @@ export async function judgeRideCapacity(
  */
 export async function judgePartnerCapacity(
   ports: CapacityPorts,
+  actor: RoleActor,
   subject: { readonly rideId: string, readonly partnerId: string, readonly pickupAt: Date, readonly landingAt: Date | null },
   fleet: ActiveFleet = noFleet,
 ): Promise<CapacityVerdict> {
+  // A Partner verdict reads windows. The caller is not the check (ADR-0050).
+  officeOnly(actor)
   const minutes = await ports.minutes()
   const end = occupiedEnd(subject.pickupAt, subject.landingAt, minutes.transferDurationMinutes)
   const windows = await ports.windows({
@@ -85,7 +93,7 @@ export async function judgePartnerCapacity(
   if (unavailable.length === 0)
     return { overlaps: [], tightGaps: [], fullyBooked: false }
   // The Ride being handed off is left out, so the pair it releases is free.
-  const fullyBooked = await readFullyBooked(ports, fleet, {
+  const fullyBooked = await readFullyBooked(ports, fleet, actor, {
     rideId: subject.rideId,
     pickupAt: subject.pickupAt,
     landingAt: subject.landingAt,

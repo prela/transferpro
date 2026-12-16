@@ -6,6 +6,7 @@ import type {
   UnavailabilitySaved,
   UnavailabilityWindowView,
 } from '../../../../shared'
+import type { RoleActor } from '../../tenancy'
 import type { UnavailabilityWindow } from '../domain/unavailability'
 import type { UnavailabilityPorts } from './ports'
 import { officeOnly } from '../../tenancy'
@@ -80,10 +81,11 @@ async function saved(ports: UnavailabilityPorts, window: UnavailabilityWindow): 
 /** Add a window for one Driver or one Vehicle. Answers the window and the Rides it covers. */
 export async function recordUnavailability(
   ports: UnavailabilityPorts,
-  role: string,
+  actor: RoleActor,
   input: RecordUnavailability,
 ): Promise<UnavailabilitySaved> {
-  officeOnly({ role })
+  // A new window is an office write. The caller is not the check (ADR-0050).
+  officeOnly(actor)
   await ports.lock()
   await requireActive(ports, input.resource)
   const window = await ports.store.insert({
@@ -110,10 +112,11 @@ export async function recordUnavailability(
  */
 export async function changeUnavailability(
   ports: UnavailabilityPorts,
-  role: string,
+  actor: RoleActor,
   input: ChangeUnavailability,
 ): Promise<UnavailabilitySaved> {
-  officeOnly({ role })
+  // Moving a window is an office write. The caller is not the check (ADR-0050).
+  officeOnly(actor)
   const before = await ports.store.lockLive(input.windowId)
   if (!before)
     throw new UnavailabilityNotFoundError()
@@ -140,8 +143,9 @@ export async function changeUnavailability(
  * retention job deletes it. A window of an archived Driver or Vehicle can
  * still be removed.
  */
-export async function removeUnavailability(ports: UnavailabilityPorts, role: string, windowId: string): Promise<void> {
-  officeOnly({ role })
+export async function removeUnavailability(ports: UnavailabilityPorts, actor: RoleActor, windowId: string): Promise<void> {
+  // Removing a window is an office write. The caller is not the check (ADR-0050).
+  officeOnly(actor)
   const window = await ports.store.lockLive(windowId)
   if (!window)
     throw new UnavailabilityNotFoundError()
@@ -160,10 +164,11 @@ export async function removeUnavailability(ports: UnavailabilityPorts, role: str
 /** The live windows of one Driver or one Vehicle, archived or not. 404 when it is not in this Tenant. */
 export async function listUnavailabilityOf(
   ports: UnavailabilityPorts,
-  role: string,
+  actor: RoleActor,
   resource: UnavailabilityResource,
 ): Promise<UnavailabilityWindowView[]> {
-  officeOnly({ role })
+  // One resource's windows are office data. The caller is not the check (ADR-0050).
+  officeOnly(actor)
   if (await ports.presence(resource) === 'missing')
     throw new UnavailabilityNotFoundError()
   return (await ports.store.liveOf(resource)).map(toWindowView)
@@ -172,9 +177,10 @@ export async function listUnavailabilityOf(
 /** The Tenant's live windows that share an instant with `[from, to)`, for the roster week grid. */
 export async function listUnavailabilityDuring(
   ports: UnavailabilityPorts,
-  role: string,
+  actor: RoleActor,
   range: { readonly from: Date, readonly to: Date },
 ): Promise<UnavailabilityWindowView[]> {
-  officeOnly({ role })
+  // The week grid is office data. The caller is not the check (ADR-0050).
+  officeOnly(actor)
   return (await ports.store.liveDuring(range.from, range.to)).map(toWindowView)
 }

@@ -69,10 +69,10 @@ export async function checkRideCapacity(
   input: ScheduleCheck,
 ): Promise<RideCapacityCheck> {
   const subject = await loadSubject(transaction, input.rideId)
-  const ports = capacityPorts(transaction, rideOccupation(transaction))
+  const ports = capacityPorts(transaction, actor, rideOccupation(transaction))
   const fleet = tenantFleet(transaction, actor)
 
-  const verdict = await judgeRideCapacity(ports, {
+  const verdict = await judgeRideCapacity(ports, actor, {
     rideId: input.rideId,
     driverId: input.driverId,
     vehicleId: input.vehicleId,
@@ -106,10 +106,10 @@ export async function transferFullyBooked(
     readonly vehicleId: string | null
   },
 ): Promise<boolean> {
-  const ports = capacityPorts(transaction, rideOccupation(transaction))
+  const ports = capacityPorts(transaction, actor, rideOccupation(transaction))
   const fleet = tenantFleet(transaction, actor)
   if (input.driverId !== null && input.vehicleId !== null) {
-    const verdict = await judgeRideCapacity(ports, {
+    const verdict = await judgeRideCapacity(ports, actor, {
       rideId: input.rideId,
       driverId: input.driverId,
       vehicleId: input.vehicleId,
@@ -119,7 +119,7 @@ export async function transferFullyBooked(
     return verdict.fullyBooked
   }
   const minutes = await ports.minutes()
-  return readFullyBooked(ports, fleet, {
+  return readFullyBooked(ports, fleet, actor, {
     rideId: input.rideId,
     pickupAt: input.pickupAt,
     landingAt: input.landingAt,
@@ -142,7 +142,7 @@ export async function checkPartnerCapacity(
   input: { readonly rideId: string, readonly partnerId: string, readonly confirm: boolean },
 ): Promise<void> {
   const subject = await loadSubject(transaction, input.rideId)
-  const verdict = await judgePartnerCapacity(capacityPorts(transaction, rideOccupation(transaction)), {
+  const verdict = await judgePartnerCapacity(capacityPorts(transaction, actor, rideOccupation(transaction)), actor, {
     rideId: input.rideId,
     partnerId: input.partnerId,
     pickupAt: subject.pickupAt,

@@ -1,3 +1,4 @@
+import type { RoleActor } from '../../tenancy'
 import type { OccupyingRide } from '../domain/occupation'
 import type { UnavailabilityWindow } from '../domain/unavailability'
 import type { ActiveFleet, CapacityPorts } from './ports'
@@ -30,8 +31,11 @@ export interface FullyBookedSubject {
 export async function readFullyBooked(
   ports: CapacityPorts,
   fleet: ActiveFleet,
+  actor: RoleActor,
   subject: FullyBookedSubject,
 ): Promise<boolean> {
+  // Fully booked is office data. The caller is not the check (ADR-0050).
+  officeOnly(actor)
   const end = occupiedEnd(subject.pickupAt, subject.landingAt, subject.durationMinutes)
   const fleetRead = await readFleetSpan(ports, fleet, {
     from: subject.pickupAt,
@@ -63,10 +67,11 @@ export async function readFullyBooked(
 export async function readBoardFullyBooked(
   ports: CapacityPorts,
   fleet: ActiveFleet,
-  role: string,
+  actor: RoleActor,
   input: { readonly rides: readonly BoardFullyBookedRide[], readonly durationMinutes: number },
 ): Promise<ReadonlySet<string>> {
-  officeOnly({ role })
+  // Popunjeno is office data. The caller is not the check (ADR-0050).
+  officeOnly(actor)
   const booked = new Set<string>()
   if (input.rides.length === 0)
     return booked

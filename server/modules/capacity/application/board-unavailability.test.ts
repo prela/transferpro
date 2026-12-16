@@ -32,7 +32,7 @@ function away(startsAt: Date, endsAt: Date, owner: { driverId?: string, vehicleI
 
 it('asks once for the windows of the listed resources across the Rides\' occupied windows', async () => {
   const { ports, asked } = fakeCapacityPorts()
-  await readBoardUnavailability(ports.windows, 'dispatcher', { rides, durationMinutes: 60 })
+  await readBoardUnavailability(ports.windows, { role: 'dispatcher' }, { rides, durationMinutes: 60 })
   expect(asked.windows).toEqual([{
     driverIds: [driverId],
     vehicleIds: [vehicleId, otherVehicleId],
@@ -44,13 +44,13 @@ it('asks once for the windows of the listed resources across the Rides\' occupie
 
 it('names the covered resources per Ride and leaves an uncovered Ride out', async () => {
   const { ports } = fakeCapacityPorts([], undefined, [away(at(8, 30), at(9), { vehicleId })])
-  const unavailable = await readBoardUnavailability(ports.windows, 'admin', { rides, durationMinutes: 60 })
+  const unavailable = await readBoardUnavailability(ports.windows, { role: 'admin' }, { rides, durationMinutes: 60 })
   expect([...unavailable]).toEqual([[rideId, ['vehicle']]])
 })
 
 it('reads nothing when no Ride holds a Driver and a Vehicle', async () => {
   const { ports, asked } = fakeCapacityPorts()
-  const unavailable = await readBoardUnavailability(ports.windows, 'admin', {
+  const unavailable = await readBoardUnavailability(ports.windows, { role: 'admin' }, {
     rides: [{ rideId, driverId: null, vehicleId: null, partnerId: null, pickupAt: at(8), landingAt: null }],
     durationMinutes: 60,
   })
@@ -60,12 +60,12 @@ it('reads nothing when no Ride holds a Driver and a Vehicle', async () => {
 
 it('names the Partner on a handed-off Ride the window covers, and drops the warning when it does not', async () => {
   const handed = { rideId, driverId: null, vehicleId: null, partnerId, pickupAt: at(8), landingAt: null }
-  const covered = await readBoardUnavailability(fakeCapacityPorts([], undefined, [away(at(8), at(9), { partnerId })]).ports.windows, 'admin', {
+  const covered = await readBoardUnavailability(fakeCapacityPorts([], undefined, [away(at(8), at(9), { partnerId })]).ports.windows, { role: 'admin' }, {
     rides: [handed],
     durationMinutes: 60,
   })
   expect([...covered]).toEqual([[rideId, ['partner']]])
-  const clear = await readBoardUnavailability(fakeCapacityPorts().ports.windows, 'dispatcher', {
+  const clear = await readBoardUnavailability(fakeCapacityPorts().ports.windows, { role: 'dispatcher' }, {
     rides: [handed],
     durationMinutes: 60,
   })
@@ -74,5 +74,5 @@ it('names the Partner on a handed-off Ride the window covers, and drops the warn
 
 it('refuses a Driver role', async () => {
   const { ports } = fakeCapacityPorts()
-  await expect(readBoardUnavailability(ports.windows, 'driver', { rides, durationMinutes: 60 })).rejects.toMatchObject({ statusCode: 403 })
+  await expect(readBoardUnavailability(ports.windows, { role: 'driver' }, { rides, durationMinutes: 60 })).rejects.toMatchObject({ statusCode: 403 })
 })

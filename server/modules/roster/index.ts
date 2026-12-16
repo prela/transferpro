@@ -8,5 +8,7 @@ export type { RosteredDriver } from './infrastructure/roster'
  * on that one Ride. Setting the roster does not write a Ride: this module
  * has no ride table and does not import transfers.
  * Drivers and Vehicles are reached through their index files, by id.
+ * Every exported reader takes the Actor and checks the office allow-list
+ * before a query (ADR-0050).
  */
 export { listRosterDay, setRosterDay } from './infrastructure/roster-access'

@@ -2,6 +2,8 @@ import { expect, it } from 'vitest'
 import { fakeCapacityPorts } from '../testing'
 import { freePartners } from './free-partners'
 
+const office = { role: 'dispatcher' }
+
 const partnerId = 'a1a1a1a1-1111-4111-8111-111111111111'
 const otherPartnerId = 'a2a2a2a2-2222-4222-8222-222222222222'
 
@@ -18,7 +20,7 @@ it('counts only an active Partner that no window covers', async () => {
     startsAt: at(10),
     endsAt: at(12),
   }])
-  const free = await freePartners(ports.windows, async () => [partnerId, otherPartnerId], { from: at(11), to: at(12) })
+  const free = await freePartners(ports.windows, async () => [partnerId, otherPartnerId], office, { from: at(11), to: at(12) })
   expect(free).toEqual([otherPartnerId])
   expect(asked.ridesOf).toEqual([])
   expect(asked.ridesDuring).toEqual([])
@@ -27,6 +29,6 @@ it('counts only an active Partner that no window covers', async () => {
 
 it('asks for no windows when the Tenant has no active Partner', async () => {
   const { ports, asked } = fakeCapacityPorts()
-  await expect(freePartners(ports.windows, async () => [], { from: at(10), to: at(11) })).resolves.toEqual([])
+  await expect(freePartners(ports.windows, async () => [], office, { from: at(10), to: at(11) })).resolves.toEqual([])
   expect(asked.windows).toEqual([])
 })

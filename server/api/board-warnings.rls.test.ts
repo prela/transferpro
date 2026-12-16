@@ -481,7 +481,7 @@ it('refuses a driver on each day-board warning read and still returns those rows
   await withTenantFromSession(driverSession, async ({ actor, transaction }) => {
     await expect(loadDriverDocumentExpiry(transaction, actor, [ana.id])).rejects.toMatchObject({ statusCode: 403 })
     await expect(loadVehicleDocumentExpiry(transaction, actor, [car.id])).rejects.toMatchObject({ statusCode: 403 })
-    await expect(rosteredDriversOnDates(transaction, actor.role, [warningDay('2026-10-20')])).rejects.toMatchObject({ statusCode: 403 })
+    await expect(rosteredDriversOnDates(transaction, actor, [warningDay('2026-10-20')])).rejects.toMatchObject({ statusCode: 403 })
   })
 
   await withTenantFromSession(places.dispatcher, async ({ actor, transaction }) => {
@@ -496,7 +496,7 @@ it('refuses a driver on each day-board warning read and still returns those rows
       technicalInspectionExpiresOn: '2026-07-07',
       insuranceExpiresOn: '2026-08-08',
     }])
-    await expect(rosteredDriversOnDates(transaction, actor.role, [warningDay('2026-10-20')])).resolves.toEqual([{
+    await expect(rosteredDriversOnDates(transaction, actor, [warningDay('2026-10-20')])).resolves.toEqual([{
       rosterDate: warningDay('2026-10-20'),
       vehicleId: car.id,
       driverId: ana.id,

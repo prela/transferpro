@@ -26,6 +26,9 @@
  * a Partner does not occupy that Partner. Transfers passes its occupation
  * adapter and the audit append into `unavailabilityPorts`.
  *
+ * Every exported reader takes the Actor and checks the office allow-list
+ * before a query (ADR-0050). The retention job has no actor.
+ *
  * Only transfers imports this module. Capacity may import tenancy, drivers,
  * vehicles, and partners, and never imports transfers (ADR-0034, ADR-0036).
  */

@@ -192,7 +192,7 @@ export async function handOffRideForOffice(
   if ((current.driverId === null) !== (current.vehicleId === null))
     throw new RideNotHandoffableError()
 
-  await lockTenantCapacity(transaction)
+  await lockTenantCapacity(transaction, actor)
   const presence = await partnerPresenceForHandoff(transaction, actor, input.partnerId)
   if (presence === 'missing')
     throw new RideNotFoundError()
@@ -276,7 +276,7 @@ export async function changeRidePartnerForOffice(
   if (!canChangeHandedOffPartner(current.state) || partnerId === null)
     throw new RideNotHandedOffError()
 
-  await lockTenantCapacity(transaction)
+  await lockTenantCapacity(transaction, actor)
   const presence = await partnerPresenceForHandoff(transaction, actor, input.partnerId)
   if (presence === 'missing')
     throw new RideNotFoundError()

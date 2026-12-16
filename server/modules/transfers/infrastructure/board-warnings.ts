@@ -33,10 +33,10 @@ export async function applyBoardWarnings(
   const occupying = rides.filter(ride => ride.state === 'assigned' || ride.state === 'accepted')
   const handedOff = rides.filter(ride => ride.state === 'handed_off' && ride.partnerId !== null)
   const unassigned = rides.filter(ride => ride.state === 'unassigned')
-  const ports = capacityPorts(transaction, rideOccupation(transaction))
+  const ports = capacityPorts(transaction, actor, rideOccupation(transaction))
   const fullyBooked = unassigned.length === 0
     ? new Set<string>()
-    : await readBoardFullyBooked(ports, tenantFleet(transaction, actor), actor.role, {
+    : await readBoardFullyBooked(ports, tenantFleet(transaction, actor), actor, {
         rides: unassigned.map(ride => ({
           rideId: ride.rideId,
           pickupAt: new Date(ride.pickupAt),
@@ -66,8 +66,8 @@ export async function applyBoardWarnings(
   // One session client. A parallel read on it fails with a query already in progress.
   const drivers = await loadDriverDocumentExpiry(transaction, actor, driverIds)
   const vehicles = await loadVehicleDocumentExpiry(transaction, actor, vehicleIds)
-  const roster = await rosteredDriversOnDates(transaction, actor.role, pickupDates)
-  const others = await readBoardOccupation(rideOccupation(transaction), actor.role, {
+  const roster = await rosteredDriversOnDates(transaction, actor, pickupDates)
+  const others = await readBoardOccupation(rideOccupation(transaction), actor, {
     day,
     timeZone,
     startHour,
@@ -78,7 +78,7 @@ export async function applyBoardWarnings(
       landingAt: ride.landingAt == null ? null : new Date(ride.landingAt),
     })),
   })
-  const unavailable = await readBoardUnavailability(ports.windows, actor.role, {
+  const unavailable = await readBoardUnavailability(ports.windows, actor, {
     rides: [...occupying, ...handedOff].map(ride => ({
       rideId: ride.rideId,
       driverId: ride.driverId,

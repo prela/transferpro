@@ -43,40 +43,40 @@ function ports(transaction: TenantTransaction, actor: RoleActor, actorUserId: st
 /** Add a window for one Driver or one Vehicle. Answers the window and the Rides it now covers. */
 export async function addUnavailability(headers: Headers, raw: unknown): Promise<UnavailabilitySaved> {
   return withOfficeWrite(headers, raw, parseRecordUnavailability, ({ actor, transaction }, input) =>
-    recordUnavailability(ports(transaction, actor, actor.userId), actor.role, input))
+    recordUnavailability(ports(transaction, actor, actor.userId), actor, input))
 }
 
 /** Move a window's instants. Answers the window and the Rides it now covers. */
 export async function changeUnavailability(headers: Headers, rawWindowId: unknown, raw: unknown): Promise<UnavailabilitySaved> {
   return withOfficeWrite(headers, raw, body => parseChangeUnavailability(rawWindowId, body), ({ actor, transaction }, input) =>
-    changeWindow(ports(transaction, actor, actor.userId), actor.role, input))
+    changeWindow(ports(transaction, actor, actor.userId), actor, input))
 }
 
 /** Mark a window removed. It no longer counts. */
 export async function removeUnavailability(headers: Headers, rawWindowId: unknown, raw?: unknown): Promise<void> {
   await withOfficeWrite(headers, raw, () => parseUnavailabilityId(rawWindowId), ({ actor, transaction }, windowId) =>
-    removeWindow(ports(transaction, actor, actor.userId), actor.role, windowId))
+    removeWindow(ports(transaction, actor, actor.userId), actor, windowId))
 }
 
 /** The live windows of one Driver. */
 export async function listDriverUnavailability(headers: Headers, rawDriverId: unknown): Promise<UnavailabilityWindowView[]> {
   const id = parseUnavailabilityResourceId(rawDriverId)
   return withTenantFromSession(headers, ({ actor, transaction }) =>
-    listUnavailabilityOf(ports(transaction, actor, actor.userId), actor.role, { kind: 'driver', id }))
+    listUnavailabilityOf(ports(transaction, actor, actor.userId), actor, { kind: 'driver', id }))
 }
 
 /** The live windows of one Partner. */
 export async function listPartnerUnavailability(headers: Headers, rawPartnerId: unknown): Promise<UnavailabilityWindowView[]> {
   const id = parseUnavailabilityResourceId(rawPartnerId)
   return withTenantFromSession(headers, ({ actor, transaction }) =>
-    listUnavailabilityOf(ports(transaction, actor, actor.userId), actor.role, { kind: 'partner', id }))
+    listUnavailabilityOf(ports(transaction, actor, actor.userId), actor, { kind: 'partner', id }))
 }
 
 /** The live windows of one Vehicle. */
 export async function listVehicleUnavailability(headers: Headers, rawVehicleId: unknown): Promise<UnavailabilityWindowView[]> {
   const id = parseUnavailabilityResourceId(rawVehicleId)
   return withTenantFromSession(headers, ({ actor, transaction }) =>
-    listUnavailabilityOf(ports(transaction, actor, actor.userId), actor.role, { kind: 'vehicle', id }))
+    listUnavailabilityOf(ports(transaction, actor, actor.userId), actor, { kind: 'vehicle', id }))
 }
 
 /** The Tenant's live windows that touch one roster week, Monday to Sunday in the Tenant time zone. */
@@ -86,6 +86,6 @@ export async function listUnavailabilityWeek(headers: Headers, rawWeek: unknown)
     // Capacity checks the role again; this check keeps a Driver from reading the settings row first.
     officeOnly(actor)
     const { timeZone } = await loadTenantSettings(transaction)
-    return listUnavailabilityDuring(ports(transaction, actor, actor.userId), actor.role, unavailabilityWeekRange(week, timeZone))
+    return listUnavailabilityDuring(ports(transaction, actor, actor.userId), actor, unavailabilityWeekRange(week, timeZone))
   })
 }
