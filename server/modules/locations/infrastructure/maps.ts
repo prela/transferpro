@@ -2,9 +2,11 @@ import type { MapsPort, PlaceReferenceCheck, SuggestAddressesQuery } from '../ma
 import { LOCATION_ADDRESS_MAX_LENGTH, LOCATION_NAME_MAX_LENGTH } from '../../../../shared'
 import { nodeEnv } from '../../../core/index'
 import { embeddable } from '../maps-port'
-import { createGoogleMaps, GOOGLE_ATTRIBUTION } from './google-maps'
+import { createGoogleMaps, GOOGLE_ATTRIBUTION, MAPS_EMBED_FRAME_ORIGIN } from './google-maps'
 import { navigationLink } from './navigation-link'
 import { createNoneMaps } from './none-maps'
+
+export { MAPS_EMBED_FRAME_ORIGIN }
 
 /** Stable reference the office e2e can pick and the Driver link can assert. */
 export const FAKE_PLACE_REF = 'ChIJfakeInvented'

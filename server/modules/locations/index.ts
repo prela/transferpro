@@ -7,5 +7,5 @@
 export { archiveLocation, createLocation, listLocations, LocationArchivedError, LocationIataTakenError, LocationNotFoundError, suggestAddresses, updateLocation } from './infrastructure/location-access'
 export { loadLocation, loadLocationForDriver, loadLocationForWorkOrder, loadLocations } from './infrastructure/locations'
 export type { DriverLocationLine, WorkOrderLocation } from './infrastructure/locations'
-export { mapsForApp, setTestMapsEmbedOff, TEST_SUGGESTIONS_UNAVAILABLE_COOKIE } from './infrastructure/maps'
+export { MAPS_EMBED_FRAME_ORIGIN, mapsForApp, setTestMapsEmbedOff, TEST_SUGGESTIONS_UNAVAILABLE_COOKIE } from './infrastructure/maps'
 export { startPlaceRefreshWorker } from './infrastructure/place-refresh-worker'
