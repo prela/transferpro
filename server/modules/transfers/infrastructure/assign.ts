@@ -107,7 +107,7 @@ export async function assignUnassignedRide(
     throw new RideNotUnassignedError()
 
   // ADR-0034: after the row lock and the refusals above, before the Driver read.
-  await lockTenantCapacity(transaction)
+  await lockTenantCapacity(transaction, actor)
   const driver = await driverAssignState(transaction, actor, input.driverId)
   if (driver === null)
     throw new RideNotFoundError()
@@ -193,7 +193,7 @@ export async function suggestRosterVehicle(
 
   const settings = await runRideRead(() => loadTenantSettings(transaction))
   const day = calendarDateInTimeZone(settings.timeZone, toInstantDate(ride.pickupAt))
-  const vehicleId = await runRideRead(() => vehicleIdForDriverOnDate(transaction, driverId, day))
+  const vehicleId = await runRideRead(() => vehicleIdForDriverOnDate(transaction, actor, driverId, day))
   if (vehicleId === null)
     return { vehicleId: null }
   // A row already stored can name a Vehicle archived later. The suggestion skips it.

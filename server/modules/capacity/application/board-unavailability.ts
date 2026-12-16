@@ -1,4 +1,5 @@
 import type { UnavailableResource } from '../../../../shared'
+import type { RoleActor } from '../../tenancy'
 import type { UnavailabilityReader } from './ports'
 import { occupiedEnd } from '../../../../shared'
 import { officeOnly } from '../../tenancy'
@@ -23,10 +24,11 @@ export interface BoardUnavailabilityRide {
  */
 export async function readBoardUnavailability(
   windows: UnavailabilityReader,
-  role: string,
+  actor: RoleActor,
   input: { readonly rides: readonly BoardUnavailabilityRide[], readonly durationMinutes: number },
 ): Promise<Map<string, UnavailableResource[]>> {
-  officeOnly({ role })
+  // The board's unavailability warning is office data. The caller is not the check (ADR-0050).
+  officeOnly(actor)
   const held = input.rides.filter(ride =>
     (ride.driverId !== null && ride.vehicleId !== null) || ride.partnerId !== null,
   )

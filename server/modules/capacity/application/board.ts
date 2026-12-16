@@ -1,4 +1,5 @@
 import type { ScheduleRide } from '../../../../shared'
+import type { RoleActor } from '../../tenancy'
 import type { OccupationPort } from './ports'
 import { localDayBounds } from '../../../../shared'
 import { officeOnly } from '../../tenancy'
@@ -22,7 +23,7 @@ export interface BoardOccupyingRide {
  */
 export async function readBoardOccupation(
   occupation: OccupationPort,
-  role: string,
+  actor: RoleActor,
   input: {
     readonly day: string
     readonly timeZone: string
@@ -30,7 +31,8 @@ export async function readBoardOccupation(
     readonly rides: readonly BoardOccupyingRide[]
   },
 ): Promise<ScheduleRide[]> {
-  officeOnly({ role })
+  // The board's neighbours are office data. The caller is not the check (ADR-0050).
+  officeOnly(actor)
   const driverIds = idsOf(input.rides.map(ride => ride.driverId))
   const vehicleIds = idsOf(input.rides.map(ride => ride.vehicleId))
   if (driverIds.length === 0 && vehicleIds.length === 0)

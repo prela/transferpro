@@ -97,12 +97,16 @@ export class RosterDriverTakenError extends Error {
  * and may still store a different Vehicle on that one Ride.
  * An archived Vehicle stays here until the office clears or replaces the row.
  * This function does not write, and it does not read a Ride.
+ * An admin or a dispatcher may read. Any other role is 403 before a query.
  */
 export async function vehicleIdForDriverOnDate(
   transaction: TenantTransaction,
+  actor: RoleActor,
   driverId: string,
   rosterDate: string,
 ): Promise<string | null> {
+  // Who is rostered is office data. The caller that holds the transaction is not the check (ADR-0050).
+  officeOnly(actor)
   if (!isCalendarDate(rosterDate) || !z.uuid().safeParse(driverId).success)
     throw new RosterInputError()
   const selected = z.object({
@@ -131,11 +135,11 @@ export interface RosteredDriver {
  */
 export async function rosteredDriversOnDates(
   transaction: TenantTransaction,
-  role: string,
+  actor: RoleActor,
   dates: readonly string[],
 ): Promise<RosteredDriver[]> {
-  // Who is rostered to a Vehicle is office data. A driver is refused on this read.
-  officeOnly({ role })
+  // Who is rostered to a Vehicle is office data. The caller that holds the transaction is not the check (ADR-0050).
+  officeOnly(actor)
   const unique = [...new Set(dates)]
   if (unique.length === 0)
     return []

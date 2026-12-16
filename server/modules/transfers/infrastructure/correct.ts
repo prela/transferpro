@@ -258,14 +258,14 @@ export async function correctTransferForOffice(
       input: next,
       fields: extraFields,
       clearLanding: extraClear,
-      occupation: await occupiedWindowMoves(transaction, extra, next, extraClear),
+      occupation: await occupiedWindowMoves(transaction, actor, extra, next, extraClear),
     })
   }
-  const occupation = await occupiedWindowMoves(transaction, current, input, clearLanding)
+  const occupation = await occupiedWindowMoves(transaction, actor, current, input, clearLanding)
   // ADR-0034: only a judged correction is a capacity write. The lock comes
   // after the Transfer locks and the refusals above, before another Ride is read.
   if (occupation || planned.some(extra => extra.occupation !== null))
-    await lockTenantCapacity(transaction)
+    await lockTenantCapacity(transaction, actor)
   await writeTransfer(transaction, transferId, input, clearLanding, version, actorUserId, nextGroup, true)
   const capacity = occupation
     ? await checkRideCapacity(transaction, actor, {
@@ -433,6 +433,7 @@ async function countUnfinishedExtraVehicles(transaction: TenantTransaction, tran
  */
 async function occupiedWindowMoves(
   transaction: TenantTransaction,
+  actor: RoleActor,
   current: LockedTransfer,
   input: CreateTransfer,
   clearLanding: boolean,
@@ -444,7 +445,8 @@ async function occupiedWindowMoves(
     return null
   const beforeLanding = current.landingAt == null ? null : new Date(toInstant(current.landingAt))
   const moves = await correctionMovesWindow(
-    tenantCapacityMinutes(transaction),
+    tenantCapacityMinutes(transaction, actor),
+    actor,
     { pickupAt: new Date(toInstant(current.pickupAt)), landingAt: beforeLanding },
     { pickupAt: new Date(input.pickupAt), landingAt: clearLanding ? null : beforeLanding },
   )

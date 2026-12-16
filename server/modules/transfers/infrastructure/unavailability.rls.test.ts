@@ -591,8 +591,8 @@ it('a window write waits on a held capacity write of the same Tenant', async () 
   ]
   for (const [name, send] of writes) {
     let sent: Promise<Response> | undefined
-    const order = await withTenantFromSession(world.admin, async ({ transaction }) => {
-      await lockTenantCapacity(transaction)
+    const order = await withTenantFromSession(world.admin, async ({ actor, transaction }) => {
+      await lockTenantCapacity(transaction, actor)
       const pid = backendRows.parse(await transaction.execute(sql`select pg_backend_pid() as pid`)).rows[0]?.pid ?? 0
       sent = send()
       return answeredOrWaited(pid, sent)

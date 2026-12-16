@@ -1,4 +1,6 @@
+import type { RoleActor } from '../../tenancy'
 import type { ActivePartnerReader, UnavailabilityReader } from './ports'
+import { officeOnly } from '../../tenancy'
 import { freePartnerIds } from '../domain/unavailability'
 
 /**
@@ -10,8 +12,11 @@ import { freePartnerIds } from '../domain/unavailability'
 export async function freePartners(
   windows: UnavailabilityReader,
   activePartners: ActivePartnerReader,
+  actor: RoleActor,
   span: { readonly from: Date, readonly to: Date },
 ): Promise<string[]> {
+  // Which Partners are free is office data. The caller is not the check (ADR-0050).
+  officeOnly(actor)
   const active = await activePartners()
   if (active.length === 0 || span.to.getTime() <= span.from.getTime())
     return [...active]

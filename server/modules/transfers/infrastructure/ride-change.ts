@@ -116,7 +116,7 @@ export async function changeRideVehicle(
     throw new RideVehicleUnchangedError()
 
   // ADR-0034: after the row lock and the refusals above, before the Vehicle read.
-  await lockTenantCapacity(transaction)
+  await lockTenantCapacity(transaction, actor)
   const presence = await vehiclePresenceForAssign(transaction, actor, input.vehicleId)
   if (presence === 'missing')
     throw new RideNotFoundError()
@@ -238,7 +238,7 @@ export async function reassignAssignedRide(
     throw new RideSameDriverError()
 
   // ADR-0034: after the row lock and the refusals above, before the Driver read.
-  await lockTenantCapacity(transaction)
+  await lockTenantCapacity(transaction, actor)
   const driver = await driverAssignState(transaction, actor, input.driverId)
   if (driver === null)
     throw new RideNotFoundError()

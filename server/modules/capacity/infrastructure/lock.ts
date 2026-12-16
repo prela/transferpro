@@ -1,6 +1,8 @@
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { hideDatabaseError } from '../../../core/index'
+import { officeOnly } from '../../tenancy'
 
 /**
  * First key of the two-key advisory lock. Postgres keeps two-key locks
@@ -24,7 +26,9 @@ const CAPACITY_LOCK_SPACE = 34
  * lock cycle can form with this one, and the second of two concurrent
  * commands sees the first.
  */
-export async function lockTenantCapacity(transaction: TenantTransaction): Promise<void> {
+export async function lockTenantCapacity(transaction: TenantTransaction, actor: RoleActor): Promise<void> {
+  // The lock is a capacity write. A role outside the office is refused before the statement (ADR-0050).
+  officeOnly(actor)
   await hideDatabaseError(() => transaction.execute(sql`
     select pg_advisory_xact_lock(${sql.raw(String(CAPACITY_LOCK_SPACE))}, hashtext(current_setting('app.tenant_id')::uuid::text))
   `), 'Ride capacity lock failed')

@@ -384,8 +384,8 @@ it('lists one day and looks up the Vehicle without reading a Ride', async () => 
   expect(listed.queries.some(query => query.sql.includes('ride'))).toBe(false)
 
   const lookup = fakeTransaction({ drivers: [], vehicles: [{ id: vehicleId, archived: true }], rows })
-  await expect(vehicleIdForDriverOnDate(lookup.transaction, driverId, day)).resolves.toBe(vehicleId)
+  await expect(vehicleIdForDriverOnDate(lookup.transaction, office, driverId, day)).resolves.toBe(vehicleId)
   expect(lookup.queries.some(query => query.sql.includes('app.vehicles') || query.sql.includes('ride'))).toBe(false)
-  await expect(vehicleIdForDriverOnDate(lookup.transaction, otherDriverId, day)).resolves.toBeNull()
-  await expect(vehicleIdForDriverOnDate(lookup.transaction, driverId, '2026-02-31')).rejects.toBeInstanceOf(RosterInputError)
+  await expect(vehicleIdForDriverOnDate(lookup.transaction, office, otherDriverId, day)).resolves.toBeNull()
+  await expect(vehicleIdForDriverOnDate(lookup.transaction, office, driverId, '2026-02-31')).rejects.toBeInstanceOf(RosterInputError)
 })

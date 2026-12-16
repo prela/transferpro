@@ -15,7 +15,7 @@ const pickupAt = new Date('2026-10-19T08:00:00.000Z')
 
 it('asks the port for the listed Drivers and Vehicles across the board day plus its reach', async () => {
   const { ports, asked } = fakeCapacityPorts()
-  await readBoardOccupation(ports.occupation, 'dispatcher', {
+  await readBoardOccupation(ports.occupation, { role: 'dispatcher' }, {
     ...day,
     rides: [
       { driverId, vehicleId, pickupAt, landingAt: null },
@@ -33,7 +33,7 @@ it('asks the port for the listed Drivers and Vehicles across the board day plus 
 
 it('answers with the occupied windows the board judges, without the Partner id', async () => {
   const { ports } = fakeCapacityPorts([{ rideId: otherId, driverId, vehicleId, partnerId: null, pickupAt, landingAt: null }])
-  await expect(readBoardOccupation(ports.occupation, 'admin', {
+  await expect(readBoardOccupation(ports.occupation, { role: 'admin' }, {
     ...day,
     rides: [{ driverId, vehicleId, pickupAt, landingAt: null }],
   })).resolves.toEqual([{ rideId: otherId, driverId, vehicleId, pickupAt, landingAt: null }])
@@ -41,7 +41,7 @@ it('answers with the occupied windows the board judges, without the Partner id',
 
 it('asks nothing when no listed Ride has a Driver or a Vehicle', async () => {
   const { ports, asked } = fakeCapacityPorts()
-  await expect(readBoardOccupation(ports.occupation, 'dispatcher', {
+  await expect(readBoardOccupation(ports.occupation, { role: 'dispatcher' }, {
     ...day,
     rides: [{ driverId: null, vehicleId: null, pickupAt, landingAt: null }],
   })).resolves.toEqual([])
@@ -50,7 +50,7 @@ it('asks nothing when no listed Ride has a Driver or a Vehicle', async () => {
 
 it('refuses a driver before it asks the port', async () => {
   const { ports, asked } = fakeCapacityPorts()
-  await expect(readBoardOccupation(ports.occupation, 'driver', {
+  await expect(readBoardOccupation(ports.occupation, { role: 'driver' }, {
     ...day,
     rides: [{ driverId, vehicleId, pickupAt, landingAt: null }],
   })).rejects.toBeInstanceOf(TenantAccessError)
