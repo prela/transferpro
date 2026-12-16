@@ -295,4 +295,4 @@ The owner signs in R2's pull request. This re-check does not sign.
 | --- | --- |
 | Commit | `a57af2cecbd2c62ef4c2818c82237d02f71b38d8` |
 | Open blockers | None |
-| Owner | |
+| Owner | prela |
