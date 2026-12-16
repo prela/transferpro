@@ -26,6 +26,12 @@ export const workerUsedLoaders = [
   'readInvitationForMail',
   // The invoice job has no member. The office check ran when the invoice was requested.
   'loadClientBillingForInvoice',
+  // Work-order mail. The office readers stay for the office.
+  'loadClientNameForWorkOrder',
+  'loadLocationForWorkOrder',
+  'loadVehicleForWorkOrder',
+  // The Driver session asks this with no actor.
+  'driverHasHoldingRide',
 ]
 
 export const workerLoaderModules = [
@@ -37,6 +43,10 @@ export const workerLoaderBarrels = [
   'mail',
   'transfers',
   'tenancy',
+  // These indexes re-export a work-order loader. `export *` would publish it unnamed.
+  'clients',
+  'locations',
+  'vehicles',
 ]
 
 /**

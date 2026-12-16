@@ -39,6 +39,10 @@ export async function closeDriverHoldingRides(): Promise<void> {
   await current?.end()
 }
 
+/**
+ * Whether a Ride holds this Driver's session. The session has no actor,
+ * so this is a worker-only loader (ADR-0050): it checks no role.
+ */
 export async function driverHasHoldingRide(input: {
   readonly tenantId: string
   readonly userId: string

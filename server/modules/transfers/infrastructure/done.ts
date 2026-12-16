@@ -1,14 +1,15 @@
 import type { SQL } from 'drizzle-orm'
 import type { Ride } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { PhoneActor } from './phone-driver'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { canCloseHandedOffRide, canMarkRideDone, RIDE_ACCEPTED_FIELDS, rideStateSchema } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
-import { loadDriverLinkedToMember } from '../../drivers'
 import { officeOnly, TenantAccessError, withOfficeWrite } from '../../tenancy'
 import { RideNotFoundError } from './assign'
+import { linkedPhoneDriver } from './phone-driver'
 
 /** The body was not an empty object, or the path was not a Ride id. Nothing is written. */
 export class MarkRideDoneInputError extends Error {
@@ -98,14 +99,10 @@ function parseMarkDone(rideId: unknown, body: unknown): string {
  */
 export async function markOwnRideDone(
   transaction: TenantTransaction,
-  actorUserId: string,
+  actor: PhoneActor,
   rideId: string,
 ): Promise<Ride> {
-  const linked = await hideDatabaseError(
-    () => loadDriverLinkedToMember(transaction, actorUserId),
-    'Ride done failed',
-  )
-  const driver = linked.length === 1 ? linked[0] : undefined
+  const driver = await linkedPhoneDriver(transaction, actor, 'Ride done failed')
   // A member with no Driver record cannot mark a Ride done. The same 404 as a missing Ride.
   if (!driver)
     throw new RideNotFoundError()
@@ -128,7 +125,7 @@ export async function markOwnRideDone(
   if (!updated)
     throw new RideNotFinishableError()
 
-  await appendDone(transaction, actorUserId, updated.id, updated.driverId)
+  await appendDone(transaction, actor.userId, updated.id, updated.driverId)
   return updated
 }
 
@@ -199,7 +196,7 @@ async function closeHandedOffDone(
 export async function markRideDone(headers: Headers, rawRideId: unknown, rawBody: unknown): Promise<Ride> {
   return withOfficeWrite(headers, rawBody, body => parseMarkDone(rawRideId, body), async ({ actor, transaction }, rideId) => {
     if (actor.role === 'driver')
-      return markOwnRideDone(transaction, actor.userId, rideId)
+      return markOwnRideDone(transaction, actor, rideId)
     officeOnly(actor)
     return markRideDoneForOffice(transaction, actor.userId, rideId)
   })

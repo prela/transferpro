@@ -5,11 +5,11 @@ import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { composeWorkOrder, locationLabel, paymentMethodSchema, transferGroupRole } from '../../../../shared'
 import { getLogger, hideDatabaseError } from '../../../core/index'
-import { loadClient } from '../../clients'
-import { loadLocation } from '../../locations'
+import { loadClientNameForWorkOrder } from '../../clients'
+import { loadLocationForWorkOrder } from '../../locations'
 import { enqueueMailOutboxJob, MAIL_RETRY_DELAYS_MS, mailIdempotencyKey, markWorkOrderStale, noteWorkOrderAttempt, recordWorkOrder, workOrderIsCurrent } from '../../mail'
 import { ResendTransportError, withTenantFromSession } from '../../tenancy'
-import { loadVehicle } from '../../vehicles'
+import { loadVehicleForWorkOrder } from '../../vehicles'
 import { toPrice } from './transfers'
 import { readWorkOrderCurrentFacts } from './work-order-attempt'
 
@@ -109,10 +109,10 @@ export async function readAssignedWorkOrder(
   // One client, one statement at a time. Parallel reads on this
   // transaction trip the driver. The name is the only Client fact on the
   // work order. Contact persons and the Client note stay off it (ADR-0049).
-  const client = await loadClient(transaction, selected.clientId)
-  const pickup = await loadLocation(transaction, selected.startLocationId)
-  const dropOff = await loadLocation(transaction, selected.endLocationId)
-  const vehicle = await loadVehicle(transaction, selected.vehicleId)
+  const client = await loadClientNameForWorkOrder(transaction, selected.clientId)
+  const pickup = await loadLocationForWorkOrder(transaction, selected.startLocationId)
+  const dropOff = await loadLocationForWorkOrder(transaction, selected.endLocationId)
+  const vehicle = await loadVehicleForWorkOrder(transaction, selected.vehicleId)
   return {
     rideId,
     driverId: selected.driverId,

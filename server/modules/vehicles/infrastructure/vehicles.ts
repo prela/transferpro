@@ -1,12 +1,13 @@
 import type { SQL } from 'drizzle-orm'
 import type { CreateVehicle, Vehicle, VehicleField, VehiclePatch } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { seatCountSchema, VEHICLE_FIELDS, vehicleDateSchema, VehicleInputError, vehicleKindSchema, vehicleSchema } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
-import { officeOnly } from '../../tenancy'
+import { officeOnly, requireRole } from '../../tenancy'
 
 const vehicleRowSchema = z.object({
   id: z.uuid(),
@@ -214,9 +215,9 @@ export async function loadVehicles(
 /**
  * One Vehicle in this Tenant, archived or not.
  * A missing id and another Tenant's id are the same result.
- * The Driver upcoming read calls this through the Vehicles index so a Ride
- * still shows the plate after the Vehicle is archived. This read does not
- * apply the office role check: the caller already required a Driver.
+ * The Driver phone reads the plate through `loadVehiclePlateForDriver`.
+ * The work-order mail reads the description and the plate through
+ * `loadVehicleForWorkOrder`. This reader stays the office shape.
  */
 export async function loadVehicle(transaction: TenantTransaction, vehicleId: string): Promise<Vehicle> {
   const selected = vehicleRows.parse(await transaction.execute(sql`
@@ -228,6 +229,69 @@ export async function loadVehicle(transaction: TenantTransaction, vehicleId: str
   if (!row)
     throw new VehicleNotFoundError()
   return toVehicle(row)
+}
+
+const workOrderVehicleRows = z.object({
+  rows: z.array(z.object({
+    description: vehicleSchema.shape.description,
+    registrationPlate: vehicleSchema.shape.registrationPlate,
+  })),
+})
+
+const driverPlateRows = z.object({
+  rows: z.array(z.object({
+    registrationPlate: vehicleSchema.shape.registrationPlate,
+  })),
+})
+
+/** The description and plate the work-order mail names. */
+export interface WorkOrderVehicle {
+  readonly description: string | null
+  readonly registrationPlate: string
+}
+
+/** The plate on the Driver phone. An archived Vehicle still has one. */
+export interface DriverVehiclePlate {
+  readonly registrationPlate: string
+}
+
+/**
+ * The Vehicle the work-order mail names. The job has no actor, so this
+ * checks no role (ADR-0050). Dates, seats, and the kind stay unread. A
+ * missing id is the same not-found as `loadVehicle`.
+ */
+export async function loadVehicleForWorkOrder(transaction: TenantTransaction, vehicleId: string): Promise<WorkOrderVehicle> {
+  const selected = workOrderVehicleRows.parse(await transaction.execute(sql`
+    select description, registration_plate as "registrationPlate"
+    from app.vehicles
+    where id = ${vehicleId}
+  `))
+  const row = selected.rows[0]
+  if (!row)
+    throw new VehicleNotFoundError()
+  return { description: row.description, registrationPlate: row.registrationPlate }
+}
+
+/**
+ * The plate the Driver phone shows. An Admin, a Dispatcher, and any other
+ * role are refused before the query. An archived Vehicle still returns
+ * the plate the Ride was given.
+ */
+export async function loadVehiclePlateForDriver(
+  transaction: TenantTransaction,
+  actor: RoleActor,
+  vehicleId: string,
+): Promise<DriverVehiclePlate> {
+  requireRole(actor, ['driver'])
+  const selected = driverPlateRows.parse(await transaction.execute(sql`
+    select registration_plate as "registrationPlate"
+    from app.vehicles
+    where id = ${vehicleId}
+  `))
+  const row = selected.rows[0]
+  if (!row)
+    throw new VehicleNotFoundError()
+  return { registrationPlate: row.registrationPlate }
 }
 
 /**

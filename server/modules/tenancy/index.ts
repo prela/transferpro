@@ -23,6 +23,7 @@ export type { SetOperatingAreaInput, SuggestionBias } from './infrastructure/ope
 export { OperatingAreaError, parseOperatingAreaArgs } from './infrastructure/operating-area-args'
 export type { OperatingAreaCommand } from './infrastructure/operating-area-args'
 export { adminOnly, officeOnly, requireRole, TenantAccessError } from './infrastructure/require-role'
+export type { RoleActor } from './infrastructure/require-role'
 export { acceptMemberInvitation, assertExpectedTenant, changeMemberRole, chooseActiveTenant, closeTenantRuntime, handleAuthRequest, inviteMember, listMembers, listPendingInvitations, listTenantChoices, officeWriteClaim, platformActorFromSession, previewMemberInvitation, readAccountIdentity, readAuditLog, readInvitationEmails, readInvitationForMail, readSessionShell, readSignInEmail, readTenantSettings, readUserLocale, removeTenantMember, repairInvitationRequest, revokePendingInvitation, switchActiveTenant, TenantChangedError, updateTenantSettings, updateUserLocale, withOfficeWrite, withTenantFromSession } from './infrastructure/session'
 export type { OfficeWriteClaim } from './infrastructure/session'
 export type { InvitationForMail, InvitationMailPort } from './infrastructure/session'
