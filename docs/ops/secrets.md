@@ -1,6 +1,6 @@
 # Secrets
 
-Inventory of every secret, where it is kept, who changes it, and the steps after a leak. The leak runbook is the last section.
+Inventory of every secret, where it is kept, who changes it, and the steps after a leak. The leak runbook follows the inventory.
 
 Names only. No value, host, address, account id, bucket name, or proxy range is written here. Replacing an invoicing token is re-entry by an Admin (ADR-0051). There is no rotation tool.
 
@@ -33,11 +33,10 @@ Kept in that environment's hosting env. Local is the untracked env file. The own
 | `PLATFORM_DATABASE_URL` | Same as `DATABASE_URL`, for the platform role. |
 | `BETTER_AUTH_SECRET` | Set a new secret of at least 32 characters and redeploy. Sessions already issued stop working until the next sign-in. |
 | `RESEND_API_KEY` | Revoke the key at the mail provider, set the new key, and redeploy. |
-| `MAPS_API_KEY` | Delete the key at the maps provider. Create a new one limited to the Places API, set it, and redeploy. The server key does not leave the server. |
-| `MAPS_EMBED_KEY` | Delete the key at the maps provider. Create a new one limited to the Embed API and that environment's origin, set it, and redeploy. Do not write the origin here. |
+| `MAPS_API_KEY` | Delete the key at the maps provider. Create a new one limited to the Places API (New), set it, and redeploy. The server key does not leave the server (ADR-0052). |
+| `MAPS_EMBED_KEY` | Delete the key at the maps provider. Create a new one limited to the Maps Embed API and that environment's origin, set it, and redeploy. Do not write the origin here (ADR-0052). |
 | `INVOICING_SECRET_KEY` | Set a new key in each environment that has one, and redeploy. An Admin then re-enters every invoicing token. The old ciphertext cannot be read. There is no tool that rewrites the tokens (ADR-0051). |
 | `SENTRY_DSN` | Revoke the DSN at the error tracker, set the new one, and redeploy. The DSN embeds a key. |
-| `FLIGHT_STATUS_PAGE_URL` | Replace the address in the env and redeploy. Do not copy the address into a ticket, a log, or this page. |
 
 ### Migrate file
 
@@ -53,7 +52,7 @@ Kept in that environment's hosting env. Local is the untracked env file. The own
 
 ### Backup job
 
-Kept in the backup job's env file outside the repo. The owner changes each one.
+Kept in the backup job's env file outside the repo. The owner changes each one. That file also holds the object-store name and origin. Do not copy either into a ticket or this page.
 
 | Name | After a leak |
 | --- | --- |
@@ -61,8 +60,6 @@ Kept in the backup job's env file outside the repo. The owner changes each one.
 | `BACKUP_GPG_PASSPHRASE` | Set a new passphrase in the backup file and in the password manager. Objects already written stay sealed with the old passphrase. Keep the old passphrase until those objects expire (14 days) when they must still be restored. Later backups use the new passphrase. |
 | `AWS_ACCESS_KEY_ID` | Revoke the key pair at the object store. Put a new id and a new `AWS_SECRET_ACCESS_KEY` in the backup file. |
 | `AWS_SECRET_ACCESS_KEY` | Same as `AWS_ACCESS_KEY_ID`. |
-| `BACKUP_S3_BUCKET` | The name stays in the backup file. This page does not record it. Replace the key pair, and do not paste the name into a ticket or this page. |
-| `BACKUP_S3_ENDPOINT` | The origin stays in the backup file. This page does not record it. Replace the key pair, and do not paste the origin into a ticket or this page. |
 | `RESTORE_DATABASE_URL` | Change that role's password and replace the URL before the next restore. |
 | `RESTORE_APP_DATABASE_URL` | Same as `RESTORE_DATABASE_URL`, for the app role of the restore target. |
 
@@ -75,7 +72,7 @@ Kept in the backup job's env file outside the repo. The owner changes each one.
 
 ### Invoicing token
 
-| Secret | Kept | Who changes it | After a leak |
+| Name | Kept | Who changes it | After a leak |
 | --- | --- | --- | --- |
 | Invoicing token | Encrypted in the database, one per Tenant, under `INVOICING_SECRET_KEY`. The settings screen shows the last four characters. | An Admin, by re-entering it | Re-enter a new token. If `INVOICING_SECRET_KEY` also leaked, replace that key first, then re-enter every token. Do not put the token in a ticket, a log, or an audit entry (ADR-0051). |
 
@@ -90,3 +87,7 @@ Do this for the secret that leaked, then the extra step on its row.
 5. Confirm the process started, and that the boot log does not contain the value.
 
 The invoicing token skips the env replace. The Admin re-enters it, as the row says.
+
+## Weekly dependency updates
+
+`.github/dependabot.yml` opens one weekly pull request for npm and one for the CI actions. Each body still needs `Closes #N` and a completed checklist before it can merge. The text check runs on every pull request, and this page does not turn that check off.

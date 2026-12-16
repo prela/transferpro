@@ -86,12 +86,12 @@ Planned row 33b of #206 points at this heading.
 
 Run these checks on preview. Preview runs with `NODE_ENV` set to `production`.
 
-1. **Maps keys.** `MAPS_API_KEY` is limited to the Places API. `MAPS_EMBED_KEY` is limited to the Embed API and the preview origin. The server key does not leave the server (ADR-0031, ADR-0052). Do not write the origin, or either key, in a ticket.
+1. **Maps keys.** `MAPS_API_KEY` is limited to the Places API (New). `MAPS_EMBED_KEY` is limited to the Maps Embed API and the preview origin. The server key does not leave the server (ADR-0031, ADR-0052). Do not write the origin, or either key, in a ticket.
 2. **Shared rate-limit bucket.** After a sign-in, the preview logs do not contain `falling back to a single shared per-path bucket`. That is the auth library's warning that its limits are sharing one bucket (ADR-0072).
 3. **Security headers.** A page response includes each of these (ADR-0072):
    - `Strict-Transport-Security` is `max-age=31536000`, with no `includeSubDomains` and no `preload`.
    - `X-Content-Type-Options` is `nosniff`.
    - `Referrer-Policy` is `strict-origin-when-cross-origin`.
    - `Permissions-Policy` is `camera=(), microphone=(), geolocation=()`.
-   - `Content-Security-Policy` is present and contains `frame-ancestors 'none'`.
+   - `Content-Security-Policy` contains `default-src 'self'`, `script-src 'self' 'unsafe-inline'`, `style-src 'self' 'unsafe-inline'`, `img-src 'self' data:`, `connect-src 'self'` (and the error-tracker origin when a DSN is set), `frame-src` set to the map embed origin, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, and `worker-src 'self'`.
 4. **Session cookie.** After sign-in, the session cookie is `__Secure-better-auth.session_token`. It is `HttpOnly`, `Secure`, and `SameSite=Lax`.
