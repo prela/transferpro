@@ -1,6 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import type { RosterAssignment, SetRoster } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { isCalendarDate, RosterInputError } from '../../../../shared'
@@ -181,9 +182,10 @@ export async function loadRosterDay(transaction: TenantTransaction, rosterDate: 
 export async function setRosterVehicle(
   transaction: TenantTransaction,
   actorUserId: string,
+  actor: RoleActor,
   input: SetRoster,
 ): Promise<RosterAssignment | null> {
-  const driver = await driverPresence(transaction, input.driverId)
+  const driver = await driverPresence(transaction, actor, input.driverId)
   if (driver === 'missing')
     throw new RosterNotFoundError()
 
@@ -198,7 +200,7 @@ export async function setRosterVehicle(
   if (driver === 'archived')
     throw new RosterDriverArchivedError()
 
-  const presence = await vehiclePresence(transaction, input.vehicleId)
+  const presence = await vehiclePresence(transaction, actor, input.vehicleId)
   if (presence === 'missing')
     throw new RosterNotFoundError()
   if (presence === 'archived')

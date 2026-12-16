@@ -60,8 +60,8 @@ async function loadRideExport(
   ))
   const clients = new Map((await loadClients(transaction, actor)).map(client => [client.id, client.name]))
   const places = new Map((await loadLocations(transaction, actor, true)).map(place => [place.id, locationLabel(place)]))
-  const drivers = new Map((await loadDrivers(transaction, true)).map(driver => [driver.id, driver.name]))
-  const vehicles = new Map((await loadVehicles(transaction, true)).map(vehicle => [vehicle.id, vehicle.registrationPlate]))
+  const drivers = new Map((await loadDrivers(transaction, actor, true)).map(driver => [driver.id, driver.name]))
+  const vehicles = new Map((await loadVehicles(transaction, actor, true)).map(vehicle => [vehicle.id, vehicle.registrationPlate]))
   return selected.rows.map((row) => {
     const pickup = places.get(row.startLocationId)
     const dropOff = places.get(row.endLocationId)

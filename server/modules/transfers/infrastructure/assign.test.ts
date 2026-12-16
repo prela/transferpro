@@ -11,6 +11,7 @@ import { assignUnassignedRide, RideDriverArchivedError, RideNotFoundError, RideN
 import { StaleSaveError } from './transfer-version'
 
 const actorUserId = '7c2f1d4b-3333-4333-8333-333333333333'
+const office = { role: 'dispatcher' }
 const rideId = 'e1e1e1e1-2222-4222-8222-222222222222'
 const transferId = 'd1d1d1d1-1111-4111-8111-111111111111'
 const driverId = 'b1b1b1b1-1111-4111-8111-111111111111'
@@ -180,7 +181,7 @@ function logLine(error: unknown): string {
 
 it('assigns only from unassigned, copies must-accept, and names fields not a plate or a phone', async () => {
   const { transaction, queries } = fakeTransaction({ driverMustAccept: true })
-  await expect(assignUnassignedRide(transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 })).resolves.toEqual({
+  await expect(assignUnassignedRide(transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 })).resolves.toEqual({
     ride: {
       id: rideId,
       transferId,
@@ -217,7 +218,7 @@ it('assigns only from unassigned, copies must-accept, and names fields not a pla
 
 it('copies false when that is the Driver setting at the call', async () => {
   const { transaction, queries } = fakeTransaction({ driverMustAccept: false })
-  await expect(assignUnassignedRide(transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 })).resolves.toMatchObject({
+  await expect(assignUnassignedRide(transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 })).resolves.toMatchObject({
     ride: { mustAccept: false },
     relocationWarnings: [],
   })
@@ -226,59 +227,59 @@ it('copies false when that is the Driver setting at the call', async () => {
 
 it('refuses a Ride that is not unassigned, and writes no transition and no audit entry', async () => {
   const { transaction, queries } = fakeTransaction({ rideState: 'assigned' })
-  await expect(assignUnassignedRide(transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideNotUnassignedError)
+  await expect(assignUnassignedRide(transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideNotUnassignedError)
   expect(wroteAssignment(queries)).toBe(false)
 })
 
 it('refuses a missing Ride before it loads a Driver', async () => {
   const { transaction, queries } = fakeTransaction({ rideState: 'missing' })
-  await expect(assignUnassignedRide(transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideNotFoundError)
+  await expect(assignUnassignedRide(transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideNotFoundError)
   expect(queries.some(query => query.sql.includes('from app.drivers'))).toBe(false)
   expect(wroteAssignment(queries)).toBe(false)
 })
 
 it('refuses a Driver that is not in this Tenant, and writes nothing', async () => {
   const { transaction, queries } = fakeTransaction({ driverMustAccept: 'missing' })
-  await expect(assignUnassignedRide(transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideNotFoundError)
+  await expect(assignUnassignedRide(transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideNotFoundError)
   expect(wroteAssignment(queries)).toBe(false)
 })
 
 it('refuses an archived Driver, and writes nothing', async () => {
   const { transaction, queries } = fakeTransaction({ driverArchived: true })
-  await expect(assignUnassignedRide(transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideDriverArchivedError)
+  await expect(assignUnassignedRide(transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideDriverArchivedError)
   expect(queries.some(query => query.sql.includes('update app.rides'))).toBe(false)
 })
 
 it('refuses an archived Vehicle, and writes nothing', async () => {
   const { transaction, queries } = fakeTransaction({ vehicle: 'archived' })
-  await expect(assignUnassignedRide(transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideVehicleArchivedError)
+  await expect(assignUnassignedRide(transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideVehicleArchivedError)
   expect(wroteAssignment(queries)).toBe(false)
 })
 
 it('refuses a Vehicle that is not in this Tenant, and writes nothing', async () => {
   const { transaction, queries } = fakeTransaction({ vehicle: 'missing' })
-  await expect(assignUnassignedRide(transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideNotFoundError)
+  await expect(assignUnassignedRide(transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideNotFoundError)
   expect(wroteAssignment(queries)).toBe(false)
 })
 
 it('replaces a database failure so the log line does not keep the bound ids', async () => {
   const leaked = `duplicate ${driverId} ${vehicleId} ${rideId}`
   const update = fakeTransaction({ fail: { sql: 'update app.rides', message: leaked } })
-  const updateError = await assignUnassignedRide(update.transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 }).catch(caught => caught)
+  const updateError = await assignUnassignedRide(update.transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 }).catch(caught => caught)
   expect(updateError).toMatchObject({ message: 'Ride assignment failed' })
   expect(String(updateError)).not.toContain(driverId)
   expect(logLine(updateError)).not.toContain(vehicleId)
   expect(update.queries.some(query => query.sql.includes('audit.append_entry'))).toBe(false)
 
   const driver = fakeTransaction({ fail: { sql: 'from app.drivers', message: leaked } })
-  const driverError = await assignUnassignedRide(driver.transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 }).catch(caught => caught)
+  const driverError = await assignUnassignedRide(driver.transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 }).catch(caught => caught)
   expect(driverError).toMatchObject({ message: 'Driver read failed' })
   expect(String(driverError)).not.toContain(driverId)
   expect(logLine(driverError)).not.toContain(rideId)
   expect(wroteAssignment(driver.queries)).toBe(false)
 
   const vehicle = fakeTransaction({ fail: { sql: 'from app.vehicles', message: leaked } })
-  const vehicleError = await assignUnassignedRide(vehicle.transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 }).catch(caught => caught)
+  const vehicleError = await assignUnassignedRide(vehicle.transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 }).catch(caught => caught)
   expect(vehicleError).toMatchObject({ message: 'Vehicle read failed' })
   expect(String(vehicleError)).not.toContain(vehicleId)
   expect(logLine(vehicleError)).not.toContain(driverId)
@@ -291,7 +292,7 @@ it('replaces a pre-fill read failure so the log line does not keep the ride id',
     pickupAt: new Date('2026-10-05T21:59:00.000Z'),
     fail: { sql: 'pickup_at', message: leaked },
   })
-  const error = await suggestRosterVehicle(transaction, rideId, driverId).catch(caught => caught)
+  const error = await suggestRosterVehicle(transaction, office, rideId, driverId).catch(caught => caught)
   expect(error).toMatchObject({ message: 'Ride read failed' })
   expect(String(error)).not.toContain(rideId)
   expect(logLine(error)).not.toContain(rideId)
@@ -302,13 +303,13 @@ it('replaces a pre-fill catalog failure so the log line does not keep the bound 
   const pickupAt = new Date('2026-10-05T21:59:00.000Z')
 
   const driver = fakeTransaction({ pickupAt, fail: { sql: 'from app.drivers', message: leaked } })
-  const driverError = await suggestRosterVehicle(driver.transaction, rideId, driverId).catch(caught => caught)
+  const driverError = await suggestRosterVehicle(driver.transaction, office, rideId, driverId).catch(caught => caught)
   expect(driverError).toMatchObject({ message: 'Ride read failed' })
   expect(String(driverError)).not.toContain(driverId)
   expect(logLine(driverError)).not.toContain(driverId)
 
   const roster = fakeTransaction({ pickupAt, fail: { sql: 'from app.roster', message: leaked } })
-  const rosterError = await suggestRosterVehicle(roster.transaction, rideId, driverId).catch(caught => caught)
+  const rosterError = await suggestRosterVehicle(roster.transaction, office, rideId, driverId).catch(caught => caught)
   expect(rosterError).toMatchObject({ message: 'Ride read failed' })
   expect(String(rosterError)).not.toContain(driverId)
   expect(logLine(rosterError)).not.toContain(rideId)
@@ -319,7 +320,7 @@ it('replaces a pre-fill catalog failure so the log line does not keep the bound 
     rosterVehicle: 'active',
     fail: { sql: 'from app.vehicles', message: leaked },
   })
-  const vehicleError = await suggestRosterVehicle(vehicle.transaction, rideId, driverId).catch(caught => caught)
+  const vehicleError = await suggestRosterVehicle(vehicle.transaction, office, rideId, driverId).catch(caught => caught)
   expect(vehicleError).toMatchObject({ message: 'Ride read failed' })
   expect(String(vehicleError)).not.toContain(vehicleId)
   expect(logLine(vehicleError)).not.toContain(vehicleId)
@@ -328,13 +329,13 @@ it('replaces a pre-fill catalog failure so the log line does not keep the bound 
 it('keeps a missing-settings error by type, and wraps a generic error with the same message', async () => {
   const pickupAt = new Date('2026-10-05T21:59:00.000Z')
   const missing = fakeTransaction({ pickupAt, missingSettings: true })
-  await expect(suggestRosterVehicle(missing.transaction, rideId, driverId)).rejects.toBeInstanceOf(TenantSettingsMissingError)
+  await expect(suggestRosterVehicle(missing.transaction, office, rideId, driverId)).rejects.toBeInstanceOf(TenantSettingsMissingError)
 
   const sameWords = fakeTransaction({
     pickupAt,
     fail: { sql: 'from app.tenant_settings', message: 'Tenant settings are missing.' },
   })
-  const wrapped = await suggestRosterVehicle(sameWords.transaction, rideId, driverId).catch(caught => caught)
+  const wrapped = await suggestRosterVehicle(sameWords.transaction, office, rideId, driverId).catch(caught => caught)
   expect(wrapped).toMatchObject({ message: 'Ride read failed' })
   expect(wrapped).not.toBeInstanceOf(TenantSettingsMissingError)
 })
@@ -355,12 +356,12 @@ it('keeps a roster input error from the pre-fill', async () => {
       throw new RosterInputError()
     return { rows: [] }
   })
-  await expect(suggestRosterVehicle(transaction, rideId, driverId)).rejects.toBeInstanceOf(RosterInputError)
+  await expect(suggestRosterVehicle(transaction, office, rideId, driverId)).rejects.toBeInstanceOf(RosterInputError)
 })
 
 it('treats a lost update as a conflict and appends nothing', async () => {
   const { transaction, queries } = fakeTransaction({ updateWins: false })
-  await expect(assignUnassignedRide(transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideNotUnassignedError)
+  await expect(assignUnassignedRide(transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideNotUnassignedError)
   expect(queries.some(query => query.sql.includes('audit.append_entry'))).toBe(false)
 })
 
@@ -370,7 +371,7 @@ it('suggests the roster Vehicle for the pickup local day, and skips an archived 
     rosterVehicleId: vehicleId,
     rosterVehicle: 'active',
   })
-  await expect(suggestRosterVehicle(beforeMidnight.transaction, rideId, driverId)).resolves.toEqual({ vehicleId })
+  await expect(suggestRosterVehicle(beforeMidnight.transaction, office, rideId, driverId)).resolves.toEqual({ vehicleId })
   expect(beforeMidnight.queries.find(query => query.sql.includes('from app.roster'))?.params).toEqual([driverId, '2026-10-05'])
   // The pre-fill does not take the assign share locks. It does not write a Ride.
   expect(beforeMidnight.queries.find(query => query.sql.includes('from app.drivers'))?.sql).not.toContain('for share')
@@ -381,7 +382,7 @@ it('suggests the roster Vehicle for the pickup local day, and skips an archived 
     rosterVehicleId: otherVehicleId,
     rosterVehicle: 'active',
   })
-  await expect(suggestRosterVehicle(afterMidnight.transaction, rideId, driverId)).resolves.toEqual({ vehicleId: otherVehicleId })
+  await expect(suggestRosterVehicle(afterMidnight.transaction, office, rideId, driverId)).resolves.toEqual({ vehicleId: otherVehicleId })
   expect(afterMidnight.queries.find(query => query.sql.includes('from app.roster'))?.params).toEqual([driverId, '2026-10-06'])
 
   const archived = fakeTransaction({
@@ -389,24 +390,24 @@ it('suggests the roster Vehicle for the pickup local day, and skips an archived 
     rosterVehicleId: vehicleId,
     rosterVehicle: 'archived',
   })
-  await expect(suggestRosterVehicle(archived.transaction, rideId, driverId)).resolves.toEqual({ vehicleId: null })
+  await expect(suggestRosterVehicle(archived.transaction, office, rideId, driverId)).resolves.toEqual({ vehicleId: null })
   expect(archived.queries.some(query => query.sql.includes('update app.rides'))).toBe(false)
 
   const empty = fakeTransaction({
     pickupAt: new Date('2026-10-05T21:59:00.000Z'),
     rosterVehicleId: null,
   })
-  await expect(suggestRosterVehicle(empty.transaction, rideId, driverId)).resolves.toEqual({ vehicleId: null })
+  await expect(suggestRosterVehicle(empty.transaction, office, rideId, driverId)).resolves.toEqual({ vehicleId: null })
   expect(empty.queries.some(query => query.sql.includes('from app.vehicles'))).toBe(false)
 })
 
 it('refuses a pre-fill when the Ride or the Driver is not in this Tenant', async () => {
   const missingRide = fakeTransaction({})
-  await expect(suggestRosterVehicle(missingRide.transaction, rideId, driverId)).rejects.toBeInstanceOf(RideNotFoundError)
+  await expect(suggestRosterVehicle(missingRide.transaction, office, rideId, driverId)).rejects.toBeInstanceOf(RideNotFoundError)
   expect(missingRide.queries.some(query => query.sql.includes('from app.roster'))).toBe(false)
 
   const missingDriver = fakeTransaction({ pickupAt: new Date('2026-10-05T21:59:00.000Z'), driverMustAccept: 'missing' })
-  await expect(suggestRosterVehicle(missingDriver.transaction, rideId, driverId)).rejects.toBeInstanceOf(RideNotFoundError)
+  await expect(suggestRosterVehicle(missingDriver.transaction, office, rideId, driverId)).rejects.toBeInstanceOf(RideNotFoundError)
   expect(missingDriver.queries.some(query => query.sql.includes('from app.roster'))).toBe(false)
 })
 
@@ -422,7 +423,7 @@ it('refuses an assign that truly overlaps the same Driver, and writes nothing', 
       landingAt: null,
     }],
   })
-  await expect(assignUnassignedRide(transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideOverlapError)
+  await expect(assignUnassignedRide(transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideOverlapError)
   expect(wroteAssignment(queries)).toBe(false)
   const occupying = queries.find(query => isOccupationRead(query.sql))
   expect(occupying?.sql).toContain('\'assigned\'')
@@ -442,7 +443,7 @@ it('assigns when the overlap is confirmed, and still writes the work-order path\
       landingAt: null,
     }],
   })
-  await expect(assignUnassignedRide(transaction, actorUserId, {
+  await expect(assignUnassignedRide(transaction, actorUserId, office, {
     rideId,
     driverId,
     vehicleId,
@@ -465,7 +466,7 @@ it('assigns through a tight gap and reports the warning', async () => {
       landingAt: null,
     }],
   })
-  await expect(assignUnassignedRide(transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 })).resolves.toEqual({
+  await expect(assignUnassignedRide(transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 })).resolves.toEqual({
     ride: {
       id: rideId,
       transferId,
@@ -490,13 +491,13 @@ it('treats a landing that stretches the window as a true overlap', async () => {
       landingAt: null,
     }],
   })
-  await expect(assignUnassignedRide(transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideOverlapError)
+  await expect(assignUnassignedRide(transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideOverlapError)
   expect(wroteAssignment(queries)).toBe(false)
 })
 
 it('refuses a stale version before it writes the ride or an audit entry', async () => {
   const { transaction, queries } = fakeTransaction({ version: 2 })
-  await expect(assignUnassignedRide(transaction, actorUserId, {
+  await expect(assignUnassignedRide(transaction, actorUserId, office, {
     rideId,
     driverId,
     vehicleId,
@@ -508,7 +509,7 @@ it('refuses a stale version before it writes the ride or an audit entry', async 
 
 it('takes the Tenant capacity lock after the Ride lock and before the Driver, the Vehicle, and the occupation reads', async () => {
   const { transaction, queries } = fakeTransaction({})
-  await assignUnassignedRide(transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 })
+  await assignUnassignedRide(transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 })
   const position = (match: (text: string) => boolean) => queries.findIndex(query => match(query.sql))
   const lock = position(isCapacityLock)
   expect(queries.filter(query => isCapacityLock(query.sql))).toHaveLength(1)
@@ -532,7 +533,7 @@ it('refuses a missing Ride, a stale version, and a Ride that is not unassigned b
   ]
   for (const [script, refusal] of refusals) {
     const { transaction, queries } = fakeTransaction(script)
-    await expect(assignUnassignedRide(transaction, actorUserId, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(refusal)
+    await expect(assignUnassignedRide(transaction, actorUserId, office, { rideId, driverId, vehicleId, version: 0 })).rejects.toBeInstanceOf(refusal)
     expect(queries.some(query => isCapacityLock(query.sql))).toBe(false)
   }
 })

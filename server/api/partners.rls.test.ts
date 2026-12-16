@@ -1,13 +1,11 @@
 import type { TenantRole } from '../../shared'
 import { loadEnvFile } from 'node:process'
 import { hashPassword } from 'better-auth/crypto'
-import { drizzle } from 'drizzle-orm/node-postgres'
 import { createApp, toWebHandler } from 'h3'
 import pg from 'pg'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { openTenantSession } from '../core/index'
 import { loadActivePartnerIds, partnerIsActive } from '../modules/partners'
-import { closeTenantRuntime, createTenant, handleAuthRequest } from '../modules/tenancy'
+import { closeTenantRuntime, createTenant, handleAuthRequest, withTenantFromSession } from '../modules/tenancy'
 import getPartners from './partners.get'
 import postPartner from './partners.post'
 import patchPartner from './partners/[id].patch'
@@ -38,8 +36,6 @@ const email = 'office-379@mora.example'
 const note = 'Call the desk 379'
 const authPool = new pg.Pool({ connectionString: authDatabaseUrl })
 const ownerPool = new pg.Pool({ connectionString: migrateDatabaseUrl })
-const appPool = new pg.Pool({ connectionString: required('DATABASE_URL') })
-const appDb = drizzle(appPool)
 const authUrl = required('BETTER_AUTH_URL')
 
 const app = createApp()
@@ -93,7 +89,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await closeTenantRuntime()
-  await appPool.end()
   await authPool.end()
   await ownerPool.end()
 })
@@ -326,8 +321,8 @@ it('a dispatcher and an admin can add, correct, list, archive, and restore a Par
 })
 
 it('another Tenant cannot read or change these Partners, and an active id is only this Tenant\'s', async () => {
-  const firmA = await tenant('hpt-iso-a', 'Ana Admin')
-  const firmB = await tenant('hpt-iso-b', 'Boris Admin')
+  await tenant('hpt-iso-a', 'Ana Admin')
+  await tenant('hpt-iso-b', 'Boris Admin')
   const adminA = await signIn('hpt-iso-a-admin@example.test')
   const adminB = await signIn('hpt-iso-b-admin@example.test')
 
@@ -348,25 +343,19 @@ it('another Tenant cannot read or change these Partners, and an active id is onl
     partners: [expect.objectContaining({ id: row.id, name: 'Mora Transfer', phone })],
   })
 
-  await appDb.transaction(async (transaction) => {
-    await openTenantSession(transaction, { tenantId: firmA.tenantId }, async () => {
-      expect(await loadActivePartnerIds(transaction)).toEqual([row.id])
-      expect(await partnerIsActive(transaction, row.id)).toBe(true)
-      expect(await partnerIsActive(transaction, otherRow.id)).toBe(false)
-    })
+  await withTenantFromSession(adminA, async ({ actor, transaction }) => {
+    expect(await loadActivePartnerIds(transaction, actor)).toEqual([row.id])
+    expect(await partnerIsActive(transaction, actor, row.id)).toBe(true)
+    expect(await partnerIsActive(transaction, actor, otherRow.id)).toBe(false)
   })
-  await appDb.transaction(async (transaction) => {
-    await openTenantSession(transaction, { tenantId: firmB.tenantId }, async () => {
-      expect(await loadActivePartnerIds(transaction)).toEqual([otherRow.id])
-      expect(await partnerIsActive(transaction, row.id)).toBe(false)
-    })
+  await withTenantFromSession(adminB, async ({ actor, transaction }) => {
+    expect(await loadActivePartnerIds(transaction, actor)).toEqual([otherRow.id])
+    expect(await partnerIsActive(transaction, actor, row.id)).toBe(false)
   })
 
   await call('POST', `/api/partners/${row.id}/archive`, adminA)
-  await appDb.transaction(async (transaction) => {
-    await openTenantSession(transaction, { tenantId: firmA.tenantId }, async () => {
-      expect(await loadActivePartnerIds(transaction)).toEqual([])
-      expect(await partnerIsActive(transaction, row.id)).toBe(false)
-    })
+  await withTenantFromSession(adminA, async ({ actor, transaction }) => {
+    expect(await loadActivePartnerIds(transaction, actor)).toEqual([])
+    expect(await partnerIsActive(transaction, actor, row.id)).toBe(false)
   })
 })

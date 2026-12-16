@@ -12,6 +12,7 @@ import { StaleSaveError } from './transfer-version'
 vi.mock('./ride-occupation', { spy: true })
 
 const actorUserId = '7c2f1d4b-3333-4333-8333-333333333333'
+const office = { role: 'dispatcher' }
 const rideId = 'e1e1e1e1-2222-4222-8222-222222222222'
 const transferId = 'd1d1d1d1-1111-4111-8111-111111111111'
 const driverId = 'b1b1b1b1-1111-4111-8111-111111111111'
@@ -172,7 +173,7 @@ function wrote(queries: Array<{ sql: string }>): boolean {
 
 it('changes only the Vehicle on an assigned Ride and keeps the state and the copied flag', async () => {
   const { transaction, queries } = fakeTransaction({ state: 'assigned', mustAccept: true })
-  await expect(changeRideVehicle(transaction, actorUserId, { rideId, vehicleId: otherVehicleId, version: 0 })).resolves.toEqual({
+  await expect(changeRideVehicle(transaction, actorUserId, office, { rideId, vehicleId: otherVehicleId, version: 0 })).resolves.toEqual({
     ride: {
       id: rideId,
       transferId,
@@ -204,7 +205,7 @@ it('changes only the Vehicle on an assigned Ride and keeps the state and the cop
 
 it('changes only the Vehicle on an accepted Ride and leaves it accepted', async () => {
   const { transaction, queries } = fakeTransaction({ state: 'accepted', mustAccept: true })
-  await expect(changeRideVehicle(transaction, actorUserId, { rideId, vehicleId: otherVehicleId, version: 0 })).resolves.toMatchObject({
+  await expect(changeRideVehicle(transaction, actorUserId, office, { rideId, vehicleId: otherVehicleId, version: 0 })).resolves.toMatchObject({
     ride: {
       state: 'accepted',
       driverId,
@@ -218,28 +219,28 @@ it('changes only the Vehicle on an accepted Ride and leaves it accepted', async 
 
 it('refuses the same Vehicle, and writes no transition', async () => {
   const { transaction, queries } = fakeTransaction({})
-  await expect(changeRideVehicle(transaction, actorUserId, { rideId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideVehicleUnchangedError)
+  await expect(changeRideVehicle(transaction, actorUserId, office, { rideId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideVehicleUnchangedError)
   expect(wrote(queries)).toBe(false)
 })
 
 it('refuses a vehicle change when the Ride is not assigned or accepted, and writes nothing', async () => {
   for (const state of ['unassigned', 'done', 'no-show', 'cancelled'] as const) {
     const { transaction, queries } = fakeTransaction({ state, driverId: null, vehicleId: null, mustAccept: null })
-    await expect(changeRideVehicle(transaction, actorUserId, { rideId, vehicleId: otherVehicleId, version: 0 })).rejects.toBeInstanceOf(RideNotOpenError)
+    await expect(changeRideVehicle(transaction, actorUserId, office, { rideId, vehicleId: otherVehicleId, version: 0 })).rejects.toBeInstanceOf(RideNotOpenError)
     expect(wrote(queries)).toBe(false)
   }
 })
 
 it('refuses a missing Ride before it loads a Vehicle', async () => {
   const { transaction, queries } = fakeTransaction({ state: 'missing' })
-  await expect(changeRideVehicle(transaction, actorUserId, { rideId, vehicleId: otherVehicleId, version: 0 })).rejects.toBeInstanceOf(RideNotFoundError)
+  await expect(changeRideVehicle(transaction, actorUserId, office, { rideId, vehicleId: otherVehicleId, version: 0 })).rejects.toBeInstanceOf(RideNotFoundError)
   expect(queries.some(query => query.sql.includes('from app.vehicles'))).toBe(false)
   expect(wrote(queries)).toBe(false)
 })
 
 it('refuses an archived Vehicle on a vehicle change, and writes nothing', async () => {
   const { transaction, queries } = fakeTransaction({ vehicle: 'archived' })
-  await expect(changeRideVehicle(transaction, actorUserId, { rideId, vehicleId: otherVehicleId, version: 0 })).rejects.toBeInstanceOf(RideVehicleArchivedError)
+  await expect(changeRideVehicle(transaction, actorUserId, office, { rideId, vehicleId: otherVehicleId, version: 0 })).rejects.toBeInstanceOf(RideVehicleArchivedError)
   expect(wrote(queries)).toBe(false)
 })
 
@@ -283,7 +284,7 @@ it('refuses a clear when the Ride is not assigned or accepted, and writes nothin
 
 it('reassigns an accepted Ride to another Driver, copies that Driver\'s flag, and moves it to assigned', async () => {
   const { transaction, queries } = fakeTransaction({ state: 'accepted', mustAccept: true, nextMustAccept: false })
-  await expect(reassignAssignedRide(transaction, actorUserId, {
+  await expect(reassignAssignedRide(transaction, actorUserId, office, {
     rideId,
     version: 0,
     driverId: otherDriverId,
@@ -320,7 +321,7 @@ it('reassigns an accepted Ride to another Driver, copies that Driver\'s flag, an
 
 it('copies true when that is the new Driver\'s setting, including from assigned', async () => {
   const { transaction } = fakeTransaction({ state: 'assigned', mustAccept: false, nextMustAccept: true })
-  await expect(reassignAssignedRide(transaction, actorUserId, {
+  await expect(reassignAssignedRide(transaction, actorUserId, office, {
     rideId,
     version: 0,
     driverId: otherDriverId,
@@ -330,7 +331,7 @@ it('copies true when that is the new Driver\'s setting, including from assigned'
 
 it('refuses a reassignment to an archived Driver, and writes nothing', async () => {
   const { transaction, queries } = fakeTransaction({ state: 'assigned', driverArchived: true })
-  await expect(reassignAssignedRide(transaction, actorUserId, {
+  await expect(reassignAssignedRide(transaction, actorUserId, office, {
     rideId,
     version: 0,
     driverId: otherDriverId,
@@ -341,7 +342,7 @@ it('refuses a reassignment to an archived Driver, and writes nothing', async () 
 
 it('refuses a reassignment to the same Driver, and writes nothing', async () => {
   const { transaction, queries } = fakeTransaction({})
-  await expect(reassignAssignedRide(transaction, actorUserId, {
+  await expect(reassignAssignedRide(transaction, actorUserId, office, {
     rideId,
     version: 0,
     driverId,
@@ -353,7 +354,7 @@ it('refuses a reassignment to the same Driver, and writes nothing', async () => 
 
 it('refuses a reassignment when the new Driver is not in this Tenant, and writes nothing', async () => {
   const { transaction, queries } = fakeTransaction({ nextMustAccept: 'missing' })
-  await expect(reassignAssignedRide(transaction, actorUserId, {
+  await expect(reassignAssignedRide(transaction, actorUserId, office, {
     rideId,
     version: 0,
     driverId: otherDriverId,
@@ -364,7 +365,7 @@ it('refuses a reassignment when the new Driver is not in this Tenant, and writes
 
 it('refuses a reassignment when the Ride is not open, and writes nothing', async () => {
   const { transaction, queries } = fakeTransaction({ state: 'unassigned', driverId: null, vehicleId: null, mustAccept: null })
-  await expect(reassignAssignedRide(transaction, actorUserId, {
+  await expect(reassignAssignedRide(transaction, actorUserId, office, {
     rideId,
     version: 0,
     driverId: otherDriverId,
@@ -386,15 +387,15 @@ it('does not check the schedule when a Ride is cleared', async () => {
 it('reads the occupation of the Driver and the Vehicle a vehicle change keeps or writes', async () => {
   vi.mocked(readOccupyingRides).mockClear()
   const { transaction } = fakeTransaction({})
-  await changeRideVehicle(transaction, actorUserId, { rideId, vehicleId: otherVehicleId, version: 0 })
+  await changeRideVehicle(transaction, actorUserId, office, { rideId, vehicleId: otherVehicleId, version: 0 })
   expect(readOccupyingRides).toHaveBeenCalledExactlyOnceWith(transaction, { rideId, driverId, vehicleId: otherVehicleId })
 })
 
 it('takes the Tenant capacity lock on a vehicle change and a reassignment, after the Ride lock and before any other read', async () => {
   const changed = fakeTransaction({})
-  await changeRideVehicle(changed.transaction, actorUserId, { rideId, vehicleId: otherVehicleId, version: 0 })
+  await changeRideVehicle(changed.transaction, actorUserId, office, { rideId, vehicleId: otherVehicleId, version: 0 })
   const moved = fakeTransaction({ nextMustAccept: false })
-  await reassignAssignedRide(moved.transaction, actorUserId, { rideId, version: 0, driverId: otherDriverId, vehicleId: otherVehicleId })
+  await reassignAssignedRide(moved.transaction, actorUserId, office, { rideId, version: 0, driverId: otherDriverId, vehicleId: otherVehicleId })
   for (const { queries } of [changed, moved]) {
     const position = (match: (text: string) => boolean) => queries.findIndex(query => match(query.sql))
     const lock = position(isCapacityLock)
@@ -412,13 +413,13 @@ it('takes no Tenant lock on a clear, or on a refusal that needs no other row', a
   const cleared = fakeTransaction({ state: 'assigned' })
   await clearAssignedRide(cleared.transaction, actorUserId, rideId, 0)
   const sameVehicle = fakeTransaction({})
-  await expect(changeRideVehicle(sameVehicle.transaction, actorUserId, { rideId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideVehicleUnchangedError)
+  await expect(changeRideVehicle(sameVehicle.transaction, actorUserId, office, { rideId, vehicleId, version: 0 })).rejects.toBeInstanceOf(RideVehicleUnchangedError)
   const sameDriver = fakeTransaction({})
-  await expect(reassignAssignedRide(sameDriver.transaction, actorUserId, { rideId, version: 0, driverId, vehicleId: otherVehicleId })).rejects.toBeInstanceOf(RideSameDriverError)
+  await expect(reassignAssignedRide(sameDriver.transaction, actorUserId, office, { rideId, version: 0, driverId, vehicleId: otherVehicleId })).rejects.toBeInstanceOf(RideSameDriverError)
   const stale = fakeTransaction({ version: 2 })
-  await expect(changeRideVehicle(stale.transaction, actorUserId, { rideId, vehicleId: otherVehicleId, version: 0 })).rejects.toBeInstanceOf(StaleSaveError)
+  await expect(changeRideVehicle(stale.transaction, actorUserId, office, { rideId, vehicleId: otherVehicleId, version: 0 })).rejects.toBeInstanceOf(StaleSaveError)
   const notOpen = fakeTransaction({ state: 'done', driverId: null, vehicleId: null, mustAccept: null })
-  await expect(reassignAssignedRide(notOpen.transaction, actorUserId, { rideId, version: 0, driverId: otherDriverId, vehicleId: otherVehicleId })).rejects.toBeInstanceOf(RideNotOpenError)
+  await expect(reassignAssignedRide(notOpen.transaction, actorUserId, office, { rideId, version: 0, driverId: otherDriverId, vehicleId: otherVehicleId })).rejects.toBeInstanceOf(RideNotOpenError)
   for (const { queries } of [cleared, sameVehicle, sameDriver, stale, notOpen])
     expect(queries.some(query => isCapacityLock(query.sql))).toBe(false)
 })
@@ -433,7 +434,7 @@ it('refuses a vehicle change that overlaps the same Vehicle, and writes nothing'
       landingAt: null,
     }],
   })
-  await expect(changeRideVehicle(transaction, actorUserId, { rideId, vehicleId: otherVehicleId, version: 0 })).rejects.toBeInstanceOf(RideOverlapError)
+  await expect(changeRideVehicle(transaction, actorUserId, office, { rideId, vehicleId: otherVehicleId, version: 0 })).rejects.toBeInstanceOf(RideOverlapError)
   expect(wrote(queries)).toBe(false)
 })
 
@@ -447,7 +448,7 @@ it('changes the Vehicle when that overlap is confirmed', async () => {
       landingAt: null,
     }],
   })
-  await expect(changeRideVehicle(transaction, actorUserId, {
+  await expect(changeRideVehicle(transaction, actorUserId, office, {
     rideId,
     version: 0,
     vehicleId: otherVehicleId,
@@ -467,7 +468,7 @@ it('refuses a reassignment that overlaps the new Driver, and writes nothing', as
       landingAt: null,
     }],
   })
-  await expect(reassignAssignedRide(transaction, actorUserId, {
+  await expect(reassignAssignedRide(transaction, actorUserId, office, {
     rideId,
     version: 0,
     driverId: otherDriverId,
@@ -487,7 +488,7 @@ it('reassigns when that overlap is confirmed', async () => {
       landingAt: null,
     }],
   })
-  await expect(reassignAssignedRide(transaction, actorUserId, {
+  await expect(reassignAssignedRide(transaction, actorUserId, office, {
     rideId,
     version: 0,
     driverId: otherDriverId,
@@ -502,7 +503,7 @@ it('reassigns when that overlap is confirmed', async () => {
 
 it('refuses a stale vehicle change, including one that would change nothing, before it writes', async () => {
   const same = fakeTransaction({ version: 4 })
-  await expect(changeRideVehicle(same.transaction, actorUserId, {
+  await expect(changeRideVehicle(same.transaction, actorUserId, office, {
     rideId,
     vehicleId,
     version: 1,
@@ -511,7 +512,7 @@ it('refuses a stale vehicle change, including one that would change nothing, bef
   expect(same.queries.some(query => query.sql.includes('update app.transfers'))).toBe(false)
 
   const moved = fakeTransaction({ version: 4 })
-  await expect(changeRideVehicle(moved.transaction, actorUserId, {
+  await expect(changeRideVehicle(moved.transaction, actorUserId, office, {
     rideId,
     vehicleId: otherVehicleId,
     version: 1,
@@ -521,7 +522,7 @@ it('refuses a stale vehicle change, including one that would change nothing, bef
 
 it('refuses a stale reassignment and a stale clear before it writes', async () => {
   const moved = fakeTransaction({ version: 3, nextMustAccept: false })
-  await expect(reassignAssignedRide(moved.transaction, actorUserId, {
+  await expect(reassignAssignedRide(moved.transaction, actorUserId, office, {
     rideId,
     driverId: otherDriverId,
     vehicleId: otherVehicleId,

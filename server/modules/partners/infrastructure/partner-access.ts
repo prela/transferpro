@@ -10,7 +10,7 @@ export async function listPartners(headers: Headers, includeArchived: boolean): 
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
     // A driver sees their own Rides. A Partner record is office work.
     officeOnly(actor)
-    return { partners: await loadPartners(transaction, includeArchived) }
+    return { partners: await loadPartners(transaction, actor, includeArchived) }
   })
 }
 

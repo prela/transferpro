@@ -41,7 +41,7 @@ export async function createTransfer(headers: Headers, raw: unknown): Promise<Re
       return { ...recorded, fullyBooked: false }
     return {
       ...recorded,
-      fullyBooked: await transferFullyBooked(transaction, {
+      fullyBooked: await transferFullyBooked(transaction, actor, {
         rideId: recorded.ride.id,
         pickupAt: new Date(recorded.transfer.pickupAt),
         landingAt: null,
@@ -89,7 +89,7 @@ export async function listTransferDay(
       date,
       rides: await applyBoardWarnings(
         transaction,
-        actor.role,
+        actor,
         rides,
         settings.timeZone,
         date,
@@ -115,7 +115,7 @@ export async function listTransferDay(
       // An archived Partner is still included. The helper refuses a driver again.
       partnerBriefs: handedTo.size === 0
         ? []
-        : (await loadPartnerOfficeContacts(transaction, actor.role))
+        : (await loadPartnerOfficeContacts(transaction, actor))
             .filter(contact => handedTo.has(contact.partnerId)),
     }
   })

@@ -1,5 +1,6 @@
 import type { TransferDayRide } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { calendarDateInTimeZone, deriveBoardWarnings } from '../../../../shared'
 import { capacityPorts, readBoardFullyBooked, readBoardOccupation, readBoardUnavailability, tenantFleet } from '../../capacity'
 import { loadDriverDocumentExpiry } from '../../drivers'
@@ -21,7 +22,7 @@ import { rideOccupation } from './occupation-port'
  */
 export async function applyBoardWarnings(
   transaction: TenantTransaction,
-  role: string,
+  actor: RoleActor,
   rides: readonly TransferDayRide[],
   timeZone: string,
   day: string,
@@ -35,7 +36,7 @@ export async function applyBoardWarnings(
   const ports = capacityPorts(transaction, rideOccupation(transaction))
   const fullyBooked = unassigned.length === 0
     ? new Set<string>()
-    : await readBoardFullyBooked(ports, tenantFleet(transaction), role, {
+    : await readBoardFullyBooked(ports, tenantFleet(transaction, actor), actor.role, {
         rides: unassigned.map(ride => ({
           rideId: ride.rideId,
           pickupAt: new Date(ride.pickupAt),
@@ -63,10 +64,10 @@ export async function applyBoardWarnings(
   const vehicleIds = idsOf(occupying.map(ride => ride.vehicleId))
   const pickupDates = occupying.map(ride => calendarDateInTimeZone(timeZone, new Date(ride.pickupAt)))
   // One session client. A parallel read on it fails with a query already in progress.
-  const drivers = await loadDriverDocumentExpiry(transaction, role, driverIds)
-  const vehicles = await loadVehicleDocumentExpiry(transaction, role, vehicleIds)
-  const roster = await rosteredDriversOnDates(transaction, role, pickupDates)
-  const others = await readBoardOccupation(rideOccupation(transaction), role, {
+  const drivers = await loadDriverDocumentExpiry(transaction, actor, driverIds)
+  const vehicles = await loadVehicleDocumentExpiry(transaction, actor, vehicleIds)
+  const roster = await rosteredDriversOnDates(transaction, actor.role, pickupDates)
+  const others = await readBoardOccupation(rideOccupation(transaction), actor.role, {
     day,
     timeZone,
     startHour,
@@ -77,7 +78,7 @@ export async function applyBoardWarnings(
       landingAt: ride.landingAt == null ? null : new Date(ride.landingAt),
     })),
   })
-  const unavailable = await readBoardUnavailability(ports.windows, role, {
+  const unavailable = await readBoardUnavailability(ports.windows, actor.role, {
     rides: [...occupying, ...handedOff].map(ride => ({
       rideId: ride.rideId,
       driverId: ride.driverId,

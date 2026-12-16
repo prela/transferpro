@@ -98,7 +98,9 @@ const vehiclePresenceRows = z.object({
   })),
 })
 
-export async function vehiclePresence(transaction: TenantTransaction, vehicleId: string): Promise<VehiclePresence> {
+export async function vehiclePresence(transaction: TenantTransaction, actor: RoleActor, vehicleId: string): Promise<VehiclePresence> {
+  // A roster day and a suggestion are office work. The phone reads the plate elsewhere.
+  officeOnly(actor)
   return presenceOf(await transaction.execute(sql`
     select id, archived_at as "archivedAt"
     from app.vehicles
@@ -112,7 +114,8 @@ export async function vehiclePresence(transaction: TenantTransaction, vehicleId:
  * Ride update on the caller's transaction. The roster pre-fill does not use
  * this read: a suggestion does not write a Ride.
  */
-export async function vehiclePresenceForAssign(transaction: TenantTransaction, vehicleId: string): Promise<VehiclePresence> {
+export async function vehiclePresenceForAssign(transaction: TenantTransaction, actor: RoleActor, vehicleId: string): Promise<VehiclePresence> {
+  officeOnly(actor)
   return presenceOf(await readVehicleForAssign(transaction, sql`
     select id, archived_at as "archivedAt"
     from app.vehicles
@@ -155,11 +158,12 @@ export interface VehicleDocumentExpiry {
  */
 export async function loadVehicleDocumentExpiry(
   transaction: TenantTransaction,
-  role: string,
+  actor: RoleActor,
   vehicleIds: readonly string[],
 ): Promise<VehicleDocumentExpiry[]> {
   // Document dates are office data. A driver is refused on this read.
-  officeOnly({ role })
+  // The caller passes the actor, not a bare role (ADR-0050).
+  officeOnly(actor)
   const unique = [...new Set(vehicleIds)]
   if (unique.length === 0)
     return []
@@ -187,9 +191,11 @@ export async function loadVehicleDocumentExpiry(
  * Active Vehicle ids of this Tenant. Capacity uses this for the fully
  * booked rule, so the plate stays unread. Archived rows are absent.
  * Another Tenant's rows stay out under the session's row security.
- * This read does not check a role. The caller already did.
+ * An Admin or a Dispatcher may read them. Any other role is refused
+ * before the query.
  */
-export async function loadActiveVehicleIds(transaction: TenantTransaction): Promise<string[]> {
+export async function loadActiveVehicleIds(transaction: TenantTransaction, actor: RoleActor): Promise<string[]> {
+  officeOnly(actor)
   const selected = vehicleIdRows.parse(await transaction.execute(sql`
     select id
     from app.vehicles
@@ -201,8 +207,11 @@ export async function loadActiveVehicleIds(transaction: TenantTransaction): Prom
 
 export async function loadVehicles(
   transaction: TenantTransaction,
+  actor: RoleActor,
   includeArchived: boolean,
 ): Promise<Vehicle[]> {
+  // The phone reads one plate. This list is the office shape.
+  officeOnly(actor)
   const selected = vehicleRows.parse(await transaction.execute(sql`
     select ${vehicleColumns}
     from app.vehicles
@@ -219,7 +228,9 @@ export async function loadVehicles(
  * The work-order mail reads the description and the plate through
  * `loadVehicleForWorkOrder`. This reader stays the office shape.
  */
-export async function loadVehicle(transaction: TenantTransaction, vehicleId: string): Promise<Vehicle> {
+export async function loadVehicle(transaction: TenantTransaction, actor: RoleActor, vehicleId: string): Promise<Vehicle> {
+  // Dates and seats stay on the office shape. The phone and the mail use their own readers.
+  officeOnly(actor)
   const selected = vehicleRows.parse(await transaction.execute(sql`
     select ${vehicleColumns}
     from app.vehicles

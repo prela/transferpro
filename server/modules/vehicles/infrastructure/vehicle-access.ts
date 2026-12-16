@@ -10,7 +10,7 @@ export async function listVehicles(headers: Headers, includeArchived: boolean): 
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
     // A driver sees their own Rides. Adding a Vehicle is office work.
     officeOnly(actor)
-    return { vehicles: await loadVehicles(transaction, includeArchived) }
+    return { vehicles: await loadVehicles(transaction, actor, includeArchived) }
   })
 }
 

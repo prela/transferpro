@@ -8,6 +8,7 @@ import { createLogger, handleLoggedError } from '../../../core/index'
 import { loadRosterDay, RosterDriverArchivedError, RosterDriverTakenError, RosterNotFoundError, RosterVehicleArchivedError, RosterVehicleTakenError, setRosterVehicle, vehicleIdForDriverOnDate } from './roster'
 
 const actorUserId = '7c2f1d4b-3333-4333-8333-333333333333'
+const office = { role: 'dispatcher' }
 const driverId = 'b1b1b1b1-1111-4111-8111-111111111111'
 const otherDriverId = 'b2b2b2b2-2222-4222-8222-222222222222'
 const vehicleId = 'c1c1c1c1-1111-4111-8111-111111111111'
@@ -153,7 +154,7 @@ const active = { drivers: [driverId, otherDriverId], vehicles: [{ id: vehicleId,
 it('gives a Driver a Vehicle for the day and records ids, not a plate or a name', async () => {
   const world = { ...active, vehicles: active.vehicles.map(item => ({ ...item })), rows: [] as RosterRow[] }
   const { transaction, queries } = fakeTransaction(world)
-  await expect(setRosterVehicle(transaction, actorUserId, {
+  await expect(setRosterVehicle(transaction, actorUserId, office, {
     rosterDate: day,
     driverId,
     vehicleId,
@@ -169,7 +170,7 @@ it('gives a Driver a Vehicle for the day and records ids, not a plate or a name'
 it('writes nothing when the same Vehicle is already on that Driver', async () => {
   const world = { ...active, vehicles: active.vehicles.map(item => ({ ...item })), rows: [row({ driverId, vehicleId })] }
   const { transaction, queries } = fakeTransaction(world)
-  await expect(setRosterVehicle(transaction, actorUserId, {
+  await expect(setRosterVehicle(transaction, actorUserId, office, {
     rosterDate: day,
     driverId,
     vehicleId,
@@ -181,7 +182,7 @@ it('writes nothing when the same Vehicle is already on that Driver', async () =>
 it('changes the Vehicle and records both ids', async () => {
   const world = { ...active, vehicles: active.vehicles.map(item => ({ ...item })), rows: [row({ driverId, vehicleId })] }
   const { transaction, queries } = fakeTransaction(world)
-  await expect(setRosterVehicle(transaction, actorUserId, {
+  await expect(setRosterVehicle(transaction, actorUserId, office, {
     rosterDate: day,
     driverId,
     vehicleId: otherVehicleId,
@@ -199,7 +200,7 @@ it('changes the Vehicle and records both ids', async () => {
 it('clears the day and records the Vehicle that was removed', async () => {
   const world = { ...active, vehicles: active.vehicles.map(item => ({ ...item })), rows: [row({ driverId, vehicleId })] }
   const { transaction, queries } = fakeTransaction(world)
-  await expect(setRosterVehicle(transaction, actorUserId, {
+  await expect(setRosterVehicle(transaction, actorUserId, office, {
     rosterDate: day,
     driverId,
     vehicleId: null,
@@ -213,7 +214,7 @@ it('clears the day and records the Vehicle that was removed', async () => {
 it('clears nothing when the Driver has no row that day', async () => {
   const world = { ...active, vehicles: active.vehicles.map(item => ({ ...item })), rows: [] as RosterRow[] }
   const { transaction, queries } = fakeTransaction(world)
-  await expect(setRosterVehicle(transaction, actorUserId, {
+  await expect(setRosterVehicle(transaction, actorUserId, office, {
     rosterDate: day,
     driverId,
     vehicleId: null,
@@ -223,7 +224,7 @@ it('clears nothing when the Driver has no row that day', async () => {
 
 it('refuses an unknown Driver and an unknown or archived Vehicle before writing', async () => {
   const missingDriver = fakeTransaction({ drivers: [], vehicles: active.vehicles, rows: [] })
-  await expect(setRosterVehicle(missingDriver.transaction, actorUserId, {
+  await expect(setRosterVehicle(missingDriver.transaction, actorUserId, office, {
     rosterDate: day,
     driverId,
     vehicleId,
@@ -231,7 +232,7 @@ it('refuses an unknown Driver and an unknown or archived Vehicle before writing'
   expect(missingDriver.queries.some(query => query.sql.includes('insert into app.roster'))).toBe(false)
 
   const missingVehicle = fakeTransaction({ drivers: [driverId], vehicles: [], rows: [] })
-  await expect(setRosterVehicle(missingVehicle.transaction, actorUserId, {
+  await expect(setRosterVehicle(missingVehicle.transaction, actorUserId, office, {
     rosterDate: day,
     driverId,
     vehicleId,
@@ -242,7 +243,7 @@ it('refuses an unknown Driver and an unknown or archived Vehicle before writing'
     vehicles: [{ id: vehicleId, archived: true }],
     rows: [],
   })
-  await expect(setRosterVehicle(archived.transaction, actorUserId, {
+  await expect(setRosterVehicle(archived.transaction, actorUserId, office, {
     rosterDate: day,
     driverId,
     vehicleId,
@@ -258,7 +259,7 @@ it('refuses a new or changed day for an archived Driver, keeps the same pair, an
     vehicles,
     rows: [],
   })
-  await expect(setRosterVehicle(refused.transaction, actorUserId, {
+  await expect(setRosterVehicle(refused.transaction, actorUserId, office, {
     rosterDate: day,
     driverId,
     vehicleId,
@@ -271,7 +272,7 @@ it('refuses a new or changed day for an archived Driver, keeps the same pair, an
     vehicles,
     rows: [row({ driverId, vehicleId })],
   })
-  await expect(setRosterVehicle(same.transaction, actorUserId, {
+  await expect(setRosterVehicle(same.transaction, actorUserId, office, {
     rosterDate: day,
     driverId,
     vehicleId,
@@ -285,7 +286,7 @@ it('refuses a new or changed day for an archived Driver, keeps the same pair, an
     rows: [row({ driverId, vehicleId })],
   }
   const changed = fakeTransaction(changedWorld)
-  await expect(setRosterVehicle(changed.transaction, actorUserId, {
+  await expect(setRosterVehicle(changed.transaction, actorUserId, office, {
     rosterDate: day,
     driverId,
     vehicleId: otherVehicleId,
@@ -299,7 +300,7 @@ it('refuses a new or changed day for an archived Driver, keeps the same pair, an
     rows: [row({ driverId, vehicleId })],
   }
   const cleared = fakeTransaction(clearedWorld)
-  await expect(setRosterVehicle(cleared.transaction, actorUserId, {
+  await expect(setRosterVehicle(cleared.transaction, actorUserId, office, {
     rosterDate: day,
     driverId,
     vehicleId: null,
@@ -314,7 +315,7 @@ it('refuses a Vehicle already given to another Driver that day, and writes nothi
     rows: [row({ id: 'd2d2d2d2-2222-4222-8222-222222222222', driverId: otherDriverId, vehicleId })],
   }
   const { transaction, queries } = fakeTransaction(world)
-  await expect(setRosterVehicle(transaction, actorUserId, {
+  await expect(setRosterVehicle(transaction, actorUserId, office, {
     rosterDate: day,
     driverId,
     vehicleId,
@@ -329,7 +330,7 @@ it('turns a vehicle-day unique violation into a conflict and drops the ids from 
     constraint: 'roster_vehicle_day',
     message: 'duplicate key',
   })
-  const error = await setRosterVehicle(transaction, actorUserId, {
+  const error = await setRosterVehicle(transaction, actorUserId, office, {
     rosterDate: day,
     driverId,
     vehicleId,
@@ -346,7 +347,7 @@ it('turns a driver-day unique violation into a conflict', async () => {
     constraint: 'roster_driver_day',
     message: 'duplicate key',
   })
-  await expect(setRosterVehicle(transaction, actorUserId, {
+  await expect(setRosterVehicle(transaction, actorUserId, office, {
     rosterDate: day,
     driverId,
     vehicleId,
@@ -358,7 +359,7 @@ it('replaces any other write failure so the log line does not keep a name or a p
     code: '22008',
     message: 'invalid input',
   })
-  const error = await setRosterVehicle(transaction, actorUserId, {
+  const error = await setRosterVehicle(transaction, actorUserId, office, {
     rosterDate: day,
     driverId,
     vehicleId,

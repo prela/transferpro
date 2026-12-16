@@ -65,7 +65,9 @@ const driverColumns = sql`
  * Another Tenant's id is absent: the select runs under the session's row security.
  * Assignment uses this when it does not need the lock. The roster uses `driverPresence`.
  */
-export async function driverIsInTenant(transaction: TenantTransaction, driverId: string): Promise<boolean> {
+export async function driverIsInTenant(transaction: TenantTransaction, actor: RoleActor, driverId: string): Promise<boolean> {
+  // The caller that already holds the transaction is not the check (ADR-0050).
+  officeOnly(actor)
   const selected = z.object({
     rows: z.array(z.object({ id: z.uuid() })),
   }).parse(await transaction.execute(sql`
@@ -85,7 +87,9 @@ export async function driverIsInTenant(transaction: TenantTransaction, driverId:
  */
 export type DriverPresence = 'active' | 'archived' | 'missing'
 
-export async function driverPresence(transaction: TenantTransaction, driverId: string): Promise<DriverPresence> {
+export async function driverPresence(transaction: TenantTransaction, actor: RoleActor, driverId: string): Promise<DriverPresence> {
+  // A roster day is office work. A Driver, and any other role, is refused first.
+  officeOnly(actor)
   const selected = z.object({
     rows: z.array(z.object({
       archivedAt: z.unknown().nullable(),
@@ -118,8 +122,11 @@ export interface DriverAssignState {
 
 export async function driverAssignState(
   transaction: TenantTransaction,
+  actor: RoleActor,
   driverId: string,
 ): Promise<DriverAssignState | null> {
+  // Assigning is office work. The phone never reads must-accept through this.
+  officeOnly(actor)
   const selected = z.object({
     rows: z.array(z.object({
       mustAccept: z.boolean(),
@@ -141,9 +148,11 @@ export async function driverAssignState(
  * Active Driver ids of this Tenant. Capacity uses this for the fully
  * booked rule, so the name, the phone, and the email stay unread.
  * Archived rows are absent. Another Tenant's rows stay out under the
- * session's row security. This read does not check a role. The caller already did.
+ * session's row security. An Admin or a Dispatcher may read them. Any other
+ * role is refused before the query.
  */
-export async function loadActiveDriverIds(transaction: TenantTransaction): Promise<string[]> {
+export async function loadActiveDriverIds(transaction: TenantTransaction, actor: RoleActor): Promise<string[]> {
+  officeOnly(actor)
   const selected = z.object({
     rows: z.array(z.object({ id: z.uuid() })),
   }).parse(await transaction.execute(sql`
@@ -160,7 +169,9 @@ export async function loadActiveDriverIds(transaction: TenantTransaction): Promi
  * Archived rows stay out of the default list. A caller that still needs the
  * name, such as an existing Ride or a decline alert, passes true.
  */
-export async function loadDrivers(transaction: TenantTransaction, includeArchived: boolean): Promise<Driver[]> {
+export async function loadDrivers(transaction: TenantTransaction, actor: RoleActor, includeArchived: boolean): Promise<Driver[]> {
+  // The phone uses the narrower Driver readers. This list is the office shape.
+  officeOnly(actor)
   const selected = driverRows.parse(await transaction.execute(sql`
     select ${driverColumns}
     from app.drivers
@@ -184,11 +195,12 @@ export interface DriverDocumentExpiry {
  */
 export async function loadDriverDocumentExpiry(
   transaction: TenantTransaction,
-  role: string,
+  actor: RoleActor,
   driverIds: readonly string[],
 ): Promise<DriverDocumentExpiry[]> {
   // Licence dates are office data. A driver is refused on this read.
-  officeOnly({ role })
+  // The caller passes the actor, not a bare role (ADR-0050).
+  officeOnly(actor)
   const unique = [...new Set(driverIds)]
   if (unique.length === 0)
     return []
@@ -216,7 +228,9 @@ export async function loadDriverDocumentExpiry(
  * `loadDriverIdForPhone` and `loadDriverLicencesForPhone`, which leave
  * the phone number and the email unread.
  */
-export async function loadDriverLinkedToMember(transaction: TenantTransaction, memberUserId: string): Promise<Driver[]> {
+export async function loadDriverLinkedToMember(transaction: TenantTransaction, actor: RoleActor, memberUserId: string): Promise<Driver[]> {
+  // The row includes the phone and the email, so only the office may read it.
+  officeOnly(actor)
   const selected = driverRows.parse(await transaction.execute(sql`
     select ${driverColumns}
     from app.drivers
@@ -483,14 +497,17 @@ export async function correctDriver(
  * name only, in Driver field order. The caller has already required
  * an admin. The partial unique index is one Driver per member; a
  * second row, if one were ever present, is released the same way.
+ * This read checks that allow-list itself (ADR-0050).
  */
 export async function unlinkDepartingDriver(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   memberUserId: string,
   clearEmail: boolean,
   releaseRides: (driverId: string) => Promise<number>,
 ): Promise<number> {
+  adminOnly(actor)
   const selected = driverRows.parse(await hideDatabaseError(() => transaction.execute(sql`
     select ${driverColumns}
     from app.drivers
