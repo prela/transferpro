@@ -6240,8 +6240,8 @@ packages:
     resolution: {integrity: sha512-G+YKwp9I6IvWMe5RlwqxdmTPIcq/G8HK/sU51gdV1XAJznYkRSTB0ph+zB9AfSxG0fx6xrqYA6i9HeIcHFTXow==}
     engines: {node: '>=20'}
 
-  serialize-javascript@7.1.2:
-    resolution: {integrity: sha512-GL2BWwVa6JydKO6l/ljVgjAZF4QJ3S7dWDWi53s5GZT8PJzD2fNxi67HANQGKAqPrwEpL5ba7gUBGi0Ls/sEoQ==}
+  serialize-javascript@7.1.5:
+    resolution: {integrity: sha512-8YxzXvpSvNitephSjF3hUd6xaNJJx8IPXFldxorGn38OqGkRzzSjtzoa2R5BD54jZrZ7kIb3df+oeOzWXEQ+bw==}
     engines: {node: '>=20.0.0'}
 
   seroval@1.9.0:
@@ -9472,7 +9472,7 @@ snapshots:
 
   '@rollup/plugin-terser@1.0.2(rollup@4.70.0)':
     dependencies:
-      serialize-javascript: 7.1.2
+      serialize-javascript: 7.1.5
       smob: 1.6.2
       terser: 5.51.2
     optionalDependencies:
@@ -13622,7 +13622,7 @@ snapshots:
       non-error: 0.1.0
       type-fest: 5.10.0
 
-  serialize-javascript@7.1.2: {}
+  serialize-javascript@7.1.5: {}
 
   seroval@1.9.0: {}
 
