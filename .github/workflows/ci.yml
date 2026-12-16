@@ -257,7 +257,7 @@ jobs:
       # The artifact is the build from this run. Shards do not restore the
       # cache and do not run nuxi build.
       - name: Download Nuxt build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: nuxt-output
           path: .output
@@ -320,7 +320,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Download blob reports
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: blob-report-*
           path: all-blob-reports
