@@ -2,7 +2,7 @@ import type { OccupyingRide } from '../domain/occupation'
 import type { UnavailabilityWindow } from '../domain/unavailability'
 import type { ActiveFleet, CapacityPorts } from './ports'
 import { occupiedEnd } from '../../../../shared'
-import { TenantAccessError } from '../../tenancy'
+import { officeOnly } from '../../tenancy'
 import { windowIsFullyBooked } from '../domain/fully-booked'
 
 /** One unfinished unassigned Ride the board may mark Popunjeno. */
@@ -66,8 +66,7 @@ export async function readBoardFullyBooked(
   role: string,
   input: { readonly rides: readonly BoardFullyBookedRide[], readonly durationMinutes: number },
 ): Promise<ReadonlySet<string>> {
-  if (role !== 'admin' && role !== 'dispatcher')
-    throw new TenantAccessError(403)
+  officeOnly({ role })
   const booked = new Set<string>()
   if (input.rides.length === 0)
     return booked

@@ -1,21 +1,15 @@
 import type { PartnerList } from '../../../../shared'
 import { parseCreatePartner, parsePartnerPatch } from '../../../../shared'
-import { TenantAccessError, withOfficeWrite, withTenantFromSession } from '../../tenancy'
+import { officeOnly, withOfficeWrite, withTenantFromSession } from '../../tenancy'
 import { addPartner, archiveStoredPartner, correctPartner, loadPartners, PartnerArchivedError, PartnerNotFoundError, restoreStoredPartner } from './partners'
 
 export { PartnerArchivedError, PartnerNotFoundError }
 
-function officeOnly(role: string): void {
-  // A driver sees their own Rides. A Partner record is office work.
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
-}
-
 /** This Tenant's Partners. A driver is 403. Another Tenant sees none. */
 export async function listPartners(headers: Headers, includeArchived: boolean): Promise<PartnerList> {
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    // A driver sees their own Rides. A Partner record is office work.
+    officeOnly(actor)
     return { partners: await loadPartners(transaction, includeArchived) }
   })
 }
@@ -26,7 +20,7 @@ export async function listPartners(headers: Headers, includeArchived: boolean): 
  */
 export async function createPartner(headers: Headers, raw: unknown) {
   return withOfficeWrite(headers, raw, parseCreatePartner, async ({ actor, transaction }, input) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return addPartner(transaction, actor.userId, input)
   })
 }
@@ -37,7 +31,7 @@ export async function createPartner(headers: Headers, raw: unknown) {
  */
 export async function updatePartner(headers: Headers, partnerId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parsePartnerPatch, async ({ actor, transaction }, patch) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return correctPartner(transaction, actor.userId, partnerId, patch)
   })
 }
@@ -48,7 +42,7 @@ export async function updatePartner(headers: Headers, partnerId: string, raw: un
  */
 export async function archivePartner(headers: Headers, partnerId: string, raw?: unknown) {
   return withOfficeWrite(headers, raw, () => undefined, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return archiveStoredPartner(transaction, actor.userId, partnerId)
   })
 }
@@ -59,7 +53,7 @@ export async function archivePartner(headers: Headers, partnerId: string, raw?: 
  */
 export async function restorePartner(headers: Headers, partnerId: string, raw?: unknown) {
   return withOfficeWrite(headers, raw, () => undefined, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return restoreStoredPartner(transaction, actor.userId, partnerId)
   })
 }

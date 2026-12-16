@@ -1,13 +1,7 @@
 import type { RosterDay, SetRosterResult } from '../../../../shared'
 import { parseRosterDate, parseSetRoster } from '../../../../shared'
-import { TenantAccessError, withOfficeWrite, withTenantFromSession } from '../../tenancy'
+import { officeOnly, withOfficeWrite, withTenantFromSession } from '../../tenancy'
 import { loadRosterDay, setRosterVehicle } from './roster'
-
-function officeOnly(role: string): void {
-  // The day's list is an office screen. A driver does not edit it and does not read every row.
-  if (role === 'driver')
-    throw new TenantAccessError(403)
-}
 
 /**
  * This Tenant's roster for one calendar date. The date is parsed first, so a
@@ -16,7 +10,8 @@ function officeOnly(role: string): void {
 export async function listRosterDay(headers: Headers, rawDate: unknown): Promise<RosterDay> {
   const rosterDate = parseRosterDate(rawDate)
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    // The day's list is an office screen. A driver does not edit it and does not read every row.
+    officeOnly(actor)
     return { rosterDate, assignments: await loadRosterDay(transaction, rosterDate) }
   })
 }
@@ -27,7 +22,7 @@ export async function listRosterDay(headers: Headers, rawDate: unknown): Promise
  */
 export async function setRosterDay(headers: Headers, raw: unknown): Promise<SetRosterResult> {
   return withOfficeWrite(headers, raw, parseSetRoster, async ({ actor, transaction }, input) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return { assignment: await setRosterVehicle(transaction, actor.userId, input) }
   })
 }

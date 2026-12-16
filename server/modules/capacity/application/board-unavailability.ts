@@ -1,7 +1,7 @@
 import type { UnavailableResource } from '../../../../shared'
 import type { UnavailabilityReader } from './ports'
 import { occupiedEnd } from '../../../../shared'
-import { TenantAccessError } from '../../tenancy'
+import { officeOnly } from '../../tenancy'
 import { partnerUnavailable, unavailableResources } from '../domain/unavailability'
 
 /** One Ride on the board that can carry an unavailability warning. */
@@ -26,8 +26,7 @@ export async function readBoardUnavailability(
   role: string,
   input: { readonly rides: readonly BoardUnavailabilityRide[], readonly durationMinutes: number },
 ): Promise<Map<string, UnavailableResource[]>> {
-  if (role !== 'admin' && role !== 'dispatcher')
-    throw new TenantAccessError(403)
+  officeOnly({ role })
   const held = input.rides.filter(ride =>
     (ride.driverId !== null && ride.vehicleId !== null) || ride.partnerId !== null,
   )

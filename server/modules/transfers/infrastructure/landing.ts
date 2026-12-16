@@ -7,7 +7,7 @@ import { canRecordLandingTime, landingTimeInFuture, recordedLandingSchema, RIDE_
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
 import { loadDriverLinkedToMember } from '../../drivers'
-import { TenantAccessError, withOfficeWrite } from '../../tenancy'
+import { officeOnly, withOfficeWrite } from '../../tenancy'
 import { RideNotFoundError } from './assign'
 import { LandingTimeClosedError, LandingTimeInFutureError, recordLandingTime } from './flight-landing'
 
@@ -241,9 +241,8 @@ export async function recordRideLanding(headers: Headers, rawRideId: unknown, ra
   }, async ({ actor, transaction }, parsed) => {
     if (actor.role === 'driver')
       return recordForDriver(transaction, actor.userId, parsed.request, parsed.now)
-    if (actor.role === 'admin' || actor.role === 'dispatcher')
-      return recordForOffice(transaction, actor.userId, parsed.request, parsed.now)
-    throw new TenantAccessError(403)
+    officeOnly(actor)
+    return recordForOffice(transaction, actor.userId, parsed.request, parsed.now)
   })
 }
 

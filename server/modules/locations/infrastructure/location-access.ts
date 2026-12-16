@@ -2,23 +2,17 @@ import type { Location, OfficeLocation, OfficeLocationList } from '../../../../s
 import type { TenantTransaction } from '../../../core/index'
 import { officeLocationSchema, parseCreateLocation, parseLocationPatch, parseSuggestAddresses, resolveDisplayLocale, suggestAddressesResponseSchema } from '../../../../shared'
 import { loadAppEnv } from '../../../core/index'
-import { loadSuggestionBias, loadTenantDefaultLocale, readUserLocale, TenantAccessError, withOfficeWrite, withTenantFromSession } from '../../tenancy'
+import { loadSuggestionBias, loadTenantDefaultLocale, officeOnly, readUserLocale, withOfficeWrite, withTenantFromSession } from '../../tenancy'
 import { addLocation, archiveStoredLocation, correctLocation, loadLocations, LocationArchivedError, LocationIataTakenError, LocationNotFoundError } from './locations'
 import { mapsForApp, testSuggestionsForcedOff } from './maps'
 
 export { LocationArchivedError, LocationIataTakenError, LocationNotFoundError }
 
-function officeOnly(role: string): void {
-  // Adding a Location is office work. A driver, and any other role, is refused.
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
-}
-
 /** This Tenant's Locations. A driver is 403. Another Tenant sees none. */
 export async function listLocations(headers: Headers, includeArchived: boolean): Promise<OfficeLocationList> {
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    // Adding a Location is office work. A driver, and any other role, is refused.
+    officeOnly(actor)
     const locations = await loadLocations(transaction, includeArchived)
     return { locations: await withEmbedUrls(transaction, actor.userId, locations) }
   })
@@ -30,7 +24,7 @@ export async function listLocations(headers: Headers, includeArchived: boolean):
  */
 export async function createLocation(headers: Headers, raw: unknown): Promise<OfficeLocation> {
   return withOfficeWrite(headers, raw, parseCreateLocation, async ({ actor, transaction }, input) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return withEmbedUrl(transaction, actor.userId, await addLocation(transaction, actor.userId, input))
   })
 }
@@ -41,7 +35,7 @@ export async function createLocation(headers: Headers, raw: unknown): Promise<Of
  */
 export async function updateLocation(headers: Headers, locationId: string, raw: unknown): Promise<OfficeLocation> {
   return withOfficeWrite(headers, raw, parseLocationPatch, async ({ actor, transaction }, patch) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return withEmbedUrl(transaction, actor.userId, await correctLocation(transaction, actor.userId, locationId, patch))
   })
 }
@@ -52,7 +46,7 @@ export async function updateLocation(headers: Headers, locationId: string, raw: 
  */
 export async function archiveLocation(headers: Headers, locationId: string, raw?: unknown): Promise<OfficeLocation> {
   return withOfficeWrite(headers, raw, () => undefined, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return withEmbedUrl(transaction, actor.userId, await archiveStoredLocation(transaction, actor.userId, locationId))
   })
 }
@@ -103,7 +97,7 @@ const unavailable = { available: false as const, suggestions: [], attribution: n
 export async function suggestAddresses(headers: Headers, raw: unknown) {
   const input = parseSuggestAddresses(raw)
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     // The caller's cookie, not the process flag. Parallel e2e specs share this server.
     if (testSuggestionsForcedOff(headers.get('cookie')))
       return unavailable

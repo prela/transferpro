@@ -7,17 +7,9 @@ import { getLogger, hideDatabaseError } from '../../../core/index'
 import { loadClients } from '../../clients'
 import { loadDrivers } from '../../drivers'
 import { loadLocations } from '../../locations'
-import { loadTenantDefaultLocale, loadTenantSettings, readUserLocale, TenantAccessError, withTenantFromSession } from '../../tenancy'
+import { loadTenantDefaultLocale, loadTenantSettings, officeOnly, readUserLocale, withTenantFromSession } from '../../tenancy'
 import { loadVehicles } from '../../vehicles'
 import { toInstant, toPrice } from './transfers'
-
-function officeOnly(role: string): void {
-  // A spreadsheet of every Ride is office work. A driver is refused
-  // before a Ride is read.
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
-}
 
 const exportRowSchema = z.object({
   state: rideStateSchema,
@@ -113,7 +105,9 @@ export async function exportRides(
 ): Promise<{ filename: string, body: string }> {
   const range = parseRideExportQuery(raw)
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    // A spreadsheet of every Ride is office work. A driver is refused
+    // before a Ride is read.
+    officeOnly(actor)
     const settings = await loadTenantSettings(transaction)
     const locale = await displayLocale(transaction, actor.userId)
     const rides = await loadRideExport(transaction, range.from, range.to, settings.timeZone)

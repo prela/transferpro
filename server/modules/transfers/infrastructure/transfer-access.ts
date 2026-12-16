@@ -2,18 +2,10 @@ import type { RecordedCreate, TransferDay } from '../../../../shared'
 import { operationalDateInTimeZone, parseRecordTransfer, parseTransferDay } from '../../../../shared'
 import { loadClientOfficeBriefs } from '../../clients'
 import { loadPartnerOfficeContacts } from '../../partners'
-import { loadTenantSettings, TenantAccessError, withOfficeWrite, withTenantFromSession } from '../../tenancy'
+import { loadTenantSettings, officeOnly, withOfficeWrite, withTenantFromSession } from '../../tenancy'
 import { applyBoardWarnings } from './board-warnings'
 import { transferFullyBooked } from './capacity-check'
 import { loadDeclineAlertsForDay, loadRidesForDay, recordTransfer } from './transfers'
-
-function officeOnly(role: string): void {
-  // Recording a Transfer and reading the day list are office work.
-  // A driver, and any other role, is refused before a Location is loaded.
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
-}
 
 /**
  * Record a Transfer and its one unassigned Ride.
@@ -25,7 +17,9 @@ function officeOnly(role: string): void {
  */
 export async function createTransfer(headers: Headers, raw: unknown): Promise<RecordedCreate> {
   return withOfficeWrite(headers, raw, parseRecordTransfer, async ({ actor, transaction }, parsed) => {
-    officeOnly(actor.role)
+    // Recording a Transfer and reading the day list are office work.
+    // A driver, and any other role, is refused before a Location is loaded.
+    officeOnly(actor)
     const recorded = await recordTransfer(
       transaction,
       actor.userId,
@@ -77,7 +71,7 @@ export async function listTransferDay(
 ): Promise<TransferDay> {
   const requested = parseTransferDay(rawDate)
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     const settings = await loadTenantSettings(transaction)
     const startHour = settings.operationalDayStartHour
     const date = requested ?? operationalDateInTimeZone(settings.timeZone, now, startHour)

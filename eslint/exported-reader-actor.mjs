@@ -1,0 +1,225 @@
+import fs from 'node:fs'
+
+import { workerUsedLoaders } from './worker-used-loaders.mjs'
+
+/**
+ * ADR-0050, loader phase 0. A function exported from a module's index.ts
+ * that takes a tenant transaction and no Actor is a reader the HTTP layer
+ * can call without a role check. The rule warns. It becomes an error once
+ * the last loader phase of the gate merges. `workerUsedLoaders` is the
+ * exception: those loaders have no actor because a job calls them.
+ *
+ * The name is enough. A parameter called `transaction`, or annotated
+ * `TenantTransaction`, is the tenant transaction. A parameter called
+ * `actor`, or annotated with a type ending in `Actor`, is the Actor.
+ * A bare `role` string is not an Actor.
+ */
+
+const EXEMPT = new Set(workerUsedLoaders)
+
+/** @type {Map<string, Set<string>>} */
+const indexNames = new Map()
+
+export const exportedReaderActor = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      missingActor: 'Exported {{name}} takes a tenant transaction and no Actor. A function on the public entry checks its own allow-list, unless it is a worker-only loader (ADR-0050).',
+    },
+  },
+  create(context) {
+    const filename = normalize(context.filename ?? '')
+    if (isTestFile(filename))
+      return {}
+    const located = locateModule(filename)
+    if (!located)
+      return {}
+
+    /** @type {{ name: string, params: import('estree').Node[], node: import('estree').Node }[]} */
+    const exportedHere = []
+    /** @type {Map<string, { params: import('estree').Node[], node: import('estree').Node }>} */
+    const locals = new Map()
+    /** @type {Set<string>} */
+    const reexported = new Set()
+
+    /**
+     * @param {string} name
+     * @param {import('estree').Node[]} params
+     * @param {import('estree').Node} node
+     */
+    function rememberExport(name, params, node) {
+      exportedHere.push({ name, params, node })
+    }
+
+    /**
+     * @param {import('estree').Node} node
+     */
+    function functionParams(node) {
+      if (node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression' || node.type === 'FunctionDeclaration')
+        return node.params
+      return null
+    }
+
+    return {
+      FunctionDeclaration(node) {
+        if (!node.id)
+          return
+        if (node.parent?.type === 'ExportNamedDeclaration')
+          return
+        locals.set(node.id.name, { params: node.params, node })
+      },
+      VariableDeclarator(node) {
+        if (node.id.type !== 'Identifier' || !node.init)
+          return
+        const params = functionParams(node.init)
+        if (!params)
+          return
+        if (node.parent?.parent?.type === 'ExportNamedDeclaration')
+          return
+        locals.set(node.id.name, { params, node: node.id })
+      },
+      ExportNamedDeclaration(node) {
+        if (node.exportKind === 'type')
+          return
+        const declaration = node.declaration
+        if (declaration?.type === 'FunctionDeclaration' && declaration.id)
+          rememberExport(declaration.id.name, declaration.params, declaration)
+        if (declaration?.type === 'VariableDeclaration') {
+          for (const item of declaration.declarations) {
+            if (item.id.type !== 'Identifier' || !item.init)
+              continue
+            const params = functionParams(item.init)
+            if (params)
+              rememberExport(item.id.name, params, item.id)
+          }
+        }
+        if (node.source)
+          return
+        for (const spec of node.specifiers) {
+          if (spec.type !== 'ExportSpecifier' || spec.exportKind === 'type')
+            continue
+          if (spec.local.type === 'Identifier')
+            reexported.add(spec.local.name)
+        }
+      },
+      'Program:exit': function () {
+        const published = located.isIndex ? null : namesFromIndex(located.indexPath)
+        const seen = new Set()
+        for (const item of exportedHere)
+          report(item.name, item.params, item.node, published, seen)
+        for (const name of reexported) {
+          const local = locals.get(name)
+          if (local)
+            report(name, local.params, local.node, published, seen)
+        }
+      },
+    }
+
+    /**
+     * @param {string} name
+     * @param {import('estree').Node[]} params
+     * @param {import('estree').Node} node
+     * @param {Set<string> | null} published null when this file is the module index
+     * @param {Set<string>} seen
+     */
+    function report(name, params, node, published, seen) {
+      if (seen.has(name) || EXEMPT.has(name))
+        return
+      if (published && !published.has(name))
+        return
+      seen.add(name)
+      if (!params.some(param => mentions(param, /\btransaction\b|\bTenantTransaction\b/)))
+        return
+      if (params.some(param => mentions(param, /\bactor\b|Actor\b/)))
+        return
+      context.report({ node, messageId: 'missingActor', data: { name } })
+    }
+
+    /**
+     * @param {import('estree').Node} node
+     * @param {RegExp} pattern
+     */
+    function mentions(node, pattern) {
+      return pattern.test(context.sourceCode.getText(node))
+    }
+  },
+}
+
+/**
+ * @param {string} filename
+ */
+function normalize(filename) {
+  return `/${filename.replaceAll('\\', '/')}`.replaceAll(/\/+/g, '/')
+}
+
+/**
+ * @param {string} filename
+ */
+function isTestFile(filename) {
+  const base = filename.split('/').pop() ?? ''
+  return /\.(?:test|spec)\.[cm]?[jt]s$/.test(base)
+}
+
+/**
+ * @param {string} filename
+ * @returns {{ isIndex: boolean, indexPath: string } | null}
+ */
+function locateModule(filename) {
+  const marker = '/server/modules/'
+  const at = filename.lastIndexOf(marker)
+  if (at < 0)
+    return null
+  const rest = filename.slice(at + marker.length)
+  const [moduleName, ...tail] = rest.split('/')
+  if (!moduleName || tail.length === 0)
+    return null
+  const isIndex = tail.length === 1 && /^index\.[cm]?[jt]s$/.test(tail[0])
+  // The path eslint reports is absolute. A relative fixture path is only
+  // used for an index file, which does not need to read the disk.
+  const indexPath = `${filename.slice(0, at)}/server/modules/${moduleName}/index.ts`
+  return { isIndex, indexPath }
+}
+
+/**
+ * @param {string} indexPath
+ * @returns {Set<string>}
+ */
+function namesFromIndex(indexPath) {
+  const cached = indexNames.get(indexPath)
+  if (cached)
+    return cached
+  /** @type {Set<string>} */
+  const names = new Set()
+  let text = ''
+  try {
+    text = fs.readFileSync(indexPath, 'utf8')
+  }
+  catch {
+    indexNames.set(indexPath, names)
+    return names
+  }
+  const blocks = /export\s+(type\s+)?\{([^}]+)\}/g
+  for (const match of text.matchAll(blocks)) {
+    if (match[1])
+      continue
+    for (const part of match[2].split(',')) {
+      const trimmed = part.trim()
+      if (!trimmed || trimmed.startsWith('type '))
+        continue
+      const local = trimmed.split(/\s+as\s+/)[0]?.trim()
+      if (local && /^[\w$]+$/.test(local))
+        names.add(local)
+    }
+  }
+  for (const match of text.matchAll(/export\s+(?:async\s+)?function\s+([\w$]+)/g)) {
+    if (match[1])
+      names.add(match[1])
+  }
+  for (const match of text.matchAll(/export\s+(?:const|let|var)\s+([\w$]+)/g)) {
+    if (match[1])
+      names.add(match[1])
+  }
+  indexNames.set(indexPath, names)
+  return names
+}

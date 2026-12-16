@@ -11,7 +11,7 @@ import { correctionMovesWindow, lockTenantCapacity, tenantCapacityMinutes } from
 import { ClientNotFoundError, loadClients } from '../../clients'
 import { lockOpenInvoice } from '../../invoicing'
 import { loadLocation, LocationArchivedError } from '../../locations'
-import { mailerForApp, TenantAccessError, withOfficeWrite } from '../../tenancy'
+import { mailerForApp, officeOnly, withOfficeWrite } from '../../tenancy'
 import { correctionBlockedByInvoice } from '../application/issue-invoice'
 import { cancellableRideStatesSql } from './cancellable-ride-states'
 import { checkRideCapacity, transferFullyBooked } from './capacity-check'
@@ -107,12 +107,6 @@ function parseCorrect(transferId: unknown, body: unknown): { id: string, input: 
   }
 }
 
-function officeOnly(role: string): void {
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
-}
-
 /**
  * Correct a Transfer. The body is parsed first. A driver is refused and the
  * booking is unchanged. A finished Ride is refused. A save that matches the
@@ -144,7 +138,7 @@ export async function correctTransfer(
 ): Promise<CorrectedTransferResult> {
   const queue = await mailOutboxQueue()
   const saved = await withOfficeWrite(headers, rawBody, body => parseCorrect(rawId, body), async ({ actor, context, transaction }, parsed) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     const corrected = await correctTransferForOffice(transaction, actor.userId, actor.role, parsed.id, parsed.input, parsed.confirm, parsed.version, parsed.groupPassengerCount, parsed.applyToExtraVehicles)
     // The main Transfer first, then each extra vehicle a route copy changed.
     // An unassigned or handed-off Ride has nobody to mail.

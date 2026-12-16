@@ -9,7 +9,7 @@ import { hideDatabaseError, loadAppEnv } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
 import { lockTenantCapacity } from '../../capacity'
 import { partnerPresenceForHandoff } from '../../partners'
-import { mailerForApp, TenantAccessError, withOfficeWrite } from '../../tenancy'
+import { mailerForApp, officeOnly, withOfficeWrite } from '../../tenancy'
 import { RideNotFoundError } from './assign'
 import { checkPartnerCapacity } from './capacity-check'
 import { mailOutboxQueue } from './mail-outbox-worker'
@@ -116,7 +116,8 @@ export async function handOffRide(
 ): Promise<HandedOffRideResult> {
   const queue = await mailOutboxQueue()
   const saved = await withOfficeWrite(headers, rawBody, body => parseHandOffRide(rawRideId, body), async ({ actor, context, transaction }, input) => {
-    officeOnly(actor.role)
+    // Handoff is office work. A driver does none of it (ADR-0048).
+    officeOnly(actor)
     const handed = await handOffRideForOffice(transaction, actor.userId, input)
     if (handed.released === null)
       return { ride: handed.ride, staged: null }
@@ -142,7 +143,7 @@ export async function changeRidePartner(
   rawBody: unknown,
 ): Promise<HandedOffRideResult> {
   const saved = await withOfficeWrite(headers, rawBody, body => parseChangeRidePartner(rawRideId, body), async ({ actor, transaction }, input) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return changeRidePartnerForOffice(transaction, actor.userId, input)
   })
   return { ride: saved, workOrders: [] }
@@ -159,7 +160,7 @@ export async function takeBackRide(
   rawBody: unknown,
 ): Promise<HandedOffRideResult> {
   const saved = await withOfficeWrite(headers, rawBody, body => parseTakeBackRide(rawRideId, body), async ({ actor, transaction }, input) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return takeBackRideForOffice(transaction, actor.userId, input.rideId, input.version)
   })
   return { ride: saved, workOrders: [] }
@@ -378,13 +379,6 @@ export async function takeBackRideForOffice(
     },
   }), 'Ride take-back failed')
   return updated
-}
-
-function officeOnly(role: string): void {
-  // Handoff is office work. A driver does none of it (ADR-0048).
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
 }
 
 /**

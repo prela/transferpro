@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { DRIVER_FIELDS, driverDateSchema, driverEmailSchema, DriverInputError, driverKindSchema, driverSchema } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
-import { TenantAccessError } from '../../tenancy'
+import { adminOnly, officeOnly } from '../../tenancy'
 
 const driverRowSchema = z.object({
   id: z.uuid(),
@@ -28,13 +28,6 @@ const driverRows = z.object({
 const memberRows = z.object({
   rows: z.array(z.object({ role: z.string() })),
 })
-
-function officeOnly(role: string): void {
-  // Licence dates are office data. A driver is refused on this read.
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
-}
 
 /** The Driver is not in this Tenant. Another Tenant's row looks the same. */
 export class DriverNotFoundError extends Error {
@@ -193,7 +186,8 @@ export async function loadDriverDocumentExpiry(
   role: string,
   driverIds: readonly string[],
 ): Promise<DriverDocumentExpiry[]> {
-  officeOnly(role)
+  // Licence dates are office data. A driver is refused on this read.
+  officeOnly({ role })
   const unique = [...new Set(driverIds)]
   if (unique.length === 0)
     return []
@@ -371,8 +365,9 @@ export async function correctDriver(
   if (current.archivedAt !== null)
     throw new DriverArchivedError()
   let next = applyPatch(current, patch)
-  if (next.mustAccept !== current.mustAccept && role !== 'admin')
-    throw new TenantAccessError(403)
+  // Only an Admin may change must-accept. A Dispatcher may correct the other fields.
+  if (next.mustAccept !== current.mustAccept)
+    adminOnly({ role })
   // The resulting row has an account, so the body may not choose the address.
   if (patch.email !== undefined && next.memberUserId !== null)
     throw new DriverInputError()

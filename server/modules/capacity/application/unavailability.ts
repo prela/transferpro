@@ -8,7 +8,7 @@ import type {
 } from '../../../../shared'
 import type { UnavailabilityWindow } from '../domain/unavailability'
 import type { UnavailabilityPorts } from './ports'
-import { TenantAccessError } from '../../tenancy'
+import { officeOnly } from '../../tenancy'
 import { UnavailabilityArchivedError, UnavailabilityNotFoundError } from '../domain/errors'
 import { changedWindowFields, ridesCoveredBy } from '../domain/unavailability'
 
@@ -20,11 +20,6 @@ import { changedWindowFields, ridesCoveredBy } from '../domain/unavailability'
  * and only then the Driver or Vehicle read. A refusal writes nothing and
  * audits nothing. The audit fact holds ids and field names, never instants.
  */
-
-function officeOnly(role: string): void {
-  if (role !== 'admin' && role !== 'dispatcher')
-    throw new TenantAccessError(403)
-}
 
 function ownerOf(window: UnavailabilityWindow): UnavailabilityResource {
   if (window.driverId !== null)
@@ -88,7 +83,7 @@ export async function recordUnavailability(
   role: string,
   input: RecordUnavailability,
 ): Promise<UnavailabilitySaved> {
-  officeOnly(role)
+  officeOnly({ role })
   await ports.lock()
   await requireActive(ports, input.resource)
   const window = await ports.store.insert({
@@ -118,7 +113,7 @@ export async function changeUnavailability(
   role: string,
   input: ChangeUnavailability,
 ): Promise<UnavailabilitySaved> {
-  officeOnly(role)
+  officeOnly({ role })
   const before = await ports.store.lockLive(input.windowId)
   if (!before)
     throw new UnavailabilityNotFoundError()
@@ -146,7 +141,7 @@ export async function changeUnavailability(
  * still be removed.
  */
 export async function removeUnavailability(ports: UnavailabilityPorts, role: string, windowId: string): Promise<void> {
-  officeOnly(role)
+  officeOnly({ role })
   const window = await ports.store.lockLive(windowId)
   if (!window)
     throw new UnavailabilityNotFoundError()
@@ -168,7 +163,7 @@ export async function listUnavailabilityOf(
   role: string,
   resource: UnavailabilityResource,
 ): Promise<UnavailabilityWindowView[]> {
-  officeOnly(role)
+  officeOnly({ role })
   if (await ports.presence(resource) === 'missing')
     throw new UnavailabilityNotFoundError()
   return (await ports.store.liveOf(resource)).map(toWindowView)
@@ -180,6 +175,6 @@ export async function listUnavailabilityDuring(
   role: string,
   range: { readonly from: Date, readonly to: Date },
 ): Promise<UnavailabilityWindowView[]> {
-  officeOnly(role)
+  officeOnly({ role })
   return (await ports.store.liveDuring(range.from, range.to)).map(toWindowView)
 }

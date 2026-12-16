@@ -1,4 +1,3 @@
-import type { TenantRole } from '../../shared'
 import { loadEnvFile } from 'node:process'
 import { hashPassword } from 'better-auth/crypto'
 import { createApp, toWebHandler } from 'h3'
@@ -94,7 +93,7 @@ async function tenant(slug: string, adminName: string) {
   })
 }
 
-async function addMember(tenantId: string, email: string, name: string, role: TenantRole): Promise<string> {
+async function addMember(tenantId: string, email: string, name: string, role: string): Promise<string> {
   const userId = crypto.randomUUID()
   await authPool.query(
     `insert into auth."user" (id, name, email, email_verified, created_at, updated_at)
@@ -238,6 +237,20 @@ it('a dispatcher and an admin can add, correct, and list a Client, and a driver 
   expect(byAction.get('client.name_changed')?.data).toEqual({ clientId: client.id })
   expect(JSON.stringify(rows)).not.toContain('Agencija Mora')
   expect(JSON.stringify(rows)).not.toContain('Mora d.o.o.')
+})
+
+it('an unknown role is refused the client list, and an admin and a dispatcher still read it', async () => {
+  const created = await tenant('hcl-unknown', 'Hana Admin')
+  await addMember(created.tenantId, 'hcl-unknown-dispatcher@example.test', 'Dino Dispatcher', 'dispatcher')
+  // billing is not a Tenant role. The list stays closed to it.
+  await addMember(created.tenantId, 'hcl-unknown-billing@example.test', 'Boro Billing', 'billing')
+  const admin = await signIn('hcl-unknown-admin@example.test')
+  const dispatcher = await signIn('hcl-unknown-dispatcher@example.test')
+  const billing = await signIn('hcl-unknown-billing@example.test')
+
+  expect((await call('GET', '/api/clients', billing)).status).toBe(403)
+  expect((await call('GET', '/api/clients', admin)).status).toBe(200)
+  expect((await call('GET', '/api/clients', dispatcher)).status).toBe(200)
 })
 
 it('an admin can add a Client and a dispatcher can correct the name', async () => {

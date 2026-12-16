@@ -11,16 +11,8 @@ import { loadDrivers } from '../../drivers'
 import { readLatestInvoiceStates } from '../../invoicing'
 import { loadLocations } from '../../locations'
 import { loadPartner, loadPartners, PartnerNotFoundError } from '../../partners'
-import { loadTenantSettings, TenantAccessError, withTenantFromSession } from '../../tenancy'
+import { loadTenantSettings, officeOnly, TenantAccessError, withTenantFromSession } from '../../tenancy'
 import { toInstant, toPrice } from './transfers'
-
-function officeOnly(role: string): void {
-  // A Client's Rides, and a Partner's, are office work. A driver is refused
-  // before a Ride is read.
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
-}
 
 type HistoryScope
   = { readonly kind: 'client', readonly clientId: string }
@@ -124,7 +116,9 @@ async function loadRideHistory(
   scope: HistoryScope,
   cursor: RideHistoryCursor | null,
 ): Promise<RideHistory> {
-  officeOnly(role)
+  // A Client's Rides, and a Partner's, are office work. A driver is refused
+  // before a Ride is read.
+  officeOnly({ role })
   if (scope.kind === 'client')
     await loadClient(transaction, scope.clientId)
   else
@@ -229,7 +223,7 @@ export async function listClientRideHistory(
 ): Promise<RideHistory> {
   const cursor = parseRideHistoryQuery(rawQuery)
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     try {
       return await loadRideHistory(transaction, actor.role, { kind: 'client', clientId }, cursor)
     }
@@ -256,7 +250,7 @@ export async function listPartnerRideHistory(
 ): Promise<RideHistory> {
   const cursor = parseRideHistoryQuery(rawQuery)
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     try {
       return await loadRideHistory(transaction, actor.role, { kind: 'partner', partnerId }, cursor)
     }

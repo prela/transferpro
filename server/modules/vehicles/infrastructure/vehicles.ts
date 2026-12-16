@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { seatCountSchema, VEHICLE_FIELDS, vehicleDateSchema, VehicleInputError, vehicleKindSchema, vehicleSchema } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
-import { TenantAccessError } from '../../tenancy'
+import { officeOnly } from '../../tenancy'
 
 const vehicleRowSchema = z.object({
   id: z.uuid(),
@@ -27,13 +27,6 @@ const vehicleRows = z.object({
 const vehicleIdRows = z.object({
   rows: z.array(z.object({ id: z.uuid() })),
 })
-
-function officeOnly(role: string): void {
-  // Document dates are office data. A driver is refused on this read.
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
-}
 
 /** The Vehicle is not in this Tenant. Another Tenant's row looks the same. */
 export class VehicleNotFoundError extends Error {
@@ -164,7 +157,8 @@ export async function loadVehicleDocumentExpiry(
   role: string,
   vehicleIds: readonly string[],
 ): Promise<VehicleDocumentExpiry[]> {
-  officeOnly(role)
+  // Document dates are office data. A driver is refused on this read.
+  officeOnly({ role })
   const unique = [...new Set(vehicleIds)]
   if (unique.length === 0)
     return []

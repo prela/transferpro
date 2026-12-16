@@ -36,4 +36,5 @@ it('reads the demo Tenant id with no app environment', () => {
   expect(ran.stderr).toBe('')
   expect(ran.status).toBe(0)
   expect(ran.stdout).toBe(`${DEMO_TENANT_ID}\n`)
-})
+  // A second Node process. Twenty seconds matches the other operator-script spawns.
+}, 20_000)

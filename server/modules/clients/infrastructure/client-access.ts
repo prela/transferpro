@@ -1,15 +1,9 @@
 import type { ClientList } from '../../../../shared'
 import { parseClientPatch, parseCreateClient } from '../../../../shared'
-import { TenantAccessError, withOfficeWrite, withTenantFromSession } from '../../tenancy'
+import { officeOnly, withOfficeWrite, withTenantFromSession } from '../../tenancy'
 import { addClient, ClientNotFoundError, correctClient, loadClientList } from './clients'
 
 export { ClientNotFoundError }
-
-function officeOnly(role: string): void {
-  // A driver waits out a No-show. Adding a Client is office work.
-  if (role === 'driver')
-    throw new TenantAccessError(403)
-}
 
 /**
  * This Tenant's Clients, each with its version and last author. A driver is
@@ -17,7 +11,8 @@ function officeOnly(role: string): void {
  */
 export async function listClients(headers: Headers): Promise<ClientList> {
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    // A driver waits out a No-show. Adding a Client is office work.
+    officeOnly(actor)
     return { clients: await loadClientList(transaction) }
   })
 }
@@ -28,7 +23,7 @@ export async function listClients(headers: Headers): Promise<ClientList> {
  */
 export async function createClient(headers: Headers, raw: unknown) {
   return withOfficeWrite(headers, raw, parseCreateClient, async ({ actor, transaction }, input) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return addClient(transaction, actor.userId, input)
   })
 }
@@ -40,7 +35,7 @@ export async function createClient(headers: Headers, raw: unknown) {
  */
 export async function updateClient(headers: Headers, clientId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parseClientPatch, async ({ actor, transaction }, patch) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return correctClient(transaction, actor.userId, clientId, patch)
   })
 }

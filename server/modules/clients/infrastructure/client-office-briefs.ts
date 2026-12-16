@@ -3,15 +3,7 @@ import type { TenantTransaction } from '../../../core/index'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { clientOfficeBriefSchema, clientOfficeContactSchema } from '../../../../shared'
-import { TenantAccessError } from '../../tenancy'
-
-function officeOnly(role: string): void {
-  // Names, phones, emails, and the Client note are office facts. A driver
-  // is refused here, not by the caller that already holds the transaction.
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
-}
+import { officeOnly } from '../../tenancy'
 
 const clientRows = z.object({
   rows: z.array(z.object({ clientId: z.uuid() })),
@@ -43,7 +35,9 @@ const noteRows = z.object({
  * through the Clients index.
  */
 export async function loadClientOfficeBriefs(transaction: TenantTransaction, role: string): Promise<ClientOfficeBrief[]> {
-  officeOnly(role)
+  // Names, phones, emails, and the Client note are office facts. A driver
+  // is refused here, not by the caller that already holds the transaction.
+  officeOnly({ role })
   const clients = clientRows.parse(await transaction.execute(sql`
     select id as "clientId"
     from app.clients

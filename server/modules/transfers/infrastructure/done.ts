@@ -7,7 +7,7 @@ import { canCloseHandedOffRide, canMarkRideDone, RIDE_ACCEPTED_FIELDS, rideState
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
 import { loadDriverLinkedToMember } from '../../drivers'
-import { TenantAccessError, withOfficeWrite } from '../../tenancy'
+import { officeOnly, TenantAccessError, withOfficeWrite } from '../../tenancy'
 import { RideNotFoundError } from './assign'
 
 /** The body was not an empty object, or the path was not a Ride id. Nothing is written. */
@@ -200,9 +200,8 @@ export async function markRideDone(headers: Headers, rawRideId: unknown, rawBody
   return withOfficeWrite(headers, rawBody, body => parseMarkDone(rawRideId, body), async ({ actor, transaction }, rideId) => {
     if (actor.role === 'driver')
       return markOwnRideDone(transaction, actor.userId, rideId)
-    if (actor.role === 'admin' || actor.role === 'dispatcher')
-      return markRideDoneForOffice(transaction, actor.userId, rideId)
-    throw new TenantAccessError(403)
+    officeOnly(actor)
+    return markRideDoneForOffice(transaction, actor.userId, rideId)
   })
 }
 

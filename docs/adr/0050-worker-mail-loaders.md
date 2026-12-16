@@ -12,7 +12,7 @@ The mail outbox worker calls `loadInvitationAttempt`, `invitationAttemptStore`, 
 
 We will not add a role check to those loaders. The only list of them is `workerUsedLoaders` in `eslint/worker-used-loaders.mjs`.
 
-A file under `server/api/` or `server/routes/` that is not a test may import or call one only when the function that uses it, or a function enclosing that use, calls `officeOnly` or `requireRole` imported from the tenancy module (`workerLoaderRoleModule` in that same file). The call has to precede the loader use. A local function, any same-named callee, and a call in a different function do not count. `transferpro/worker-loader-role` fails the file otherwise. Module code and tests stay outside the rule. The worker and `resendFailedMail` keep calling the loaders.
+A file under `server/api/` or `server/routes/` that is not a test may import or call one only when the function that uses it, or a function enclosing that use, calls `requireRole`, `officeOnly`, or `adminOnly` imported from the tenancy module (`workerLoaderRoleModule` in that same file). The call has to precede the loader use. A local function, any same-named callee, and a call in a different function do not count. `transferpro/worker-loader-role` fails the file otherwise. Module code and tests stay outside the rule. The worker and `resendFailedMail` keep calling the loaders.
 
 ## Consequences
 
@@ -42,4 +42,4 @@ Each module has one table-driven test. It calls every exported reader with a rol
 
 A second lint rule refuses a function exported from a module's `index.ts` that takes a tenant transaction and no `Actor`, unless it is on `workerUsedLoaders`. It starts as a warning and becomes an error once the last loader phase of the gate merges.
 
-The shared guard and the lint rules land in T2, loader phase 0 of the step 34 security gate. Until then the code keeps its local guards.
+The shared guard and the lint rules landed in T2, loader phase 0 of the step 34 security gate. The second rule warns until the last loader phase merges.

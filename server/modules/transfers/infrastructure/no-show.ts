@@ -7,7 +7,7 @@ import { canCloseHandedOffRide, canMarkNoShow, noShowWaitElapsed, RIDE_ACCEPTED_
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
 import { loadDriverLinkedToMember } from '../../drivers'
-import { loadTenantSettings, TenantAccessError, withOfficeWrite } from '../../tenancy'
+import { loadTenantSettings, officeOnly, TenantAccessError, withOfficeWrite } from '../../tenancy'
 import { RideNotFoundError } from './assign'
 
 /** The body was not an empty object, or the path was not a Ride id. Nothing is written. */
@@ -231,9 +231,8 @@ export async function markNoShow(headers: Headers, rawRideId: unknown, rawBody: 
     const now = new Date()
     if (actor.role === 'driver')
       return markOwnNoShow(transaction, actor.userId, rideId, now)
-    if (actor.role === 'admin' || actor.role === 'dispatcher')
-      return markNoShowForOffice(transaction, actor.userId, rideId, now)
-    throw new TenantAccessError(403)
+    officeOnly(actor)
+    return markNoShowForOffice(transaction, actor.userId, rideId, now)
   })
 }
 

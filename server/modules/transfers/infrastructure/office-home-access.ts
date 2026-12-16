@@ -1,14 +1,6 @@
 import type { OfficeHome } from '../../../../shared'
-import { TenantAccessError, withTenantFromSession } from '../../tenancy'
+import { officeOnly, TenantAccessError, withTenantFromSession } from '../../tenancy'
 import { loadOfficeHome } from './office-home'
-
-function officeOnly(role: string): void {
-  // The office snapshot is the same allow-list as the board.
-  // A driver is refused before a Ride is read.
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
-}
 
 /**
  * The three lists and the seven operational-day counts, taken at `now`.
@@ -20,7 +12,9 @@ function officeOnly(role: string): void {
  */
 export async function readOfficeHome(headers: Headers, now: Date = new Date()): Promise<OfficeHome> {
   return withTenantFromSession(headers, async ({ actor, context, transaction }) => {
-    officeOnly(actor.role)
+    // The office snapshot is the same allow-list as the board.
+    // A driver is refused before a Ride is read.
+    officeOnly(actor)
     try {
       return await loadOfficeHome(transaction, now, { context, role: actor.role })
     }

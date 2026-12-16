@@ -1,20 +1,15 @@
 import type { VehicleList } from '../../../../shared'
 import { parseCreateVehicle, parseVehiclePatch } from '../../../../shared'
-import { TenantAccessError, withOfficeWrite, withTenantFromSession } from '../../tenancy'
+import { officeOnly, withOfficeWrite, withTenantFromSession } from '../../tenancy'
 import { addVehicle, archiveStoredVehicle, correctVehicle, loadVehicles, VehicleArchivedError, VehicleArchivedPlateError, VehicleNotFoundError, VehiclePlateTakenError } from './vehicles'
 
 export { VehicleArchivedError, VehicleArchivedPlateError, VehicleNotFoundError, VehiclePlateTakenError }
 
-function officeOnly(role: string): void {
-  // A driver sees their own Rides. Adding a Vehicle is office work.
-  if (role === 'driver')
-    throw new TenantAccessError(403)
-}
-
 /** This Tenant's Vehicles. A driver is 403. Another Tenant sees none. */
 export async function listVehicles(headers: Headers, includeArchived: boolean): Promise<VehicleList> {
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    // A driver sees their own Rides. Adding a Vehicle is office work.
+    officeOnly(actor)
     return { vehicles: await loadVehicles(transaction, includeArchived) }
   })
 }
@@ -25,7 +20,7 @@ export async function listVehicles(headers: Headers, includeArchived: boolean): 
  */
 export async function createVehicle(headers: Headers, raw: unknown) {
   return withOfficeWrite(headers, raw, parseCreateVehicle, async ({ actor, transaction }, input) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return addVehicle(transaction, actor.userId, input)
   })
 }
@@ -36,7 +31,7 @@ export async function createVehicle(headers: Headers, raw: unknown) {
  */
 export async function updateVehicle(headers: Headers, vehicleId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parseVehiclePatch, async ({ actor, transaction }, patch) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return correctVehicle(transaction, actor.userId, vehicleId, patch)
   })
 }
@@ -47,7 +42,7 @@ export async function updateVehicle(headers: Headers, vehicleId: string, raw: un
  */
 export async function archiveVehicle(headers: Headers, vehicleId: string, raw?: unknown) {
   return withOfficeWrite(headers, raw, () => undefined, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    officeOnly(actor)
     return archiveStoredVehicle(transaction, actor.userId, vehicleId)
   })
 }

@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { failedMailResendSchema, tenantRoleSchema, WORK_ORDER_STATUSES } from '../../../../shared'
 import { getLogger, hideDatabaseError, loadAppEnv } from '../../../core/index'
 import { failedWorkOrderMatters, invitationIsCurrent, loadInvitationAttempt, readOutboxKind, resendFailedOutboxEntry, settleFailedOutboxEntry } from '../../mail'
-import { mailerForApp, officeWriteClaim, readInvitationEmails, TenantAccessError, withTenantFromSession } from '../../tenancy'
+import { adminOnly, mailerForApp, officeOnly, officeWriteClaim, readInvitationEmails, TenantAccessError, withTenantFromSession } from '../../tenancy'
 import { toInstant } from './transfers'
 import { loadOutboxAttempt } from './work-order-attempt'
 
@@ -211,13 +211,6 @@ function toInstantDate(value: unknown): Date {
   return new Date(toInstant(value))
 }
 
-function officeOnly(role: string): void {
-  // The resend route enforces this itself. A driver is refused before the row is read.
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
-}
-
 function resendStore(transaction: TenantTransaction, context: TenantContext, kind: OutboxKind): FailedMailResendStore {
   return {
     load: entryId => kind === 'invitation'
@@ -250,14 +243,24 @@ export async function resendFailedMail(
   const office = officeWriteClaim(headers, body ?? {})
   const emptyBody = z.strictObject({}).safeParse(office.body ?? {})
   return withTenantFromSession(headers, async ({ actor, context, transaction }) => {
-    officeOnly(actor.role)
+    // The resend route enforces this itself. A driver is refused before the row is read.
+    officeOnly(actor)
     if (!id.success || !emptyBody.success)
       throw new FailedMailInputError()
     const kind = await readOutboxKind(transaction, id.data)
     if (kind === null)
       throw new FailedMailNotFoundError()
-    if (kind === 'invitation' && actor.role !== 'admin')
-      throw new TenantAccessError(403, actor.userId)
+    if (kind === 'invitation') {
+      // A Dispatcher may resend a work order. An invitation stays Admin only, and the log names the user.
+      try {
+        adminOnly(actor)
+      }
+      catch (error) {
+        if (error instanceof TenantAccessError)
+          throw new TenantAccessError(403, actor.userId)
+        throw error
+      }
+    }
     const outcome = await resendFailedOutboxEntry({
       entryId: id.data,
       store: resendStore(transaction, context, kind),

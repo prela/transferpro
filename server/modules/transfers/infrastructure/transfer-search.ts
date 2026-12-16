@@ -6,16 +6,8 @@ import { localDayBounds, operationalDateInTimeZone, parseTransferSearchQuery, ri
 import { hideDatabaseError } from '../../../core/index'
 import { loadClients } from '../../clients'
 import { loadLocations } from '../../locations'
-import { loadTenantSettings, TenantAccessError, withTenantFromSession } from '../../tenancy'
+import { loadTenantSettings, officeOnly, TenantAccessError, withTenantFromSession } from '../../tenancy'
 import { toInstant } from './transfers'
-
-function officeOnly(role: string): void {
-  // Finding a Transfer on another day is office work. A driver is refused
-  // before a Ride is read.
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
-}
 
 const searchRowSchema = z.object({
   rideId: z.uuid(),
@@ -114,7 +106,9 @@ async function loadTransferSearch(transaction: TenantTransaction, query: string,
 export async function searchTransfers(headers: Headers, rawQuery: unknown, now: Date = new Date()): Promise<TransferSearch> {
   const query = parseTransferSearchQuery(rawQuery)
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    officeOnly(actor.role)
+    // Finding a Transfer on another day is office work. A driver is refused
+    // before a Ride is read.
+    officeOnly(actor)
     try {
       return await loadTransferSearch(transaction, query, now)
     }

@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { parseRecordPartnerConfirmation, RIDE_PARTNER_CONFIRMATION_FIELDS, rideStateSchema } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
-import { TenantAccessError, withOfficeWrite } from '../../tenancy'
+import { officeOnly, withOfficeWrite } from '../../tenancy'
 import { RideNotFoundError } from './assign'
 import { claimTransferVersion, refuseStaleVersion } from './transfer-version'
 
@@ -62,7 +62,8 @@ export async function recordPartnerConfirmation(
   rawBody: unknown,
 ): Promise<RecordedPartnerConfirmation> {
   return withOfficeWrite(headers, rawBody, body => parseRecordPartnerConfirmation(rawRideId, body), async ({ actor, transaction }, input) => {
-    officeOnly(actor.role)
+    // Only the office speaks for a Partner. A driver is 403 (ADR-0062).
+    officeOnly(actor)
     return recordPartnerConfirmationForOffice(transaction, actor.userId, input.rideId, input.version)
   })
 }
@@ -151,13 +152,6 @@ export async function appendPartnerConfirmationCleared(
       fields: [RIDE_PARTNER_CONFIRMATION_FIELDS[0]],
     },
   }), failure)
-}
-
-function officeOnly(role: string): void {
-  // Only the office speaks for a Partner. A driver is 403 (ADR-0062).
-  if (role === 'admin' || role === 'dispatcher')
-    return
-  throw new TenantAccessError(403)
 }
 
 /**

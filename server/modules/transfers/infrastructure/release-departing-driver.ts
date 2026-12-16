@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { changeMemberRoleBodySchema } from '../../../../shared'
 import { getLogger, hideDatabaseError, loadAppEnv } from '../../../core/index'
 import { unlinkDepartingDriver } from '../../drivers'
-import { mailerForApp, MemberAccessError, TenantAccessError, withOfficeWrite } from '../../tenancy'
+import { adminOnly, mailerForApp, MemberAccessError, withOfficeWrite } from '../../tenancy'
 import { mailOutboxQueue } from './mail-outbox-worker'
 import { clearAssignedRide } from './ride-change'
 import { deliverStagedWorkOrder, readAssignedWorkOrder, stageWorkOrder } from './work-order'
@@ -95,8 +95,7 @@ async function writeRelease(
 ): Promise<ReleaseWrite> {
   // The same 403 the member routes already return. Checked before any read
   // that would tell a dispatcher whether the target exists.
-  if (actorRole !== 'admin')
-    throw new TenantAccessError(403)
+  adminOnly({ role: actorRole })
   // Self-removal and a non-departure return without writing. The auth
   // step still refuses self and still applies a same-role update.
   if (actorUserId === targetUserId || plan === 'keep')

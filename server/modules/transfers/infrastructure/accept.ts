@@ -7,7 +7,7 @@ import { RIDE_ACCEPTED_FIELDS } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
 import { loadDriverLinkedToMember } from '../../drivers'
-import { TenantAccessError, withOfficeWrite } from '../../tenancy'
+import { officeOnly, TenantAccessError, withOfficeWrite } from '../../tenancy'
 import { RideNotFoundError } from './assign'
 
 /**
@@ -210,8 +210,7 @@ export async function acceptRide(headers: Headers, rawRideId: unknown, rawBody: 
  */
 export async function acceptRideByPhone(headers: Headers, rawRideId: unknown, rawBody: unknown): Promise<Ride> {
   return withOfficeWrite(headers, rawBody, body => parseAcceptRideByPhone(rawRideId, body), async ({ actor, transaction }, input) => {
-    if (actor.role !== 'admin' && actor.role !== 'dispatcher')
-      throw new TenantAccessError(403)
+    officeOnly(actor)
     return recordAcceptanceByPhone(transaction, actor.userId, input.rideId, input.driverId)
   })
 }
