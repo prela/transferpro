@@ -296,8 +296,8 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
       read-excel-file:
-        specifier: 9.3.25
-        version: 9.3.25
+        specifier: 9.3.26
+        version: 9.3.26
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -6068,8 +6068,8 @@ packages:
   rc9@3.1.0:
     resolution: {integrity: sha512-ufjkNVzbRHKcCOmTahZkmVsyc3W+MSk3jY03m+a7tGHkIsdVMG9l10/3HvFbWkkKzY5VFp3pkRsIo/UYgmFL7Q==}
 
-  read-excel-file@9.3.25:
-    resolution: {integrity: sha512-95ScAaMtCbk9WJpWsS0y96WvUtJY7yH0uidRbDvrhVB0+cUPwpx32PByEGPQh000BgyRFFMUP3A9ZEK6pIZyBw==}
+  read-excel-file@9.3.26:
+    resolution: {integrity: sha512-aspy2dl7EDDeZTG5aF2FRaKiKGtQVLlWtRxmOC4t3gvJmxlElXXso6WU/hIZCFdwEXhhxbrG7WdfkrLZcdwf4Q==}
     engines: {node: '>=18'}
 
   readable-stream@2.3.8:
@@ -13388,7 +13388,7 @@ snapshots:
       defu: 6.1.7
       destr: 2.0.5
 
-  read-excel-file@9.3.25:
+  read-excel-file@9.3.26:
     dependencies:
       fflate: 0.8.4
       saxen: 11.2.0
