@@ -56,6 +56,8 @@ Preview sets `DEPLOY_ENV` to `preview` (ADR-0043), and `MAILER` to `resend`, `RE
 
 Run one app instance. The sign-in limit, the invitation-accept limit, and the password-reset mail limit are counters in that process's memory. They are empty after a restart and are not shared with a second instance. A second instance needs a shared store and a new decision (ADR-0072).
 
+Where each secret is kept, who changes it, and the steps after a leak: [Secrets](secrets.md).
+
 ## Demo seed
 
 The demo seed never runs against production.
@@ -77,3 +79,19 @@ That command loads `.env`, then `.env.migrate`, then `.env.seed` when the file e
 Keep `DEMO_SEED_PASSWORD` only in a password manager. If you leave it unset, the command prints a generated password once. Save it. It must never go into the repo, `.env.example`, an issue, or a pull request.
 
 Verify by signing in on preview as `demo-dispatcher@example.com`, opening the office day list (rides are there and the map shows for the airport and the hotel), then signing in as `demo-driver-a@example.com` at 360px and checking the long ride.
+
+## Owner preview checklist
+
+Planned row 33b of #206 points at this heading.
+
+Run these checks on preview. Preview runs with `NODE_ENV` set to `production`.
+
+1. **Maps keys.** `MAPS_API_KEY` is limited to the Places API (New). `MAPS_EMBED_KEY` is limited to the Maps Embed API and the preview origin. The server key does not leave the server (ADR-0031, ADR-0052). Do not write the origin, or either key, in a ticket.
+2. **Shared rate-limit bucket.** After a sign-in, the preview logs do not contain `falling back to a single shared per-path bucket`. That is the auth library's warning that its limits are sharing one bucket (ADR-0072).
+3. **Security headers.** A page response includes each of these (ADR-0072):
+   - `Strict-Transport-Security` is `max-age=31536000`, with no `includeSubDomains` and no `preload`.
+   - `X-Content-Type-Options` is `nosniff`.
+   - `Referrer-Policy` is `strict-origin-when-cross-origin`.
+   - `Permissions-Policy` is `camera=(), microphone=(), geolocation=()`.
+   - `Content-Security-Policy` contains `default-src 'self'`, `script-src 'self' 'unsafe-inline'`, `style-src 'self' 'unsafe-inline'`, `img-src 'self' data:`, `connect-src 'self'` (and the error-tracker origin when a DSN is set), `frame-src` set to the map embed origin, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, and `worker-src 'self'`.
+4. **Session cookie.** After sign-in, the session cookie is `__Secure-better-auth.session_token`. It is `HttpOnly`, `Secure`, and `SameSite=Lax`.
