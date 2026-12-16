@@ -6,7 +6,7 @@ import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { LOCATION_FIELDS, LocationInputError, locationKindSchema, locationPlaceSchema, locationSchema } from '../../../../shared'
 import { appendAuditEntry } from '../../audit'
-import { requireRole } from '../../tenancy'
+import { officeOnly, requireRole } from '../../tenancy'
 
 const locationRowSchema = z.object({
   id: z.uuid(),
@@ -68,12 +68,18 @@ const locationColumns = sql`
 /**
  * This Tenant's Locations, by name, so the office can find one.
  * Archived rows stay out unless the caller asks for them. A later Transfer
- * still loads an archived row by id.
+ * still loads an archived row by id. An Admin or a Dispatcher may read
+ * them. A Driver, and any other role, is refused before the query.
+ * The phone uses `loadLocationForDriver`.
  */
 export async function loadLocations(
   transaction: TenantTransaction,
+  actor: RoleActor,
   includeArchived: boolean,
 ): Promise<Location[]> {
+  // The caller that already holds the transaction is not the check. A new
+  // caller cannot skip it by calling this reader directly (ADR-0050).
+  officeOnly(actor)
   const selected = locationRows.parse(await transaction.execute(sql`
     select ${locationColumns}
     from app.locations
@@ -86,12 +92,15 @@ export async function loadLocations(
 /**
  * One Location in this Tenant, archived or not.
  * A missing id and another Tenant's id are the same result.
- * Transfers will call this through the Locations index, by id.
+ * Transfers call this through the Locations index, by id.
+ * An Admin or a Dispatcher may read it. Any other role is refused first.
  */
 export async function loadLocation(
   transaction: TenantTransaction,
+  actor: RoleActor,
   locationId: string,
 ): Promise<Location> {
+  officeOnly(actor)
   const selected = locationRows.parse(await transaction.execute(sql`
     select ${locationColumns}
     from app.locations

@@ -1,5 +1,6 @@
 import type { DisplayLocale, RideExportRide } from '../../../../shared'
 import type { Logger, TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { buildRideExportCsv, calendarDayBounds, locationLabel, parseRideExportQuery, paymentMethodSchema, resolveDisplayLocale, rideExportFilename, rideStateSchema } from '../../../../shared'
@@ -31,6 +32,7 @@ const exportRowSchema = z.object({
  */
 async function loadRideExport(
   transaction: TenantTransaction,
+  actor: RoleActor,
   from: string,
   to: string,
   timeZone: string,
@@ -56,8 +58,8 @@ async function loadRideExport(
     `),
     'Ride export failed',
   ))
-  const clients = new Map((await loadClients(transaction)).map(client => [client.id, client.name]))
-  const places = new Map((await loadLocations(transaction, true)).map(place => [place.id, locationLabel(place)]))
+  const clients = new Map((await loadClients(transaction, actor)).map(client => [client.id, client.name]))
+  const places = new Map((await loadLocations(transaction, actor, true)).map(place => [place.id, locationLabel(place)]))
   const drivers = new Map((await loadDrivers(transaction, true)).map(driver => [driver.id, driver.name]))
   const vehicles = new Map((await loadVehicles(transaction, true)).map(vehicle => [vehicle.id, vehicle.registrationPlate]))
   return selected.rows.map((row) => {
@@ -110,7 +112,7 @@ export async function exportRides(
     officeOnly(actor)
     const settings = await loadTenantSettings(transaction)
     const locale = await displayLocale(transaction, actor.userId)
-    const rides = await loadRideExport(transaction, range.from, range.to, settings.timeZone)
+    const rides = await loadRideExport(transaction, actor, range.from, range.to, settings.timeZone)
     const body = buildRideExportCsv(rides, settings.timeZone, locale)
     ;(log ?? getLogger()).info({
       event: 'rides.exported',

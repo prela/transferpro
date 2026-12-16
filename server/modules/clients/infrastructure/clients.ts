@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { clientKindSchema, clientListEntrySchema, clientNameSchema, clientSchema, StaleSaveError } from '../../../../shared'
 import { hideDatabaseError } from '../../../core/index'
 import { appendAuditEntry } from '../../audit'
-import { requireRole } from '../../tenancy'
+import { officeOnly, requireRole } from '../../tenancy'
 
 const clientRow = z.object({
   id: z.uuid(),
@@ -45,8 +45,15 @@ export class ClientNotFoundError extends Error {
   }
 }
 
-/** This Tenant's Clients, by name, so a Transfer can offer them. */
-export async function loadClients(transaction: TenantTransaction): Promise<Client[]> {
+/**
+ * This Tenant's Clients, by name, so a Transfer can offer them.
+ * An Admin or a Dispatcher may read them. A Driver, and any other role,
+ * is refused before the query. The phone uses `loadClientForDriver`.
+ */
+export async function loadClients(transaction: TenantTransaction, actor: RoleActor): Promise<Client[]> {
+  // The caller that already holds the transaction is not the check. A new
+  // caller cannot skip it by calling this reader directly (ADR-0050).
+  officeOnly(actor)
   const selected = clientRows.parse(await transaction.execute(sql`
     select id, name, kind
     from app.clients
@@ -85,8 +92,10 @@ export async function loadClientList(transaction: TenantTransaction): Promise<Cl
  * A missing id and another Tenant's id are the same result.
  * The Driver phone uses `loadClientForDriver`. The work-order mail uses
  * `loadClientNameForWorkOrder`. This reader stays the office shape.
+ * An Admin or a Dispatcher may read it. Any other role is refused first.
  */
-export async function loadClient(transaction: TenantTransaction, clientId: string): Promise<Client> {
+export async function loadClient(transaction: TenantTransaction, actor: RoleActor, clientId: string): Promise<Client> {
+  officeOnly(actor)
   const selected = clientRows.parse(await transaction.execute(sql`
     select id, name, kind
     from app.clients

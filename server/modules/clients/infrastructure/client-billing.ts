@@ -1,5 +1,6 @@
 import type { ClientBilling, ClientBillingSave } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { billingDetailsAreComplete, billingDetailsChangedFields, clientBillingSchema, EMPTY_BILLING_DETAILS, isoCountrySchema, StaleSaveError } from '../../../../shared'
@@ -95,10 +96,11 @@ const billingSelect = sql`
  * A driver is refused before any row is read. Invoicing calls this through
  * the clients module entry, inside a tenant session.
  */
-export async function loadClientBillingDetails(transaction: TenantTransaction, clientId: string, role: string): Promise<ClientBilling> {
+export async function loadClientBillingDetails(transaction: TenantTransaction, actor: RoleActor, clientId: string): Promise<ClientBilling> {
   // Legal name, OIB, VAT id, and address are office facts. A driver is
   // refused here, not by whoever already holds the transaction (ADR-0051).
-  officeOnly({ role })
+  // The caller passes the actor it already has. A bare role is not enough.
+  officeOnly(actor)
   return readBilling(transaction, clientId)
 }
 

@@ -1,7 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import type { CorrectedTransferResult, CreateTransfer, RecordedTransfer, ScheduleClash, TransferCorrectionField } from '../../../../shared'
 import type { Logger, TenantTransaction } from '../../../core/index'
-import type { Mailer } from '../../tenancy'
+import type { Mailer, RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { changedTransferFields, correctionChangesRoute, correctionClearsPartnerConfirmation, correctionReturnsAcceptedRide, flightNumberChangeClearsLanding, officeCanCorrectTransfer, officeGroupPassengerCount, parseCorrectTransfer, paymentMethodSchema, RIDE_ACCEPTED_FIELDS, rideStateSchema, ROUTE_TRANSFER_FIELDS, TRANSFER_CORRECTION_FIELDS, TransferInputError } from '../../../../shared'
@@ -139,7 +139,7 @@ export async function correctTransfer(
   const queue = await mailOutboxQueue()
   const saved = await withOfficeWrite(headers, rawBody, body => parseCorrect(rawId, body), async ({ actor, context, transaction }, parsed) => {
     officeOnly(actor)
-    const corrected = await correctTransferForOffice(transaction, actor.userId, actor.role, parsed.id, parsed.input, parsed.confirm, parsed.version, parsed.groupPassengerCount, parsed.applyToExtraVehicles)
+    const corrected = await correctTransferForOffice(transaction, actor.userId, actor, parsed.id, parsed.input, parsed.confirm, parsed.version, parsed.groupPassengerCount, parsed.applyToExtraVehicles)
     // The main Transfer first, then each extra vehicle a route copy changed.
     // An unassigned or handed-off Ride has nobody to mail.
     const staged: Array<Awaited<ReturnType<typeof stageWorkOrder>>> = []
@@ -191,7 +191,7 @@ export async function correctTransfer(
 export async function correctTransferForOffice(
   transaction: TenantTransaction,
   actorUserId: string,
-  role: string,
+  actor: RoleActor,
   transferId: string,
   input: CreateTransfer,
   confirm: boolean,
@@ -218,7 +218,7 @@ export async function correctTransferForOffice(
   if (current.mainTransferId !== null && groupPassengerCount !== null)
     throw new ExtraVehicleCountError()
 
-  await requireLiveBooking(transaction, role, input)
+  await requireLiveBooking(transaction, actor, input)
   const stored = toBooking(current)
   const changed = changedTransferFields(stored, input)
   // Absent leaves the stored count. A sent number that differs is a change
@@ -452,19 +452,19 @@ async function occupiedWindowMoves(
 }
 
 /** A hidden Location cannot be written onto the booking. The Client has to exist. */
-async function requireLiveBooking(transaction: TenantTransaction, role: string, input: CreateTransfer): Promise<void> {
-  const client = (await loadClients(transaction)).find(row => row.id === input.clientId)
+async function requireLiveBooking(transaction: TenantTransaction, actor: RoleActor, input: CreateTransfer): Promise<void> {
+  const client = (await loadClients(transaction, actor)).find(row => row.id === input.clientId)
   if (!client)
     throw new ClientNotFoundError()
-  const start = await loadLocation(transaction, input.startLocationId)
+  const start = await loadLocation(transaction, actor, input.startLocationId)
   if (start.archivedAt !== null)
     throw new LocationArchivedError()
-  const end = await loadLocation(transaction, input.endLocationId)
+  const end = await loadLocation(transaction, actor, input.endLocationId)
   if (end.archivedAt !== null)
     throw new LocationArchivedError()
   // Before the empty-change return, so an unchanged archived class is
   // refused and the version stays where it was (ADR-0071).
-  await requireLiveVehicleClass(transaction, role, input.vehicleClassId)
+  await requireLiveVehicleClass(transaction, actor.role, input.vehicleClassId)
 }
 
 const lockedTransferColumns = sql`

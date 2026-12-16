@@ -9,6 +9,7 @@ import { createLogger, handleLoggedError } from '../../../core/index'
 import { addLocation, archiveStoredLocation, correctLocation, loadLocation, loadLocations, LocationArchivedError, LocationIataTakenError, LocationNotFoundError } from './locations'
 
 const actorUserId = '7c2f1d4b-3333-4333-8333-333333333333'
+const office = { role: 'dispatcher' }
 const locationId = 'a1b2c3d4-5555-4555-8555-555555555555'
 const name = 'Zračna luka Izmišljena'
 const address = 'Dobrota bb, Brčici'
@@ -170,21 +171,21 @@ it('replaces a write failure so the log line does not keep the address', async (
 
 it('lists the Locations the session returned, and the default list asks to hide archived rows', async () => {
   const live = fakeTransaction([stored])
-  await expect(loadLocations(live.transaction, false)).resolves.toEqual([stored])
+  await expect(loadLocations(live.transaction, office, false)).resolves.toEqual([stored])
   expect(live.queries[0]?.sql).toContain('archived_at is null')
 
   const archived = { ...stored, archivedAt: '2026-10-05T10:00:00.000Z' }
   const all = fakeTransaction([stored, archived])
-  await expect(loadLocations(all.transaction, true)).resolves.toEqual([stored, archived])
+  await expect(loadLocations(all.transaction, office, true)).resolves.toEqual([stored, archived])
   expect(all.queries[0]?.sql).not.toContain('archived_at is null')
 })
 
 it('loads an archived Location by id, and a missing id is not found', async () => {
   const archived = { ...stored, archivedAt: '2026-10-05T10:00:00.000Z' }
   const { transaction } = fakeTransaction([archived])
-  await expect(loadLocation(transaction, locationId)).resolves.toEqual(archived)
+  await expect(loadLocation(transaction, office, locationId)).resolves.toEqual(archived)
   const missing = fakeTransaction([])
-  await expect(loadLocation(missing.transaction, locationId)).rejects.toBeInstanceOf(LocationNotFoundError)
+  await expect(loadLocation(missing.transaction, office, locationId)).rejects.toBeInstanceOf(LocationNotFoundError)
 })
 
 it('records each corrected field by name, and not the name or the address', async () => {

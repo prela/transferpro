@@ -1,5 +1,6 @@
 import type { TransferSearch } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { localDayBounds, operationalDateInTimeZone, parseTransferSearchQuery, rideStateSchema, TRANSFER_SEARCH_LIMIT, transferSearchSchema } from '../../../../shared'
@@ -37,7 +38,7 @@ function likePattern(query: string): string {
  * A database failure is logged as a SQLSTATE only, so the query text in
  * Drizzle's error message never reaches the log.
  */
-async function loadTransferSearch(transaction: TenantTransaction, query: string, now: Date): Promise<TransferSearch> {
+async function loadTransferSearch(transaction: TenantTransaction, actor: RoleActor, query: string, now: Date): Promise<TransferSearch> {
   const settings = await loadTenantSettings(transaction)
   const pattern = likePattern(query)
   const today = operationalDateInTimeZone(settings.timeZone, now, settings.operationalDayStartHour)
@@ -68,8 +69,8 @@ async function loadTransferSearch(transaction: TenantTransaction, query: string,
     'Transfer search failed',
   ))
 
-  const clients = new Map((await loadClients(transaction)).map(client => [client.id, client.name]))
-  const places = new Map((await loadLocations(transaction, true)).map(place => [place.id, place.name]))
+  const clients = new Map((await loadClients(transaction, actor)).map(client => [client.id, client.name]))
+  const places = new Map((await loadLocations(transaction, actor, true)).map(place => [place.id, place.name]))
   const results = selected.rows.map((row) => {
     const start = places.get(row.startLocationId)
     const end = places.get(row.endLocationId)
@@ -110,7 +111,7 @@ export async function searchTransfers(headers: Headers, rawQuery: unknown, now: 
     // before a Ride is read.
     officeOnly(actor)
     try {
-      return await loadTransferSearch(transaction, query, now)
+      return await loadTransferSearch(transaction, actor, query, now)
     }
     catch (error) {
       if (error instanceof TenantAccessError)

@@ -117,7 +117,7 @@ function catalogWithoutOneDriver(failedRows: ReadonlyArray<Record<string, unknow
 
 it('returns the office home snapshot when a declining Driver is absent from the catalog', async () => {
   const { transaction, sql } = catalogWithoutOneDriver()
-  const snapshot = await loadOfficeHome(transaction, new Date('2026-10-16T10:00:00.000Z'))
+  const snapshot = await loadOfficeHome(transaction, new Date('2026-10-16T10:00:00.000Z'), { role: 'dispatcher' })
   expect(snapshot.unassigned.map(row => ({
     rideId: row.rideId,
     declineAlerts: row.declineAlerts,
@@ -149,7 +149,7 @@ it('lists only failed work orders that still matter, with the Driver name and no
     mailRow(hiddenCancelledAssignId, 'assigned', 'cancelled', false, '2026-10-16T08:45:00.000Z'),
     mailRow(hiddenReplacedLostId, 'no_longer_yours', 'no-show', false, '2026-10-16T08:50:00.000Z'),
   ])
-  const snapshot = await loadOfficeHome(transaction, new Date('2026-10-16T10:00:00.000Z'))
+  const snapshot = await loadOfficeHome(transaction, new Date('2026-10-16T10:00:00.000Z'), { role: 'dispatcher' })
   expect(snapshot.failedMails.map(row => row.kind === 'work_order' ? [row.entryId, row.status, row.driverName] : [row.entryId, row.kind])).toEqual([
     [currentEntryId, 'no_longer_yours', 'Ana Vozač'],
     [cancelledNoticeId, 'cancelled', 'Ana Vozač'],
