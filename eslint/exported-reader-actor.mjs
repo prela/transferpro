@@ -163,7 +163,7 @@ function isTestFile(filename) {
 
 /**
  * @param {string} filename
- * @returns {{ isIndex: boolean, indexPath: string } | null}
+ * @returns {{ isIndex: boolean, indexPath: string } | null} The module index, or null when the file is outside a module.
  */
 function locateModule(filename) {
   const marker = '/server/modules/'
@@ -183,7 +183,7 @@ function locateModule(filename) {
 
 /**
  * @param {string} indexPath
- * @returns {Set<string>}
+ * @returns {Set<string>} Value names exported from that module's public entry.
  */
 function namesFromIndex(indexPath) {
   const cached = indexNames.get(indexPath)
