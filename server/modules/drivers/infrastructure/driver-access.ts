@@ -10,7 +10,7 @@ export async function listDrivers(headers: Headers, includeArchived: boolean): P
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
     // A driver sees their own Rides. Adding a Driver is office work.
     officeOnly(actor)
-    return { drivers: await loadDrivers(transaction, includeArchived) }
+    return { drivers: await loadDrivers(transaction, actor, includeArchived) }
   })
 }
 

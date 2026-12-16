@@ -123,7 +123,7 @@ async function loadRideHistory(
   if (scope.kind === 'client')
     await loadClient(transaction, actor, scope.clientId)
   else
-    await loadPartner(transaction, actor.role, scope.partnerId)
+    await loadPartner(transaction, actor, scope.partnerId)
   const settings = await loadTenantSettings(transaction)
   const belongs = historyWhere(scope)
   const olderThan = cursor === null
@@ -169,9 +169,9 @@ async function loadRideHistory(
     'Ride history failed',
   ))
   const places = new Map((await loadLocations(transaction, actor, true)).map(place => [place.id, locationLabel(place)]))
-  const drivers = new Map((await loadDrivers(transaction, true)).map(driver => [driver.id, driver.name]))
+  const drivers = new Map((await loadDrivers(transaction, actor, true)).map(driver => [driver.id, driver.name]))
   // Archived Partners stay in the map. A Ride already handed to one still names it.
-  const partners = new Map((await loadPartners(transaction, true)).map(partner => [partner.id, partner.name]))
+  const partners = new Map((await loadPartners(transaction, actor, true)).map(partner => [partner.id, partner.name]))
   const page = selected.rows.slice(0, RIDE_HISTORY_PAGE_SIZE)
   // A Client's row shows its invoice. A Partner's history leaves the state
   // empty. `clients` does not read invoicing; this query stays in transfers.

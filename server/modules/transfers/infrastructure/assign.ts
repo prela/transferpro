@@ -1,6 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import type { AssignRide, Ride, RosterVehicleSuggestion, ScheduleClash } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { assignTransitionAllowed, calendarDateInTimeZone, RIDE_ASSIGNMENT_FIELDS, RosterInputError } from '../../../../shared'
@@ -94,6 +95,7 @@ export class RideNotUnassignedError extends Error {
 export async function assignUnassignedRide(
   transaction: TenantTransaction,
   actorUserId: string,
+  actor: RoleActor,
   input: AssignRide,
 ): Promise<{ ride: Ride, relocationWarnings: ScheduleClash[] }> {
   const current = await lockTransferRide(transaction, input.rideId, 'Ride assignment failed')
@@ -106,19 +108,19 @@ export async function assignUnassignedRide(
 
   // ADR-0034: after the row lock and the refusals above, before the Driver read.
   await lockTenantCapacity(transaction)
-  const driver = await driverAssignState(transaction, input.driverId)
+  const driver = await driverAssignState(transaction, actor, input.driverId)
   if (driver === null)
     throw new RideNotFoundError()
   if (driver.archived)
     throw new RideDriverArchivedError()
 
-  const presence = await vehiclePresenceForAssign(transaction, input.vehicleId)
+  const presence = await vehiclePresenceForAssign(transaction, actor, input.vehicleId)
   if (presence === 'missing')
     throw new RideNotFoundError()
   if (presence === 'archived')
     throw new RideVehicleArchivedError()
 
-  const capacity = await checkRideCapacity(transaction, {
+  const capacity = await checkRideCapacity(transaction, actor, {
     rideId: input.rideId,
     driverId: input.driverId,
     vehicleId: input.vehicleId,
@@ -173,6 +175,7 @@ export async function assignUnassignedRide(
  */
 export async function suggestRosterVehicle(
   transaction: TenantTransaction,
+  actor: RoleActor,
   rideId: string,
   driverId: string,
 ): Promise<RosterVehicleSuggestion> {
@@ -185,7 +188,7 @@ export async function suggestRosterVehicle(
   if (!ride)
     throw new RideNotFoundError()
 
-  if (!await runRideRead(() => driverIsInTenant(transaction, driverId)))
+  if (!await runRideRead(() => driverIsInTenant(transaction, actor, driverId)))
     throw new RideNotFoundError()
 
   const settings = await runRideRead(() => loadTenantSettings(transaction))
@@ -194,7 +197,7 @@ export async function suggestRosterVehicle(
   if (vehicleId === null)
     return { vehicleId: null }
   // A row already stored can name a Vehicle archived later. The suggestion skips it.
-  if (await runRideRead(() => vehiclePresence(transaction, vehicleId)) !== 'active')
+  if (await runRideRead(() => vehiclePresence(transaction, actor, vehicleId)) !== 'active')
     return { vehicleId: null }
   return { vehicleId }
 }

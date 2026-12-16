@@ -1,4 +1,5 @@
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import type { ActiveFleet, ActivePartnerReader, CapacityMinutesReader, CapacityPorts, OccupationPort, UnavailabilityAuditFact, UnavailabilityPorts } from '../application/ports'
 import { driverPresence, loadActiveDriverIds } from '../../drivers'
 import { loadActivePartnerIds, partnerPresence } from '../../partners'
@@ -28,16 +29,16 @@ export function tenantCapacityMinutes(transaction: TenantTransaction): CapacityM
  * windows are capacity's own table.
  */
 /** Active Partner ids, through the partners module's public entry (ADR-0034). */
-export function tenantActivePartnerIds(transaction: TenantTransaction): ActivePartnerReader {
-  return () => loadActivePartnerIds(transaction)
+export function tenantActivePartnerIds(transaction: TenantTransaction, actor: RoleActor): ActivePartnerReader {
+  return () => loadActivePartnerIds(transaction, actor)
 }
 
 /** Active Driver, Vehicle, and Partner ids, through each module's public entry (ADR-0034). */
-export function tenantFleet(transaction: TenantTransaction): ActiveFleet {
+export function tenantFleet(transaction: TenantTransaction, actor: RoleActor): ActiveFleet {
   return {
-    driverIds: () => loadActiveDriverIds(transaction),
-    vehicleIds: () => loadActiveVehicleIds(transaction),
-    partnerIds: () => loadActivePartnerIds(transaction),
+    driverIds: () => loadActiveDriverIds(transaction, actor),
+    vehicleIds: () => loadActiveVehicleIds(transaction, actor),
+    partnerIds: () => loadActivePartnerIds(transaction, actor),
   }
 }
 
@@ -52,6 +53,7 @@ export function capacityPorts(transaction: TenantTransaction, occupation: Occupa
  */
 export function unavailabilityPorts(
   transaction: TenantTransaction,
+  actor: RoleActor,
   occupation: OccupationPort,
   audit: (fact: UnavailabilityAuditFact) => Promise<void>,
 ): UnavailabilityPorts {
@@ -60,10 +62,10 @@ export function unavailabilityPorts(
     store: unavailabilityStore(transaction),
     presence: (resource) => {
       if (resource.kind === 'driver')
-        return driverPresence(transaction, resource.id)
+        return driverPresence(transaction, actor, resource.id)
       if (resource.kind === 'vehicle')
-        return vehiclePresence(transaction, resource.id)
-      return partnerPresence(transaction, resource.id)
+        return vehiclePresence(transaction, actor, resource.id)
+      return partnerPresence(transaction, actor, resource.id)
     },
     lock: () => lockTenantCapacity(transaction),
     audit,

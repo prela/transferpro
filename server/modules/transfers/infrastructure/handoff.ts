@@ -1,7 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import type { HandedOffRideResult, HandOffRideInput } from '../../../../shared'
 import type { Logger, TenantTransaction } from '../../../core/index'
-import type { Mailer } from '../../tenancy'
+import type { Mailer, RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { canChangeHandedOffPartner, canHandOffRide, canTakeBackHandedOffRide, handedOffRideSchema, parseChangeRidePartner, parseHandOffRide, parseTakeBackRide, RIDE_HANDOFF_CLEAR_FIELDS, RIDE_HANDOFF_OPEN_FIELDS, RIDE_PARTNER_CHANGED_FIELDS, RIDE_TAKEN_BACK_FIELDS, rideStateSchema } from '../../../../shared'
@@ -118,7 +118,7 @@ export async function handOffRide(
   const saved = await withOfficeWrite(headers, rawBody, body => parseHandOffRide(rawRideId, body), async ({ actor, context, transaction }, input) => {
     // Handoff is office work. A driver does none of it (ADR-0048).
     officeOnly(actor)
-    const handed = await handOffRideForOffice(transaction, actor.userId, input)
+    const handed = await handOffRideForOffice(transaction, actor.userId, actor, input)
     if (handed.released === null)
       return { ride: handed.ride, staged: null }
     const order = await readAssignedWorkOrder(transaction, handed.ride.id, handed.released)
@@ -144,7 +144,7 @@ export async function changeRidePartner(
 ): Promise<HandedOffRideResult> {
   const saved = await withOfficeWrite(headers, rawBody, body => parseChangeRidePartner(rawRideId, body), async ({ actor, transaction }, input) => {
     officeOnly(actor)
-    return changeRidePartnerForOffice(transaction, actor.userId, input)
+    return changeRidePartnerForOffice(transaction, actor.userId, actor, input)
   })
   return { ride: saved, workOrders: [] }
 }
@@ -179,6 +179,7 @@ export async function takeBackRide(
 export async function handOffRideForOffice(
   transaction: TenantTransaction,
   actorUserId: string,
+  actor: RoleActor,
   input: HandOffRideInput,
 ): Promise<{ ride: z.infer<typeof handedOffRideSchema>, released: { driverId: string, vehicleId: string } | null }> {
   const current = await lockRide(transaction, input.rideId, 'Ride handoff failed')
@@ -192,12 +193,12 @@ export async function handOffRideForOffice(
     throw new RideNotHandoffableError()
 
   await lockTenantCapacity(transaction)
-  const presence = await partnerPresenceForHandoff(transaction, input.partnerId)
+  const presence = await partnerPresenceForHandoff(transaction, actor, input.partnerId)
   if (presence === 'missing')
     throw new RideNotFoundError()
   if (presence === 'archived')
     throw new RidePartnerArchivedError()
-  await checkPartnerCapacity(transaction, {
+  await checkPartnerCapacity(transaction, actor, {
     rideId: input.rideId,
     partnerId: input.partnerId,
     confirm: input.confirm === true,
@@ -264,6 +265,7 @@ export async function handOffRideForOffice(
 export async function changeRidePartnerForOffice(
   transaction: TenantTransaction,
   actorUserId: string,
+  actor: RoleActor,
   input: HandOffRideInput,
 ): Promise<z.infer<typeof handedOffRideSchema>> {
   const current = await lockRide(transaction, input.rideId, 'Ride partner change failed')
@@ -275,7 +277,7 @@ export async function changeRidePartnerForOffice(
     throw new RideNotHandedOffError()
 
   await lockTenantCapacity(transaction)
-  const presence = await partnerPresenceForHandoff(transaction, input.partnerId)
+  const presence = await partnerPresenceForHandoff(transaction, actor, input.partnerId)
   if (presence === 'missing')
     throw new RideNotFoundError()
   // Archived wins over "already this Partner", so a same archived id is not a no-op.
@@ -283,7 +285,7 @@ export async function changeRidePartnerForOffice(
     throw new RidePartnerArchivedError()
   if (input.partnerId === partnerId)
     throw new RidePartnerUnchangedError()
-  await checkPartnerCapacity(transaction, {
+  await checkPartnerCapacity(transaction, actor, {
     rideId: input.rideId,
     partnerId: input.partnerId,
     confirm: input.confirm === true,

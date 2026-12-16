@@ -268,7 +268,7 @@ export async function correctTransferForOffice(
     await lockTenantCapacity(transaction)
   await writeTransfer(transaction, transferId, input, clearLanding, version, actorUserId, nextGroup, true)
   const capacity = occupation
-    ? await checkRideCapacity(transaction, {
+    ? await checkRideCapacity(transaction, actor, {
         rideId: current.rideId,
         driverId: occupation.driverId,
         vehicleId: occupation.vehicleId,
@@ -280,7 +280,7 @@ export async function correctTransferForOffice(
   let relocationWarnings = capacity?.relocationWarnings ?? []
   let fullyBooked = capacity !== null
     ? capacity.fullyBooked
-    : await transferFullyBooked(transaction, {
+    : await transferFullyBooked(transaction, actor, {
         rideId: current.rideId,
         pickupAt: new Date(input.pickupAt),
         landingAt: clearLanding || current.landingAt == null ? null : new Date(toInstant(current.landingAt)),
@@ -325,7 +325,7 @@ export async function correctTransferForOffice(
     // the claim, and the version still rises (ADR-0046, ADR-0054).
     await writeTransfer(transaction, extra.row.id, extra.input, extra.clearLanding, extra.row.version, actorUserId, extra.row.groupPassengerCount, false)
     if (extra.occupation) {
-      const extraCapacity = await checkRideCapacity(transaction, {
+      const extraCapacity = await checkRideCapacity(transaction, actor, {
         rideId: extra.row.rideId,
         driverId: extra.occupation.driverId,
         vehicleId: extra.occupation.vehicleId,
@@ -336,7 +336,7 @@ export async function correctTransferForOffice(
       fullyBooked = fullyBooked || extraCapacity.fullyBooked
     }
     else {
-      fullyBooked = fullyBooked || await transferFullyBooked(transaction, {
+      fullyBooked = fullyBooked || await transferFullyBooked(transaction, actor, {
         rideId: extra.row.rideId,
         pickupAt: new Date(extra.input.pickupAt),
         landingAt: extra.clearLanding || extra.row.landingAt == null ? null : new Date(toInstant(extra.row.landingAt)),

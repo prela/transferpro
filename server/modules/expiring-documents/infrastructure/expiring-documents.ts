@@ -18,10 +18,10 @@ export async function listExpiringDocuments(headers: Headers, now: Date = new Da
     const today = calendarDateInTimeZone(settings.timeZone, now)
     const drivers = actor.role === 'driver'
       ? await loadDriverLicencesForPhone(transaction, actor, actor.userId)
-      : await loadDrivers(transaction, false)
+      : await loadDrivers(transaction, actor, false)
     const vehicles = actor.role === 'driver'
       ? []
-      : await loadVehicles(transaction, false)
+      : await loadVehicles(transaction, actor, false)
     return {
       documents: selectExpiringDocuments({
         role: actor.role,

@@ -26,7 +26,7 @@ export async function assignRide(
     // Assigning a Ride is office work. A driver does none of it (ADR-0005).
     // The check runs before a Ride, a Driver, or a Vehicle is loaded.
     officeOnly(actor)
-    const assigned = await assignUnassignedRide(transaction, actor.userId, input)
+    const assigned = await assignUnassignedRide(transaction, actor.userId, actor, input)
     const order = await readAssignedWorkOrder(transaction, assigned.ride.id)
     const staged = await stageWorkOrder(transaction, order, 'assigned', { queue, context })
     return { ride: assigned.ride, staged, relocationWarnings: assigned.relocationWarnings }
@@ -44,6 +44,6 @@ export async function rosterVehicleForRide(headers: Headers, rawRideId: unknown,
   const input = parseRosterVehicleRead(rawRideId, rawDriverId)
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
     officeOnly(actor)
-    return suggestRosterVehicle(transaction, input.rideId, input.driverId)
+    return suggestRosterVehicle(transaction, actor, input.rideId, input.driverId)
   })
 }

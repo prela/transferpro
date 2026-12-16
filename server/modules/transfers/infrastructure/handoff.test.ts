@@ -24,6 +24,7 @@ beforeEach(() => {
  */
 
 const actorUserId = '7c2f1d4b-3333-4333-8333-333333333333'
+const office = { role: 'dispatcher' }
 const rideId = 'e1e1e1e1-2222-4222-8222-222222222222'
 const transferId = 'd1d1d1d1-1111-4111-8111-111111111111'
 const partnerId = 'a1a1a1a1-1111-4111-8111-111111111111'
@@ -107,14 +108,14 @@ function fakeTransaction(script: {
 
 it('takes the capacity lock after the row lock and before the Partner, and writes only after that', async () => {
   const world = fakeTransaction({})
-  await handOffRideForOffice(world.transaction, actorUserId, { rideId, partnerId, version: 4 })
+  await handOffRideForOffice(world.transaction, actorUserId, office, { rideId, partnerId, version: 4 })
   expect(world.steps()).toEqual(['lock', 'capacity', 'partner', 'version', 'update', 'audit'])
-  expect(checkPartnerCapacity).toHaveBeenCalledWith(world.transaction, { rideId, partnerId, confirm: false })
+  expect(checkPartnerCapacity).toHaveBeenCalledWith(world.transaction, office, { rideId, partnerId, confirm: false })
 })
 
 it('an archived Partner writes nothing after the lock', async () => {
   const world = fakeTransaction({ partner: 'archived' })
-  await expect(handOffRideForOffice(world.transaction, actorUserId, { rideId, partnerId, version: 4 }))
+  await expect(handOffRideForOffice(world.transaction, actorUserId, office, { rideId, partnerId, version: 4 }))
     .rejects
     .toBeInstanceOf(RidePartnerArchivedError)
   expect(world.steps()).toEqual(['lock', 'capacity', 'partner'])
@@ -124,20 +125,20 @@ it('an archived Partner writes nothing after the lock', async () => {
 it('an unavailable Partner writes nothing, and confirm passes it', async () => {
   vi.mocked(checkPartnerCapacity).mockRejectedValueOnce(new RideUnavailableError())
   const refused = fakeTransaction({})
-  await expect(handOffRideForOffice(refused.transaction, actorUserId, { rideId, partnerId, version: 4 }))
+  await expect(handOffRideForOffice(refused.transaction, actorUserId, office, { rideId, partnerId, version: 4 }))
     .rejects
     .toBeInstanceOf(RideUnavailableError)
   expect(refused.steps()).toEqual(['lock', 'capacity', 'partner'])
 
   const confirmed = fakeTransaction({})
-  await handOffRideForOffice(confirmed.transaction, actorUserId, { rideId, partnerId, version: 4, confirm: true })
-  expect(checkPartnerCapacity).toHaveBeenCalledWith(confirmed.transaction, { rideId, partnerId, confirm: true })
+  await handOffRideForOffice(confirmed.transaction, actorUserId, office, { rideId, partnerId, version: 4, confirm: true })
+  expect(checkPartnerCapacity).toHaveBeenCalledWith(confirmed.transaction, office, { rideId, partnerId, confirm: true })
   expect(confirmed.steps()).toEqual(['lock', 'capacity', 'partner', 'version', 'update', 'audit'])
 })
 
 it('a missing Partner is not found and writes nothing', async () => {
   const world = fakeTransaction({ partner: 'missing' })
-  await expect(handOffRideForOffice(world.transaction, actorUserId, { rideId, partnerId, version: 4 }))
+  await expect(handOffRideForOffice(world.transaction, actorUserId, office, { rideId, partnerId, version: 4 }))
     .rejects
     .toBeInstanceOf(RideNotFoundError)
   expect(world.steps()).toEqual(['lock', 'capacity', 'partner'])
@@ -146,21 +147,21 @@ it('a missing Partner is not found and writes nothing', async () => {
 
 it('a Partner change locks before the read, and the same active Partner writes nothing', async () => {
   const same = fakeTransaction({ state: 'handed_off', partnerId })
-  await expect(changeRidePartnerForOffice(same.transaction, actorUserId, { rideId, partnerId, version: 4 }))
+  await expect(changeRidePartnerForOffice(same.transaction, actorUserId, office, { rideId, partnerId, version: 4 }))
     .rejects
     .toBeInstanceOf(RidePartnerUnchangedError)
   expect(same.steps()).toEqual(['lock', 'capacity', 'partner'])
   expect(checkPartnerCapacity).not.toHaveBeenCalled()
 
   const moved = fakeTransaction({ state: 'handed_off', partnerId })
-  await changeRidePartnerForOffice(moved.transaction, actorUserId, { rideId, partnerId: nextPartnerId, version: 4 })
+  await changeRidePartnerForOffice(moved.transaction, actorUserId, office, { rideId, partnerId: nextPartnerId, version: 4 })
   expect(moved.steps()).toEqual(['lock', 'capacity', 'partner', 'version', 'update', 'audit'])
 })
 
 it('a ticked Partner confirmation is a second audit, and a refusal writes neither', async () => {
   vi.mocked(checkPartnerCapacity).mockRejectedValueOnce(new RideUnavailableError())
   const refused = fakeTransaction({})
-  await expect(handOffRideForOffice(refused.transaction, actorUserId, {
+  await expect(handOffRideForOffice(refused.transaction, actorUserId, office, {
     rideId,
     partnerId,
     version: 4,
@@ -169,7 +170,7 @@ it('a ticked Partner confirmation is a second audit, and a refusal writes neithe
   expect(refused.steps()).toEqual(['lock', 'capacity', 'partner'])
 
   const handed = fakeTransaction({})
-  await handOffRideForOffice(handed.transaction, actorUserId, {
+  await handOffRideForOffice(handed.transaction, actorUserId, office, {
     rideId,
     partnerId,
     version: 4,
@@ -178,7 +179,7 @@ it('a ticked Partner confirmation is a second audit, and a refusal writes neithe
   expect(handed.steps()).toEqual(['lock', 'capacity', 'partner', 'version', 'update', 'audit', 'audit'])
 
   const moved = fakeTransaction({ state: 'handed_off', partnerId })
-  await changeRidePartnerForOffice(moved.transaction, actorUserId, {
+  await changeRidePartnerForOffice(moved.transaction, actorUserId, office, {
     rideId,
     partnerId: nextPartnerId,
     version: 4,
@@ -195,6 +196,6 @@ it('take-back claims the version without the capacity lock or a Partner read', a
 
 it('a clear handoff names the Driver and the Vehicle that were released', async () => {
   const world = fakeTransaction({ state: 'assigned', driverId, vehicleId, partner: 'active' })
-  await handOffRideForOffice(world.transaction, actorUserId, { rideId, partnerId, version: 4 })
+  await handOffRideForOffice(world.transaction, actorUserId, office, { rideId, partnerId, version: 4 })
   expect(world.steps()).toEqual(['lock', 'capacity', 'partner', 'version', 'update', 'audit'])
 })

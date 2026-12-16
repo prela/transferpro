@@ -479,18 +479,18 @@ it('refuses a driver on each day-board warning read and still returns those rows
   })
 
   await withTenantFromSession(driverSession, async ({ actor, transaction }) => {
-    await expect(loadDriverDocumentExpiry(transaction, actor.role, [ana.id])).rejects.toMatchObject({ statusCode: 403 })
-    await expect(loadVehicleDocumentExpiry(transaction, actor.role, [car.id])).rejects.toMatchObject({ statusCode: 403 })
+    await expect(loadDriverDocumentExpiry(transaction, actor, [ana.id])).rejects.toMatchObject({ statusCode: 403 })
+    await expect(loadVehicleDocumentExpiry(transaction, actor, [car.id])).rejects.toMatchObject({ statusCode: 403 })
     await expect(rosteredDriversOnDates(transaction, actor.role, [warningDay('2026-10-20')])).rejects.toMatchObject({ statusCode: 403 })
   })
 
   await withTenantFromSession(places.dispatcher, async ({ actor, transaction }) => {
-    await expect(loadDriverDocumentExpiry(transaction, actor.role, [ana.id])).resolves.toEqual([{
+    await expect(loadDriverDocumentExpiry(transaction, actor, [ana.id])).resolves.toEqual([{
       id: ana.id,
       drivingLicenceExpiresOn: '2026-04-04',
       transportLicenceExpiresOn: '2026-05-05',
     }])
-    await expect(loadVehicleDocumentExpiry(transaction, actor.role, [car.id])).resolves.toEqual([{
+    await expect(loadVehicleDocumentExpiry(transaction, actor, [car.id])).resolves.toEqual([{
       id: car.id,
       registrationExpiresOn: '2026-06-06',
       technicalInspectionExpiresOn: '2026-07-07',
@@ -503,7 +503,7 @@ it('refuses a driver on each day-board warning read and still returns those rows
     }])
   })
   await withTenantFromSession(places.admin, async ({ actor, transaction }) => {
-    await expect(loadDriverDocumentExpiry(transaction, actor.role, [ana.id])).resolves.toEqual([{
+    await expect(loadDriverDocumentExpiry(transaction, actor, [ana.id])).resolves.toEqual([{
       id: ana.id,
       drivingLicenceExpiresOn: '2026-04-04',
       transportLicenceExpiresOn: '2026-05-05',

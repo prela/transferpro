@@ -10,6 +10,7 @@ import { TenantAccessError } from '../../tenancy'
 import { addDriver, archiveStoredDriver, correctDriver, DriverArchivedError, driverAssignState, DriverNotFoundError, loadDriverLinkedToMember, loadDrivers, unarchiveStoredDriver } from './drivers'
 
 const actorUserId = '7c2f1d4b-3333-4333-8333-333333333333'
+const office = { role: 'dispatcher' }
 const driverId = '9e4b3f6d-5555-4555-8555-555555555555'
 const memberUserId = '6b1e0c3a-2222-4222-8222-222222222222'
 const phone = '+385911112222'
@@ -208,9 +209,9 @@ it('replaces any other write failure so the log line does not keep the phone', a
 it('lists the Drivers the session returned, and leaves an archived Driver off the default list', async () => {
   const archived = { ...stored, id: '8d3a2e5c-4444-4444-8444-444444444444', name: 'Boris Kovač', archivedAt: '2026-10-05T10:00:00.000Z' }
   const { transaction, queries } = fakeTransaction([stored, archived])
-  await expect(loadDrivers(transaction, false)).resolves.toEqual([stored])
+  await expect(loadDrivers(transaction, office, false)).resolves.toEqual([stored])
   expect(queries.at(-1)?.sql).toContain('archived_at is null')
-  await expect(loadDrivers(transaction, true)).resolves.toEqual([stored, archived])
+  await expect(loadDrivers(transaction, office, true)).resolves.toEqual([stored, archived])
 })
 
 it('returns only the Driver linked to the given member', async () => {
@@ -218,8 +219,8 @@ it('returns only the Driver linked to the given member', async () => {
   const otherId = '8d3a2e5c-4444-4444-8444-444444444444'
   const other = { ...stored, id: otherId, name: 'Boris Kovač', memberUserId: '5a0d9b29-1111-4111-8111-111111111111' }
   const { transaction } = fakeTransaction([other, linked])
-  await expect(loadDriverLinkedToMember(transaction, memberUserId)).resolves.toEqual([linked])
-  await expect(loadDrivers(transaction, false)).resolves.toEqual([other, linked])
+  await expect(loadDriverLinkedToMember(transaction, office, memberUserId)).resolves.toEqual([linked])
+  await expect(loadDrivers(transaction, office, false)).resolves.toEqual([other, linked])
 })
 
 it('records each corrected field by name, and not the phone or the date', async () => {
@@ -388,7 +389,7 @@ it('replaces an assign read failure so the log line does not keep the driver id'
     message: `cancel ${driverId}`,
     sql: 'for share',
   })
-  const error = await driverAssignState(transaction, driverId).catch(caught => caught)
+  const error = await driverAssignState(transaction, office, driverId).catch(caught => caught)
   expect(error).toMatchObject({ message: 'Driver read failed' })
   expect(String(error)).not.toContain(driverId)
   expect(logLine(error)).not.toContain(driverId)

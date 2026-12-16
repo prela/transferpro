@@ -1,6 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import type { CreatePartner, Partner, PartnerOfficeContact, PartnerPatch } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { driverEmailSchema, driverPhoneSchema, partnerChangedFields, partnerCreatedFields, partnerNameSchema, partnerNoteSchema, partnerOfficeContactSchema, partnerSchema } from '../../../../shared'
@@ -55,9 +56,11 @@ const partnerColumns = sql`
  * Ids of this Tenant's active Partners, by name.
  * An archived Partner is left out: capacity counts only a Partner that can
  * take a new Ride. Another Tenant's rows stay out under the session's row security.
- * This read does not lock and does not check a role. The caller already did.
+ * This read does not lock. An Admin or a Dispatcher may read these ids.
+ * Any other role is refused before the query.
  */
-export async function loadActivePartnerIds(transaction: TenantTransaction): Promise<string[]> {
+export async function loadActivePartnerIds(transaction: TenantTransaction, actor: RoleActor): Promise<string[]> {
+  officeOnly(actor)
   const selected = partnerIdRows.parse(await readPartner(transaction, sql`
     select id
     from app.partners
@@ -76,8 +79,11 @@ export async function loadActivePartnerIds(transaction: TenantTransaction): Prom
  */
 export async function partnerPresenceForHandoff(
   transaction: TenantTransaction,
+  actor: RoleActor,
   partnerId: string,
 ): Promise<'active' | 'archived' | 'missing'> {
+  // A handoff is office work. The lock waits on an archive; the role check does not.
+  officeOnly(actor)
   const selected = z.object({
     rows: z.array(z.object({ archivedAt: z.unknown().nullable() })),
   }).parse(await readPartner(transaction, sql`
@@ -99,8 +105,10 @@ export async function partnerPresenceForHandoff(
  */
 export async function partnerPresence(
   transaction: TenantTransaction,
+  actor: RoleActor,
   partnerId: string,
 ): Promise<'active' | 'archived' | 'missing'> {
+  officeOnly(actor)
   const selected = z.object({
     rows: z.array(z.object({ archivedAt: z.unknown().nullable() })),
   }).parse(await readPartner(transaction, sql`
@@ -119,7 +127,8 @@ export async function partnerPresence(
  * A missing id, an archived Partner, and another Tenant's id are false.
  * The select runs under the session's row security.
  */
-export async function partnerIsActive(transaction: TenantTransaction, partnerId: string): Promise<boolean> {
+export async function partnerIsActive(transaction: TenantTransaction, actor: RoleActor, partnerId: string): Promise<boolean> {
+  officeOnly(actor)
   const selected = z.object({
     rows: z.array(z.object({ archivedAt: z.unknown().nullable() })),
   }).parse(await readPartner(transaction, sql`
@@ -143,10 +152,11 @@ export async function partnerIsActive(transaction: TenantTransaction, partnerId:
  */
 export async function loadPartner(
   transaction: TenantTransaction,
-  role: string,
+  actor: RoleActor,
   partnerId: string,
 ): Promise<Partner> {
-  officeOnly({ role })
+  // The caller passes the actor, not a bare role (ADR-0050).
+  officeOnly(actor)
   const selected = partnerRows.parse(await readPartner(transaction, sql`
     select ${partnerColumns}
     from app.partners
@@ -166,9 +176,9 @@ export async function loadPartner(
  */
 export async function loadPartnerOfficeContacts(
   transaction: TenantTransaction,
-  role: string,
+  actor: RoleActor,
 ): Promise<PartnerOfficeContact[]> {
-  officeOnly({ role })
+  officeOnly(actor)
   const selected = z.object({ rows: z.array(partnerOfficeContactSchema) }).parse(await readPartner(transaction, sql`
     select id as "partnerId", phone, email
     from app.partners
@@ -182,7 +192,9 @@ export async function loadPartnerOfficeContacts(
  * Archived rows stay out of the default list. A caller that still needs
  * the name passes true.
  */
-export async function loadPartners(transaction: TenantTransaction, includeArchived: boolean): Promise<Partner[]> {
+export async function loadPartners(transaction: TenantTransaction, actor: RoleActor, includeArchived: boolean): Promise<Partner[]> {
+  // The row includes the phone, the email, and the note, so only the office may read it.
+  officeOnly(actor)
   const selected = partnerRows.parse(await readPartner(transaction, sql`
     select ${partnerColumns}
     from app.partners

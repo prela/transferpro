@@ -9,6 +9,7 @@ import { createLogger, handleLoggedError } from '../../../core/index'
 import { addVehicle, archiveStoredVehicle, correctVehicle, loadVehicle, loadVehicles, VehicleArchivedError, VehicleArchivedPlateError, VehicleNotFoundError, VehiclePlateTakenError, vehiclePresenceForAssign } from './vehicles'
 
 const actorUserId = '7c2f1d4b-3333-4333-8333-333333333333'
+const office = { role: 'dispatcher' }
 const vehicleId = 'a1b2c3d4-5555-4555-8555-555555555555'
 const plate = 'DU123AB'
 const dialect = new PgDialect()
@@ -168,15 +169,15 @@ it('replaces any other write failure so the log line does not keep the plate', a
 
 it('lists the Vehicles the session returned', async () => {
   const { transaction } = fakeTransaction([stored])
-  await expect(loadVehicles(transaction, false)).resolves.toEqual([stored])
+  await expect(loadVehicles(transaction, office, false)).resolves.toEqual([stored])
 })
 
 it('loads an archived Vehicle by id, and a missing id is not found', async () => {
   const archived = { ...stored, archivedAt: '2026-10-05T10:00:00.000Z' }
   const { transaction } = fakeTransaction([archived])
-  await expect(loadVehicle(transaction, vehicleId)).resolves.toEqual(archived)
+  await expect(loadVehicle(transaction, office, vehicleId)).resolves.toEqual(archived)
   const missing = fakeTransaction([])
-  await expect(loadVehicle(missing.transaction, vehicleId)).rejects.toBeInstanceOf(VehicleNotFoundError)
+  await expect(loadVehicle(missing.transaction, office, vehicleId)).rejects.toBeInstanceOf(VehicleNotFoundError)
 })
 
 it('records each corrected field by name, and not the plate or the date', async () => {
@@ -270,7 +271,7 @@ it('replaces an assign read failure so the log line does not keep the vehicle id
     message: `cancel ${vehicleId}`,
     sql: 'for share',
   })
-  const error = await vehiclePresenceForAssign(transaction, vehicleId).catch(caught => caught)
+  const error = await vehiclePresenceForAssign(transaction, office, vehicleId).catch(caught => caught)
   expect(error).toMatchObject({ message: 'Vehicle read failed' })
   expect(String(error)).not.toContain(vehicleId)
   expect(logLine(error)).not.toContain(vehicleId)

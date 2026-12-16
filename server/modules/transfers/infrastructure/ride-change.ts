@@ -1,7 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import type { AssignedRide, ChangeRideVehicle, ReassignRide, Ride, ScheduleClash } from '../../../../shared'
 import type { Logger, TenantTransaction } from '../../../core/index'
-import type { Mailer } from '../../tenancy'
+import type { Mailer, RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { parseChangeRideVehicle, parseClearRide, parseReassignRide, RIDE_ASSIGNMENT_FIELDS, RIDE_VEHICLE_CHANGE_FIELDS, rideChangeAllowed } from '../../../../shared'
@@ -108,6 +108,7 @@ interface Delivery {
 export async function changeRideVehicle(
   transaction: TenantTransaction,
   actorUserId: string,
+  actor: RoleActor,
   input: ChangeRideVehicle,
 ): Promise<{ ride: Ride, relocationWarnings: ScheduleClash[] }> {
   const current = await lockOpenRide(transaction, input.rideId, input.version)
@@ -116,13 +117,13 @@ export async function changeRideVehicle(
 
   // ADR-0034: after the row lock and the refusals above, before the Vehicle read.
   await lockTenantCapacity(transaction)
-  const presence = await vehiclePresenceForAssign(transaction, input.vehicleId)
+  const presence = await vehiclePresenceForAssign(transaction, actor, input.vehicleId)
   if (presence === 'missing')
     throw new RideNotFoundError()
   if (presence === 'archived')
     throw new RideVehicleArchivedError()
 
-  const capacity = await checkRideCapacity(transaction, {
+  const capacity = await checkRideCapacity(transaction, actor, {
     rideId: input.rideId,
     driverId: current.driverId,
     vehicleId: input.vehicleId,
@@ -229,6 +230,7 @@ export async function clearAssignedRide(
 export async function reassignAssignedRide(
   transaction: TenantTransaction,
   actorUserId: string,
+  actor: RoleActor,
   input: ReassignRide,
 ): Promise<{ ride: Ride, released: ReleasedAssignment, relocationWarnings: ScheduleClash[] }> {
   const current = await lockOpenRide(transaction, input.rideId, input.version)
@@ -237,19 +239,19 @@ export async function reassignAssignedRide(
 
   // ADR-0034: after the row lock and the refusals above, before the Driver read.
   await lockTenantCapacity(transaction)
-  const driver = await driverAssignState(transaction, input.driverId)
+  const driver = await driverAssignState(transaction, actor, input.driverId)
   if (driver === null)
     throw new RideNotFoundError()
   if (driver.archived)
     throw new RideDriverArchivedError()
 
-  const presence = await vehiclePresenceForAssign(transaction, input.vehicleId)
+  const presence = await vehiclePresenceForAssign(transaction, actor, input.vehicleId)
   if (presence === 'missing')
     throw new RideNotFoundError()
   if (presence === 'archived')
     throw new RideVehicleArchivedError()
 
-  const capacity = await checkRideCapacity(transaction, {
+  const capacity = await checkRideCapacity(transaction, actor, {
     rideId: input.rideId,
     driverId: input.driverId,
     vehicleId: input.vehicleId,
@@ -311,7 +313,7 @@ export async function changeVehicle(headers: Headers, raw: unknown, delivery?: D
   const saved = await withOfficeWrite(headers, raw, parseChangeRideVehicle, async ({ actor, context, transaction }, input) => {
     // These three commands are office work. A driver does none of them (ADR-0005).
     officeOnly(actor)
-    const changed = await changeRideVehicle(transaction, actor.userId, input)
+    const changed = await changeRideVehicle(transaction, actor.userId, actor, input)
     const order = await readAssignedWorkOrder(transaction, changed.ride.id)
     const staged = await stageWorkOrder(transaction, order, 'changed', { queue, context })
     return { ride: changed.ride, staged, relocationWarnings: changed.relocationWarnings }
@@ -352,7 +354,7 @@ export async function reassignRide(headers: Headers, raw: unknown, delivery?: De
   const queue = await mailOutboxQueue()
   const saved = await withOfficeWrite(headers, raw, parseReassignRide, async ({ actor, context, transaction }, input) => {
     officeOnly(actor)
-    const moved = await reassignAssignedRide(transaction, actor.userId, input)
+    const moved = await reassignAssignedRide(transaction, actor.userId, actor, input)
     const nextOrder = await readAssignedWorkOrder(transaction, moved.ride.id)
     const previousOrder = await readAssignedWorkOrder(transaction, moved.ride.id, moved.released)
     const next = await stageWorkOrder(transaction, nextOrder, 'assigned', { queue, context })

@@ -1,5 +1,6 @@
 import type { ScheduleClash } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { hideDatabaseError } from '../../../core/index'
@@ -64,11 +65,12 @@ async function loadSubject(transaction: TenantTransaction, rideId: string) {
 
 export async function checkRideCapacity(
   transaction: TenantTransaction,
+  actor: RoleActor,
   input: ScheduleCheck,
 ): Promise<RideCapacityCheck> {
   const subject = await loadSubject(transaction, input.rideId)
   const ports = capacityPorts(transaction, rideOccupation(transaction))
-  const fleet = tenantFleet(transaction)
+  const fleet = tenantFleet(transaction, actor)
 
   const verdict = await judgeRideCapacity(ports, {
     rideId: input.rideId,
@@ -95,6 +97,7 @@ export async function checkRideCapacity(
  */
 export async function transferFullyBooked(
   transaction: TenantTransaction,
+  actor: RoleActor,
   input: {
     readonly rideId: string
     readonly pickupAt: Date
@@ -104,7 +107,7 @@ export async function transferFullyBooked(
   },
 ): Promise<boolean> {
   const ports = capacityPorts(transaction, rideOccupation(transaction))
-  const fleet = tenantFleet(transaction)
+  const fleet = tenantFleet(transaction, actor)
   if (input.driverId !== null && input.vehicleId !== null) {
     const verdict = await judgeRideCapacity(ports, {
       rideId: input.rideId,
@@ -135,6 +138,7 @@ export async function transferFullyBooked(
  */
 export async function checkPartnerCapacity(
   transaction: TenantTransaction,
+  actor: RoleActor,
   input: { readonly rideId: string, readonly partnerId: string, readonly confirm: boolean },
 ): Promise<void> {
   const subject = await loadSubject(transaction, input.rideId)
@@ -143,7 +147,7 @@ export async function checkPartnerCapacity(
     partnerId: input.partnerId,
     pickupAt: subject.pickupAt,
     landingAt: subject.landingAt,
-  }, tenantFleet(transaction))
+  }, tenantFleet(transaction, actor))
   if (verdict.fullyBooked)
     throw new FullyBookedError()
   if (input.confirm)

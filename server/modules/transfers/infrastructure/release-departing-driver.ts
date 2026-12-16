@@ -1,4 +1,5 @@
 import type { TenantContext, TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import type { StagedWorkOrder } from './work-order'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -66,9 +67,9 @@ export async function releaseDepartingDriver(
 ): Promise<number> {
   const saved = intent === 'role_change'
     ? await withOfficeWrite(headers, raw, parseDepartureRole, ({ actor, context, transaction }, plan) =>
-        writeRelease(transaction, context, actor.userId, actor.role, targetUserId, plan))
+        writeRelease(transaction, context, actor.userId, actor, targetUserId, plan))
     : await withOfficeWrite(headers, raw, () => undefined, ({ actor, context, transaction }) =>
-        writeRelease(transaction, context, actor.userId, actor.role, targetUserId, 'removal'))
+        writeRelease(transaction, context, actor.userId, actor, targetUserId, 'removal'))
   await deliverReleased(headers, saved.staged)
   return saved.released
 }
@@ -89,13 +90,13 @@ async function writeRelease(
   transaction: TenantTransaction,
   context: TenantContext,
   actorUserId: string,
-  actorRole: string,
+  actor: RoleActor,
   targetUserId: string,
   plan: ReleasePlan,
 ): Promise<ReleaseWrite> {
   // The same 403 the member routes already return. Checked before any read
   // that would tell a dispatcher whether the target exists.
-  adminOnly({ role: actorRole })
+  adminOnly(actor)
   // Self-removal and a non-departure return without writing. The auth
   // step still refuses self and still applies a same-role update.
   if (actorUserId === targetUserId || plan === 'keep')
@@ -117,6 +118,7 @@ async function writeRelease(
   // Transfer and does not lock the Driver, so this order does not deadlock.
   const released = await unlinkDepartingDriver(
     transaction,
+    actor,
     actorUserId,
     targetUserId,
     plan === 'removal',

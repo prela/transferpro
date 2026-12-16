@@ -278,7 +278,7 @@ async function whileAssignmentHeld(
   const version = await versionForRide(held.rideId)
   let sent: Promise<Response> | undefined
   const order = await withTenantFromSession(session, async ({ actor, transaction }) => {
-    await assignUnassignedRide(transaction, actor.userId, { ...held, version })
+    await assignUnassignedRide(transaction, actor.userId, actor, { ...held, version })
     sent = second()
     return answeredOrWaited(await backendPid(transaction), sent)
   })

@@ -23,6 +23,6 @@ export async function listRosterDay(headers: Headers, rawDate: unknown): Promise
 export async function setRosterDay(headers: Headers, raw: unknown): Promise<SetRosterResult> {
   return withOfficeWrite(headers, raw, parseSetRoster, async ({ actor, transaction }, input) => {
     officeOnly(actor)
-    return { assignment: await setRosterVehicle(transaction, actor.userId, input) }
+    return { assignment: await setRosterVehicle(transaction, actor.userId, actor, input) }
   })
 }
