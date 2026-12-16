@@ -11,7 +11,7 @@ export async function readClientBilling(headers: Headers, clientId: string): Pro
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
     // A driver does not keep the Client card. Billing details are office work.
     officeOnly(actor)
-    return loadClientBillingDetails(transaction, clientId, actor.role)
+    return loadClientBillingDetails(transaction, actor, clientId)
   })
 }
 

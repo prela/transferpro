@@ -16,7 +16,7 @@ export async function readOfficeHome(headers: Headers, now: Date = new Date()): 
     // A driver is refused before a Ride is read.
     officeOnly(actor)
     try {
-      return await loadOfficeHome(transaction, now, { context, role: actor.role })
+      return await loadOfficeHome(transaction, now, actor, { context, role: actor.role })
     }
     catch (error) {
       if (error instanceof TenantAccessError)

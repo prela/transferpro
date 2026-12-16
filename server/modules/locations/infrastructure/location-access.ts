@@ -13,7 +13,7 @@ export async function listLocations(headers: Headers, includeArchived: boolean):
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
     // Adding a Location is office work. A driver, and any other role, is refused.
     officeOnly(actor)
-    const locations = await loadLocations(transaction, includeArchived)
+    const locations = await loadLocations(transaction, actor, includeArchived)
     return { locations: await withEmbedUrls(transaction, actor.userId, locations) }
   })
 }

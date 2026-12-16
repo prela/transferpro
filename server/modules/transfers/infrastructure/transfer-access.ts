@@ -23,7 +23,7 @@ export async function createTransfer(headers: Headers, raw: unknown): Promise<Re
     const recorded = await recordTransfer(
       transaction,
       actor.userId,
-      actor.role,
+      actor,
       parsed.input,
       parsed.externalId,
       undefined,
@@ -109,7 +109,7 @@ export async function listTransferDay(
       // Every Client, so the Transfer form can show a note for a Client
       // with no Ride on this day. The helper refuses a driver again.
       // ADR-0049.
-      clientBriefs: await loadClientOfficeBriefs(transaction, actor.role),
+      clientBriefs: await loadClientOfficeBriefs(transaction, actor),
       // Phone and email only for a Partner a Ride on this day is handed to.
       // A day with none skips the contact read. The note stays off this read.
       // An archived Partner is still included. The helper refuses a driver again.

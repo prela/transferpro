@@ -117,12 +117,12 @@ async function runIssue(
       if (!row)
         throw new TransferNotFoundError()
       const open = await readOpenInvoice(transaction, id)
-      const client = await loadClient(transaction, row.clientId)
-      const billing = await loadClientBillingDetails(transaction, row.clientId, actor.role)
+      const client = await loadClient(transaction, actor, row.clientId)
+      const billing = await loadClientBillingDetails(transaction, actor, row.clientId)
       const settings = await readInvoicingReadiness(transaction, actor.role)
       const tenant = await loadTenantSettings(transaction)
-      const start = await loadLocation(transaction, row.startLocationId)
-      const end = await loadLocation(transaction, row.endLocationId)
+      const start = await loadLocation(transaction, actor, row.startLocationId)
+      const end = await loadLocation(transaction, actor, row.endLocationId)
       const facts = {
         id: row.id,
         state: rideStateSchema.parse(row.state),

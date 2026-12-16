@@ -1,6 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import type { InvoiceState, RideHistory, RideHistoryCursor } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { Buffer } from 'node:buffer'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -112,17 +113,17 @@ function parseRideHistoryQuery(raw: unknown): RideHistoryCursor | null {
  */
 async function loadRideHistory(
   transaction: TenantTransaction,
-  role: string,
+  actor: RoleActor,
   scope: HistoryScope,
   cursor: RideHistoryCursor | null,
 ): Promise<RideHistory> {
   // A Client's Rides, and a Partner's, are office work. A driver is refused
   // before a Ride is read.
-  officeOnly({ role })
+  officeOnly(actor)
   if (scope.kind === 'client')
-    await loadClient(transaction, scope.clientId)
+    await loadClient(transaction, actor, scope.clientId)
   else
-    await loadPartner(transaction, role, scope.partnerId)
+    await loadPartner(transaction, actor.role, scope.partnerId)
   const settings = await loadTenantSettings(transaction)
   const belongs = historyWhere(scope)
   const olderThan = cursor === null
@@ -167,7 +168,7 @@ async function loadRideHistory(
     `),
     'Ride history failed',
   ))
-  const places = new Map((await loadLocations(transaction, true)).map(place => [place.id, locationLabel(place)]))
+  const places = new Map((await loadLocations(transaction, actor, true)).map(place => [place.id, locationLabel(place)]))
   const drivers = new Map((await loadDrivers(transaction, true)).map(driver => [driver.id, driver.name]))
   // Archived Partners stay in the map. A Ride already handed to one still names it.
   const partners = new Map((await loadPartners(transaction, true)).map(partner => [partner.id, partner.name]))
@@ -225,7 +226,7 @@ export async function listClientRideHistory(
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
     officeOnly(actor)
     try {
-      return await loadRideHistory(transaction, actor.role, { kind: 'client', clientId }, cursor)
+      return await loadRideHistory(transaction, actor, { kind: 'client', clientId }, cursor)
     }
     catch (error) {
       if (error instanceof TenantAccessError || error instanceof ClientNotFoundError)
@@ -252,7 +253,7 @@ export async function listPartnerRideHistory(
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
     officeOnly(actor)
     try {
-      return await loadRideHistory(transaction, actor.role, { kind: 'partner', partnerId }, cursor)
+      return await loadRideHistory(transaction, actor, { kind: 'partner', partnerId }, cursor)
     }
     catch (error) {
       if (error instanceof TenantAccessError || error instanceof PartnerNotFoundError)

@@ -1,6 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import type { CreateTransfer, DeclineAlert, RecordedCreate, Ride, Transfer, TransferDayRide, TransferField } from '../../../../shared'
 import type { Logger, TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { arrivalNotConfirmed, canCorrectTransfer, emptyBoardWarnings, linkedMainSchema, localDayBounds, officeGroupPassengerCount, OPERATIONAL_DAY_START_DEFAULT, paymentMethodSchema, rideIsInProgress, rideStateSchema, StaleSaveError, TRANSFER_CORRECTION_FIELDS, TRANSFER_DURATION_DEFAULT_MINUTES, TRANSFER_FIELDS, TransferInputError, transferPriceSchema, unclosedMarkOn } from '../../../../shared'
@@ -110,7 +111,8 @@ const transferColumns = sql`
  * the Client reference, the price, the channel, the external id, or a
  * passenger count. An extra vehicle's entry also holds the main Transfer's
  * id. The caller has already required a dispatcher or an admin, and has
- * already checked that role before this lookup. `externalId` is required:
+ * already checked that role before this lookup. The Client and Location
+ * readers check it again. `externalId` is required:
  * this function does not assign one. A repeat of the same manual external id
  * returns the stored Transfer and writes nothing, including nothing on the
  * main Transfer (ADR-0035, ADR-0054).
@@ -126,7 +128,7 @@ export interface ExtraVehicleCreate {
 export async function recordTransfer(
   transaction: TenantTransaction,
   actorUserId: string,
-  role: string,
+  actor: RoleActor,
   input: CreateTransfer,
   externalId: string,
   log?: Logger,
@@ -141,18 +143,18 @@ export async function recordTransfer(
     return { ...existing, alreadyRecorded: true }
   }
 
-  const client = (await loadClients(transaction)).find(row => row.id === input.clientId)
+  const client = (await loadClients(transaction, actor)).find(row => row.id === input.clientId)
   if (!client)
     throw new ClientNotFoundError()
 
-  const start = await loadLocation(transaction, input.startLocationId)
+  const start = await loadLocation(transaction, actor, input.startLocationId)
   if (start.archivedAt !== null)
     throw new LocationArchivedError()
-  const end = await loadLocation(transaction, input.endLocationId)
+  const end = await loadLocation(transaction, actor, input.endLocationId)
   if (end.archivedAt !== null)
     throw new LocationArchivedError()
   // Before the insert, so an archived class writes no row and no audit entry.
-  await requireLiveVehicleClass(transaction, role, input.vehicleClassId)
+  await requireLiveVehicleClass(transaction, actor.role, input.vehicleClassId)
 
   // The one-level check holds the main Transfer's row. A repeat already
   // returned, so this lock cannot write a group count onto a duplicate.

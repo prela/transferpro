@@ -12,7 +12,7 @@ function refusingTransaction(): TenantTransaction {
 }
 
 it('refuses a driver before it reads contact persons or the Client note', async () => {
-  const error = await loadClientOfficeBriefs(refusingTransaction(), 'driver')
+  const error = await loadClientOfficeBriefs(refusingTransaction(), { role: 'driver' })
     .then(() => undefined, (caught: unknown) => caught)
   expect(error).toBeInstanceOf(TenantAccessError)
   expect(error).toMatchObject({ statusCode: 403 })
@@ -26,6 +26,6 @@ it('reads live contacts and the note when the actor is office', async () => {
       return { rows: [] }
     },
   } as unknown as TenantTransaction
-  await expect(loadClientOfficeBriefs(transaction, 'dispatcher')).resolves.toEqual([])
+  await expect(loadClientOfficeBriefs(transaction, { role: 'dispatcher' })).resolves.toEqual([])
   expect(calls).toBe(3)
 })

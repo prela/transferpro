@@ -1,5 +1,6 @@
 import type { ClientOfficeBrief } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { clientOfficeBriefSchema, clientOfficeContactSchema } from '../../../../shared'
@@ -34,10 +35,11 @@ const noteRows = z.object({
  * The Driver's read must not call this (ADR-0049). Transfers reaches it
  * through the Clients index.
  */
-export async function loadClientOfficeBriefs(transaction: TenantTransaction, role: string): Promise<ClientOfficeBrief[]> {
+export async function loadClientOfficeBriefs(transaction: TenantTransaction, actor: RoleActor): Promise<ClientOfficeBrief[]> {
   // Names, phones, emails, and the Client note are office facts. A driver
   // is refused here, not by the caller that already holds the transaction.
-  officeOnly({ role })
+  // The caller passes the actor it already has. A bare role is not enough.
+  officeOnly(actor)
   const clients = clientRows.parse(await transaction.execute(sql`
     select id as "clientId"
     from app.clients

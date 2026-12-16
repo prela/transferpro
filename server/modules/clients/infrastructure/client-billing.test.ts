@@ -120,7 +120,7 @@ it('saves the first billing details at version 1 and records field names, not va
 
 it('reads no row as incomplete, and a missing Client as not found', async () => {
   const empty = fakeTransaction()
-  await expect(loadClientBillingDetails(empty.transaction, clientId, 'dispatcher')).resolves.toEqual({
+  await expect(loadClientBillingDetails(empty.transaction, { role: 'dispatcher' }, clientId)).resolves.toEqual({
     clientId,
     legalName: null,
     country: null,
@@ -135,7 +135,7 @@ it('reads no row as incomplete, and a missing Client as not found', async () => 
   })
   expect(empty.queries.some(query => query.sql.includes('client_billing_details'))).toBe(true)
   const driver = fakeTransaction()
-  await expect(loadClientBillingDetails(driver.transaction, clientId, 'driver')).rejects.toBeInstanceOf(TenantAccessError)
+  await expect(loadClientBillingDetails(driver.transaction, { role: 'driver' }, clientId)).rejects.toBeInstanceOf(TenantAccessError)
   expect(driver.queries).toEqual([])
   const missing = fakeTransaction({ client: false })
   await expect(saveClientBilling(missing.transaction, actorUserId, clientId, firstSave)).rejects.toBeInstanceOf(ClientNotFoundError)

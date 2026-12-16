@@ -1,5 +1,6 @@
 import type { OfficeHome, OfficeHomeRide, TenantRole } from '../../../../shared'
 import type { TenantContext, TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { buildOfficeHome, localDayBounds, officeHomeBlocks, officeHomeSchema, operationalDateInTimeZone, PASSENGER_COUNT_MAX, PASSENGER_COUNT_MIN, paymentMethodSchema, rideStateSchema } from '../../../../shared'
@@ -58,12 +59,14 @@ const MISSING_DECLINE_DRIVER = '—'
  * day, so Home can list it (ADR-0062). Names are resolved
  * afterwards, through each catalog module, on this same transaction
  * (ADR-0018).
+ * `actor` is the person reading. The Client and Location readers check it.
  * `viewer` is the session's Tenant and role. Failed invitations are listed
  * for an Admin only. Without a viewer, only failed work orders are read.
  */
 export async function loadOfficeHome(
   transaction: TenantTransaction,
   now: Date,
+  actor: RoleActor,
   viewer?: { readonly context: TenantContext, readonly role: TenantRole },
 ): Promise<OfficeHome> {
   const settings = await loadTenantSettings(transaction)
@@ -128,8 +131,8 @@ export async function loadOfficeHome(
     'Office home read failed',
   ))
 
-  const clients = new Map((await loadClients(transaction)).map(client => [client.id, client.name]))
-  const places = new Map((await loadLocations(transaction, true)).map(place => [place.id, place.name]))
+  const clients = new Map((await loadClients(transaction, actor)).map(client => [client.id, client.name]))
+  const places = new Map((await loadLocations(transaction, actor, true)).map(place => [place.id, place.name]))
   // Archived Drivers stay in the map. A past Ride and a decline alert still name them.
   const drivers = new Map((await loadDrivers(transaction, true)).map(driver => [driver.id, driver.name]))
   const vehicles = new Map((await loadVehicles(transaction, true)).map(vehicle => [vehicle.id, vehicle.registrationPlate]))

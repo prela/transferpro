@@ -6,6 +6,7 @@ import { StaleSaveError } from '../../../../shared'
 import { addClient, ClientNotFoundError, correctClient, loadClient, loadClientList, loadClients } from './clients'
 
 const actorUserId = '7c2f1d4b-3333-4333-8333-333333333333'
+const office = { role: 'dispatcher' }
 const clientId = '9e4b3f6d-5555-4555-8555-555555555555'
 const dialect = new PgDialect()
 
@@ -82,16 +83,16 @@ it('adds a Client and records the id and the kind, not the name', async () => {
 it('loads one Client by id, and a missing id is not found', async () => {
   const row = { id: clientId, name: 'Agencija Mora', kind: 'agency' as const }
   const { transaction } = fakeTransaction([row])
-  await expect(loadClient(transaction, clientId)).resolves.toEqual(row)
+  await expect(loadClient(transaction, office, clientId)).resolves.toEqual(row)
   const missing = fakeTransaction([])
-  await expect(loadClient(missing.transaction, clientId)).rejects.toBeInstanceOf(ClientNotFoundError)
+  await expect(loadClient(missing.transaction, office, clientId)).rejects.toBeInstanceOf(ClientNotFoundError)
 })
 
 it('lists the Clients the session returned', async () => {
   const { transaction } = fakeTransaction([
     { id: clientId, name: 'Agencija Mora', kind: 'agency' },
   ])
-  await expect(loadClients(transaction)).resolves.toEqual([
+  await expect(loadClients(transaction, office)).resolves.toEqual([
     { id: clientId, name: 'Agencija Mora', kind: 'agency' },
   ])
 })
