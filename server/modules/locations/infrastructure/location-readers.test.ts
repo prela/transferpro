@@ -44,6 +44,8 @@ const notTransactionReaders = [
   'LocationArchivedError',
   'LocationIataTakenError',
   'LocationNotFoundError',
+  // The embed origin is a constant the CSP names. It does not read a row.
+  'MAPS_EMBED_FRAME_ORIGIN',
   'TEST_SUGGESTIONS_UNAVAILABLE_COOKIE',
   'archiveLocation',
   'createLocation',

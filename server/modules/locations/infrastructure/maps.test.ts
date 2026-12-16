@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { LOCATION_NAME_MAX_LENGTH } from '../../../../shared'
 import { nodeEnv } from '../../../core/index'
-import { FAKE_PLACE_REF, FAKE_STREET_PLACE_REF, lastTestMapsQuery, lastTestPlaceReference, mapsForApp, setTestMapsEmbedOff, setTestMapsUnavailable, setTestPlaceReferenceCheck, TEST_SUGGESTIONS_UNAVAILABLE_COOKIE, testSuggestionsForcedOff } from './maps'
+import { FAKE_PLACE_REF, FAKE_STREET_PLACE_REF, lastTestMapsQuery, lastTestPlaceReference, MAPS_EMBED_FRAME_ORIGIN, mapsForApp, setTestMapsEmbedOff, setTestMapsUnavailable, setTestPlaceReferenceCheck, TEST_SUGGESTIONS_UNAVAILABLE_COOKIE, testSuggestionsForcedOff } from './maps'
 import { createNoneMaps } from './none-maps'
 
 const text = 'Villa Rosa 12'
@@ -257,6 +257,7 @@ it('builds no Embed URL for MAPS=none, and a place URL when google has an Embed 
     const url = google.embedUrl(embedTarget, 'en')
     const parsed = new URL(url ?? '')
     expect(`${parsed.origin}${parsed.pathname}`).toBe('https://www.google.com/maps/embed/v1/place')
+    expect(parsed.origin).toBe(MAPS_EMBED_FRAME_ORIGIN)
     expect(parsed.searchParams.get('key')).toBe('embed-live-key')
     expect(parsed.searchParams.get('q')).toBe('place_id:ChIJembedPlace')
     expect(url).not.toContain('Hotel')

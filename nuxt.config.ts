@@ -26,8 +26,9 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
   app: {
     head: {
-      // No referrer policy. `no-referrer` would hide the origin from Google
-      // and break the Embed key's HTTP-referrer restriction (ADR-0052).
+      // Referrer-Policy is a response header, strict-origin-when-cross-origin
+      // (ADR-0072). Do not set it here. `no-referrer` would hide the origin
+      // from the map and break the Embed key's restriction (ADR-0052).
       link: [
         { rel: 'manifest', href: '/manifest.webmanifest' },
         { rel: 'apple-touch-icon', href: '/icons/icon-192.png', sizes: '192x192' },

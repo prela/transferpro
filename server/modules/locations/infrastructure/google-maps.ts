@@ -24,6 +24,12 @@ const PLACE_ID_FIELD_MASK = 'id'
 const EMBED_URL = 'https://www.google.com/maps/embed/v1/place'
 
 /**
+ * Origin of {@link EMBED_URL}. Production CSP `frame-src` names this and
+ * nothing else (ADR-0072). The path and the key stay off the header.
+ */
+export const MAPS_EMBED_FRAME_ORIGIN = new URL(EMBED_URL).origin
+
+/**
  * A few seconds. A hang on autocomplete or on the id check becomes
  * "unavailable", so the form stays plain text and a stored reference stays.
  */
