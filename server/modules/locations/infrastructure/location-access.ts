@@ -1,5 +1,6 @@
 import type { Location, OfficeLocation, OfficeLocationList } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { officeLocationSchema, parseCreateLocation, parseLocationPatch, parseSuggestAddresses, resolveDisplayLocale, suggestAddressesResponseSchema } from '../../../../shared'
 import { loadAppEnv } from '../../../core/index'
 import { loadSuggestionBias, loadTenantDefaultLocale, officeOnly, readUserLocale, withOfficeWrite, withTenantFromSession } from '../../tenancy'
@@ -14,7 +15,7 @@ export async function listLocations(headers: Headers, includeArchived: boolean):
     // Adding a Location is office work. A driver, and any other role, is refused.
     officeOnly(actor)
     const locations = await loadLocations(transaction, actor, includeArchived)
-    return { locations: await withEmbedUrls(transaction, actor.userId, locations) }
+    return { locations: await withEmbedUrls(transaction, actor, actor.userId, locations) }
   })
 }
 
@@ -25,7 +26,7 @@ export async function listLocations(headers: Headers, includeArchived: boolean):
 export async function createLocation(headers: Headers, raw: unknown): Promise<OfficeLocation> {
   return withOfficeWrite(headers, raw, parseCreateLocation, async ({ actor, transaction }, input) => {
     officeOnly(actor)
-    return withEmbedUrl(transaction, actor.userId, await addLocation(transaction, actor.userId, input))
+    return withEmbedUrl(transaction, actor, actor.userId, await addLocation(transaction, actor, actor.userId, input))
   })
 }
 
@@ -36,7 +37,7 @@ export async function createLocation(headers: Headers, raw: unknown): Promise<Of
 export async function updateLocation(headers: Headers, locationId: string, raw: unknown): Promise<OfficeLocation> {
   return withOfficeWrite(headers, raw, parseLocationPatch, async ({ actor, transaction }, patch) => {
     officeOnly(actor)
-    return withEmbedUrl(transaction, actor.userId, await correctLocation(transaction, actor.userId, locationId, patch))
+    return withEmbedUrl(transaction, actor, actor.userId, await correctLocation(transaction, actor, actor.userId, locationId, patch))
   })
 }
 
@@ -47,7 +48,7 @@ export async function updateLocation(headers: Headers, locationId: string, raw: 
 export async function archiveLocation(headers: Headers, locationId: string, raw?: unknown): Promise<OfficeLocation> {
   return withOfficeWrite(headers, raw, () => undefined, async ({ actor, transaction }) => {
     officeOnly(actor)
-    return withEmbedUrl(transaction, actor.userId, await archiveStoredLocation(transaction, actor.userId, locationId))
+    return withEmbedUrl(transaction, actor, actor.userId, await archiveStoredLocation(transaction, actor, actor.userId, locationId))
   })
 }
 
@@ -55,10 +56,10 @@ export async function archiveLocation(headers: Headers, locationId: string, raw?
  * The member's chosen locale, otherwise the Tenant default (ADR-0011).
  * The Embed language follows the viewer, not the stored address language.
  */
-async function viewerLanguage(transaction: TenantTransaction, userId: string): Promise<string> {
+async function viewerLanguage(transaction: TenantTransaction, actor: RoleActor, userId: string): Promise<string> {
   return resolveDisplayLocale(
     await readUserLocale(userId),
-    await loadTenantDefaultLocale(transaction),
+    await loadTenantDefaultLocale(transaction, actor),
   )
 }
 
@@ -66,15 +67,15 @@ async function viewerLanguage(transaction: TenantTransaction, userId: string): P
  * Attach the Embed URL for this read. A failure here must not repeat the
  * URL: it carries the Embed key once the Google adapter is in use.
  */
-async function withEmbedUrl(transaction: TenantTransaction, userId: string, location: Location): Promise<OfficeLocation> {
-  const [office] = await withEmbedUrls(transaction, userId, [location])
+async function withEmbedUrl(transaction: TenantTransaction, actor: RoleActor, userId: string, location: Location): Promise<OfficeLocation> {
+  const [office] = await withEmbedUrls(transaction, actor, userId, [location])
   if (!office)
     throw new Error('Location read failed')
   return office
 }
 
-async function withEmbedUrls(transaction: TenantTransaction, userId: string, locations: readonly Location[]): Promise<OfficeLocation[]> {
-  const language = await viewerLanguage(transaction, userId)
+async function withEmbedUrls(transaction: TenantTransaction, actor: RoleActor, userId: string, locations: readonly Location[]): Promise<OfficeLocation[]> {
+  const language = await viewerLanguage(transaction, actor, userId)
   const maps = mapsForApp(loadAppEnv())
   return locations.map((location) => {
     const parsed = officeLocationSchema.safeParse({
@@ -101,9 +102,9 @@ export async function suggestAddresses(headers: Headers, raw: unknown) {
     // The caller's cookie, not the process flag. Parallel e2e specs share this server.
     if (testSuggestionsForcedOff(headers.get('cookie')))
       return unavailable
-    const language = await loadTenantDefaultLocale(transaction)
+    const language = await loadTenantDefaultLocale(transaction, actor)
     // The same tenant transaction as the language, so another Tenant's area cannot be read.
-    const bias = await loadSuggestionBias(transaction)
+    const bias = await loadSuggestionBias(transaction, actor)
     try {
       const result = await mapsForApp(loadAppEnv()).suggestAddresses({
         text: input.text,

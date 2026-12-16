@@ -21,7 +21,7 @@ export async function listDrivers(headers: Headers, includeArchived: boolean): P
 export async function createDriver(headers: Headers, raw: unknown) {
   return withOfficeWrite(headers, raw, parseCreateDriver, async ({ actor, transaction }, input) => {
     officeOnly(actor)
-    return addDriver(transaction, actor.userId, input, readSignInEmail)
+    return addDriver(transaction, actor, actor.userId, input, readSignInEmail)
   })
 }
 
@@ -33,7 +33,7 @@ export async function createDriver(headers: Headers, raw: unknown) {
 export async function updateDriver(headers: Headers, driverId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parseDriverPatch, async ({ actor, transaction }, patch) => {
     officeOnly(actor)
-    return correctDriver(transaction, actor.userId, actor.role, driverId, patch, readSignInEmail)
+    return correctDriver(transaction, actor, actor.userId, actor.role, driverId, patch, readSignInEmail)
   })
 }
 
@@ -44,7 +44,7 @@ export async function updateDriver(headers: Headers, driverId: string, raw: unkn
 export async function archiveDriver(headers: Headers, driverId: string, raw?: unknown) {
   return withOfficeWrite(headers, raw, () => undefined, async ({ actor, transaction }) => {
     officeOnly(actor)
-    return archiveStoredDriver(transaction, actor.userId, driverId)
+    return archiveStoredDriver(transaction, actor, actor.userId, driverId)
   })
 }
 
@@ -55,6 +55,6 @@ export async function archiveDriver(headers: Headers, driverId: string, raw?: un
 export async function unarchiveDriver(headers: Headers, driverId: string, raw?: unknown) {
   return withOfficeWrite(headers, raw, () => undefined, async ({ actor, transaction }) => {
     officeOnly(actor)
-    return unarchiveStoredDriver(transaction, actor.userId, driverId)
+    return unarchiveStoredDriver(transaction, actor, actor.userId, driverId)
   })
 }

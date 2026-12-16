@@ -1,13 +1,13 @@
 import type { AssignedWorkOrderFacts, WorkOrderNotice, WorkOrderStatus } from '../../../../shared'
 import type { JobQueue, Logger, TenantContext, TenantTransaction } from '../../../core/index'
-import type { Mailer } from '../../tenancy'
+import type { Mailer, RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { composeWorkOrder, locationLabel, paymentMethodSchema, transferGroupRole } from '../../../../shared'
 import { getLogger, hideDatabaseError } from '../../../core/index'
 import { loadClientNameForWorkOrder } from '../../clients'
 import { loadLocationForWorkOrder } from '../../locations'
-import { enqueueMailOutboxJob, MAIL_RETRY_DELAYS_MS, mailIdempotencyKey, markWorkOrderStale, noteWorkOrderAttempt, recordWorkOrder, workOrderIsCurrent } from '../../mail'
+import { enqueueOutboxJobForOffice, MAIL_RETRY_DELAYS_MS, mailIdempotencyKey, markWorkOrderStale, noteWorkOrderAttempt, recordWorkOrder, workOrderIsCurrent } from '../../mail'
 import { ResendTransportError, withTenantFromSession } from '../../tenancy'
 import { loadVehicleForWorkOrder } from '../../vehicles'
 import { toPrice } from './transfers'
@@ -216,13 +216,14 @@ export interface WorkOrderSchedule {
  */
 export async function stageWorkOrder(
   transaction: TenantTransaction,
+  actor: RoleActor,
   order: AssignedWorkOrder,
   status: WorkOrderStatus,
   schedule?: WorkOrderSchedule,
 ): Promise<StagedWorkOrder> {
   const now = schedule?.now ?? new Date()
   const startAfter = schedule === undefined ? null : new Date(now.getTime() + MAIL_RETRY_DELAYS_MS[0])
-  const entryId = await recordWorkOrder(transaction, {
+  const entryId = await recordWorkOrder(transaction, actor, {
     rideId: order.rideId,
     driverId: order.driverId,
     // Only "no longer yours" needs the vehicle after the Ride has let it go.
@@ -231,7 +232,7 @@ export async function stageWorkOrder(
     email: order.email,
   }, startAfter)
   if (entryId !== null && schedule !== undefined && startAfter !== null)
-    await enqueueMailOutboxJob(schedule.queue, schedule.context, transaction, entryId, startAfter)
+    await enqueueOutboxJobForOffice(schedule.queue, actor, schedule.context, transaction, entryId, startAfter, 'work_order')
   return { entryId, order, status }
 }
 
@@ -270,14 +271,14 @@ export async function deliverStagedWorkOrder(
     logger.warn({ event: 'mail_outbox.current_check_failed', entryId })
   }
   if (!stillCurrent) {
-    await settleOutbox(headers, entryId, log, transaction => markWorkOrderStale(transaction, entryId))
+    await settleOutbox(headers, entryId, log, (transaction, actor) => markWorkOrderStale(transaction, actor, entryId))
     return { driverId: staged.order.driverId, outcome: 'stale' }
   }
   const notice = await deliverAssignedWorkOrder(staged.order, mailer, log, staged.status, entryId)
   // The Ride is already saved. Settle on its own session so a slow send
   // does not hold the Ride transaction, and a rejection still counts.
-  await settleOutbox(headers, entryId, log, transaction =>
-    noteWorkOrderAttempt(transaction, entryId, notice.outcome === 'sent' ? 'sent' : 'pending'))
+  await settleOutbox(headers, entryId, log, (transaction, actor) =>
+    noteWorkOrderAttempt(transaction, actor, entryId, notice.outcome === 'sent' ? 'sent' : 'pending'))
   return notice
 }
 
@@ -290,11 +291,11 @@ async function settleOutbox(
   headers: Headers,
   entryId: string,
   log: Logger | undefined,
-  write: (transaction: TenantTransaction) => Promise<void>,
+  write: (transaction: TenantTransaction, actor: RoleActor) => Promise<void>,
 ): Promise<void> {
   try {
-    await withTenantFromSession(headers, async ({ transaction }) => {
-      await write(transaction)
+    await withTenantFromSession(headers, async ({ actor, transaction }) => {
+      await write(transaction, actor)
     })
   }
   catch {

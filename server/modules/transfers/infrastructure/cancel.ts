@@ -1,7 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import type { CancelledRideResult, Ride } from '../../../../shared'
 import type { Logger, TenantTransaction } from '../../../core/index'
-import type { Mailer } from '../../tenancy'
+import type { Mailer, RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { canCancelRide, RIDE_ACCEPTED_FIELDS, rideStateSchema } from '../../../../shared'
@@ -101,6 +101,7 @@ function parseCancel(rideId: unknown, body: unknown): string {
  */
 export async function cancelRideForOffice(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   rideId: string,
 ): Promise<Ride[]> {
@@ -114,7 +115,7 @@ export async function cancelRideForOffice(
   const extras = current.mainTransferId === null
     ? await lockUnfinishedExtras(transaction, current.transferId)
     : []
-  const named = await cancelLocked(transaction, actorUserId, current)
+  const named = await cancelLocked(transaction, actor, actorUserId, current)
   // The locked row was cancellable. Zero rows means a concurrent command committed first.
   if (!named)
     throw new RideNotCancellableError()
@@ -124,7 +125,7 @@ export async function cancelRideForOffice(
     // A skip would commit the main Transfer and leave the group half cancelled.
     if (!canCancelRide(extra.state) || (extra.state === 'handed_off' && extra.partnerId === null))
       throw new RideNotCancellableError()
-    const written = await cancelLocked(transaction, actorUserId, extra)
+    const written = await cancelLocked(transaction, actor, actorUserId, extra)
     if (!written)
       throw new RideNotCancellableError()
     cancelled.push(written)
@@ -151,7 +152,7 @@ export async function cancelRide(
   const queue = await mailOutboxQueue()
   const saved = await withOfficeWrite(headers, rawBody, body => parseCancel(rawRideId, body), async ({ actor, context, transaction }, rideId) => {
     officeOnly(actor)
-    const rides = await cancelRideForOffice(transaction, actor.userId, rideId)
+    const rides = await cancelRideForOffice(transaction, actor, actor.userId, rideId)
     // The array is the cancelled Rides. `staged` on each row is the outbox
     // entry, or null when that Ride has no Driver to mail.
     const stagedCancels: Array<{ ride: Ride, staged: Awaited<ReturnType<typeof stageWorkOrder>> | null }> = []
@@ -164,7 +165,7 @@ export async function cancelRide(
       const order = await readAssignedWorkOrder(transaction, ride.id)
       stagedCancels.push({
         ride,
-        staged: await stageWorkOrder(transaction, order, 'cancelled', { queue, context }),
+        staged: await stageWorkOrder(transaction, actor, order, 'cancelled', { queue, context }),
       })
     }
     return stagedCancels
@@ -238,6 +239,7 @@ async function lockUnfinishedExtras(transaction: TenantTransaction, mainTransfer
  */
 async function cancelLocked(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   current: LockedCancel,
 ): Promise<Ride | undefined> {
@@ -245,7 +247,7 @@ async function cancelLocked(
   if (!updated)
     return undefined
   const auditDriverId = current.state === 'handed_off' ? current.partnerId : updated.driverId
-  await appendCancelled(transaction, actorUserId, updated.id, auditDriverId)
+  await appendCancelled(transaction, actor, actorUserId, updated.id, auditDriverId)
   return {
     id: updated.id,
     transferId: updated.transferId,
@@ -292,11 +294,12 @@ async function writeCancelledRide(
  */
 async function appendCancelled(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   rideId: string,
   driverId: string | null,
 ): Promise<void> {
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action: 'ride.cancelled',
     actorUserId,
     subjectUserId: null,

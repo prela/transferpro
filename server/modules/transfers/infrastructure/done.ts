@@ -1,6 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import type { Ride } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import type { PhoneActor } from './phone-driver'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -125,7 +126,7 @@ export async function markOwnRideDone(
   if (!updated)
     throw new RideNotFinishableError()
 
-  await appendDone(transaction, actor.userId, updated.id, updated.driverId)
+  await appendDone(transaction, actor, actor.userId, updated.id, updated.driverId)
   return updated
 }
 
@@ -138,6 +139,7 @@ export async function markOwnRideDone(
  */
 export async function markRideDoneForOffice(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   rideId: string,
 ): Promise<Ride> {
@@ -145,7 +147,7 @@ export async function markRideDoneForOffice(
   if (!current)
     throw new RideNotFoundError()
   if (canCloseHandedOffRide(current.state))
-    return closeHandedOffDone(transaction, actorUserId, rideId, current.partnerId)
+    return closeHandedOffDone(transaction, actor, actorUserId, rideId, current.partnerId)
   // Unassigned has no Driver. Any other pair the flag rule refuses stays as it was.
   if (current.driverId === null || !canMarkRideDone(current.state, current.mustAccept))
     throw new RideNotFinishableError()
@@ -154,12 +156,13 @@ export async function markRideDoneForOffice(
   if (!updated)
     throw new RideNotFinishableError()
 
-  await appendDone(transaction, actorUserId, updated.id, updated.driverId)
+  await appendDone(transaction, actor, actorUserId, updated.id, updated.driverId)
   return updated
 }
 
 async function closeHandedOffDone(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   rideId: string,
   partnerId: string | null,
@@ -184,7 +187,7 @@ async function closeHandedOffDone(
   `)).rows[0]
   if (!updated)
     throw new RideNotFinishableError()
-  await appendDone(transaction, actorUserId, updated.id, partnerId)
+  await appendDone(transaction, actor, actorUserId, updated.id, partnerId)
   return updated
 }
 
@@ -198,7 +201,7 @@ export async function markRideDone(headers: Headers, rawRideId: unknown, rawBody
     if (actor.role === 'driver')
       return markOwnRideDone(transaction, actor, rideId)
     officeOnly(actor)
-    return markRideDoneForOffice(transaction, actor.userId, rideId)
+    return markRideDoneForOffice(transaction, actor, actor.userId, rideId)
   })
 }
 
@@ -250,11 +253,12 @@ async function writeDoneRide(
 /** The done row stores ids and the field name. The actor is the person. A name is not a key. */
 async function appendDone(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   rideId: string,
   driverId: string,
 ): Promise<void> {
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action: 'ride.done',
     actorUserId,
     subjectUserId: null,

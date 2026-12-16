@@ -313,6 +313,7 @@ export async function loadVehiclePlateForDriver(
  */
 export async function addVehicle(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   input: CreateVehicle,
 ): Promise<Vehicle> {
@@ -333,7 +334,7 @@ export async function addVehicle(
   if (!row)
     throw new Error('Vehicle insert returned no row.')
   const vehicle = toVehicle(row)
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'vehicle.created',
     actorUserId,
     subjectUserId: null,
@@ -350,6 +351,7 @@ export async function addVehicle(
  */
 export async function correctVehicle(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   vehicleId: string,
   patch: VehiclePatch,
@@ -377,7 +379,7 @@ export async function correctVehicle(
   `)
 
   for (const field of fields) {
-    await appendAuditEntry(transaction, {
+    await appendAuditEntry(transaction, actor, {
       action: 'vehicle.field_changed',
       actorUserId,
       subjectUserId: null,
@@ -393,6 +395,7 @@ export async function correctVehicle(
  */
 export async function archiveStoredVehicle(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   vehicleId: string,
 ): Promise<Vehicle> {
@@ -410,7 +413,7 @@ export async function archiveStoredVehicle(
   if (!row)
     throw new Error('Vehicle archive returned no row.')
   const vehicle = toVehicle(row)
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'vehicle.archived',
     actorUserId,
     subjectUserId: null,

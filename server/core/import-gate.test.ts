@@ -411,6 +411,10 @@ const WORKER_USED_LOADERS = [
   'mailOutboxStore',
   'readInvitationForMail',
   'loadClientBillingForInvoice',
+  'appendAuditEntryForJob',
+  'enqueueMailOutboxJob',
+  'saveOutboxAttempt',
+  'outboxStoreByKind',
   'loadClientNameForWorkOrder',
   'loadLocationForWorkOrder',
   'loadVehicleForWorkOrder',
@@ -517,7 +521,7 @@ it('keeps the worker-used loader names in one list', async () => {
   const listed = await import('../../eslint/worker-used-loaders.mjs')
   expect([...listed.workerUsedLoaders].sort()).toEqual([...WORKER_USED_LOADERS].sort())
   expect([...listed.workerLoaderModules].sort()).toEqual(['invitation-attempt', 'work-order-attempt'])
-  expect([...listed.workerLoaderBarrels].sort()).toEqual(['clients', 'locations', 'mail', 'tenancy', 'transfers', 'vehicles'])
+  expect([...listed.workerLoaderBarrels].sort()).toEqual(['audit', 'clients', 'locations', 'mail', 'tenancy', 'transfers', 'vehicles'])
   expect(listed.workerLoaderRoleModule).toBe('tenancy')
 })
 
@@ -538,8 +542,9 @@ it('does not let a role call in another function cover an unused loader import',
 
 /**
  * Lint seam (ADR-0050): a function exported from a module index that takes
- * a tenant transaction and no Actor is warned. A name on workerUsedLoaders
- * stays quiet. The rule is a warning so the later loader phases can follow.
+ * a tenant transaction and no Actor is an error. A name on workerUsedLoaders
+ * stays quiet. A TenantTransaction only inside a nested callback is not
+ * this function's transaction. The rule is an error as of T5.
  */
 async function exportedReader(filePath: string, source: string) {
   const [result] = await eslint.lintText(source, { filePath })
@@ -548,7 +553,7 @@ async function exportedReader(filePath: string, source: string) {
   )
 }
 
-it('warns on an exported transaction reader with no Actor and stays quiet for an ADR-0050 loader', async () => {
+it('errors on an exported transaction reader with no Actor and stays quiet for an ADR-0050 loader', async () => {
   const source = [
     'export function loadClient(transaction) {',
     '  return transaction',
@@ -559,17 +564,27 @@ it('warns on an exported transaction reader with no Actor and stays quiet for an
     'export function loadWithActor(transaction, actor) {',
     '  return actor',
     '}',
+    'export function loadWrapped(input: { transaction: TenantTransaction }) {',
+    '  return input',
+    '}',
+    'export function askNested(input: { run: (transaction: TenantTransaction) => Promise<void> }) {',
+    '  return input',
+    '}',
     'function hidden(transaction) {',
     '  return transaction',
     '}',
     '',
   ].join('\n')
   const messages = await exportedReader('server/modules/clients/index.ts', source)
-  expect(messages).toHaveLength(1)
-  expect(messages[0]?.severity).toBe(1)
-  expect(messages[0]?.message).toContain('loadClient')
+  expect(messages).toHaveLength(2)
+  expect(messages[0]?.severity).toBe(2)
+  expect(messages.map(message => message.message).join('\n')).toContain('loadClient')
+  expect(messages.map(message => message.message).join('\n')).toContain('loadWrapped')
   expect(messages[0]?.message).toContain('ADR-0050')
-  expect(messages[0]?.message).not.toContain('loadInvitationAttempt')
+  const text = messages.map(message => message.message).join('\n')
+  expect(text).not.toContain('loadInvitationAttempt')
+  expect(text).not.toContain('askNested')
+  expect(text).not.toContain('loadWithActor')
 })
 
 it('rejects an unused import of a worker loader and allows a type-only import', async () => {

@@ -116,11 +116,11 @@ async function runIssue(
       const row = await lockTransfer(transaction, id)
       if (!row)
         throw new TransferNotFoundError()
-      const open = await readOpenInvoice(transaction, id)
+      const open = await readOpenInvoice(transaction, actor, id)
       const client = await loadClient(transaction, actor, row.clientId)
       const billing = await loadClientBillingDetails(transaction, actor, row.clientId)
-      const settings = await readInvoicingReadiness(transaction, actor.role)
-      const tenant = await loadTenantSettings(transaction)
+      const settings = await readInvoicingReadiness(transaction, actor)
+      const tenant = await loadTenantSettings(transaction, actor)
       const start = await loadLocation(transaction, actor, row.startLocationId)
       const end = await loadLocation(transaction, actor, row.endLocationId)
       const facts = {
@@ -142,15 +142,15 @@ async function runIssue(
       const queue = await mailOutboxQueue()
       const sink = {
         async insertRequested(draft: IssueInvoiceDraft) {
-          await insertRequestedInvoice(transaction, draft)
+          await insertRequestedInvoice(transaction, actor, draft)
           return requestedView(draft.id)
         },
         async replaceRequested(draft: IssueInvoiceDraft) {
-          await replaceFailedInvoice(transaction, draft)
+          await replaceFailedInvoice(transaction, actor, draft)
           return requestedView(draft.id)
         },
         async auditRequested(invoiceId: string, transferReference: string, actorUserId: string) {
-          await appendAuditEntry(transaction, {
+          await appendAuditEntry(transaction, actor, {
             action: 'invoice.requested',
             actorUserId,
             subjectUserId: null,

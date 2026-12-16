@@ -26,6 +26,11 @@ export const workerUsedLoaders = [
   'readInvitationForMail',
   // The invoice job has no member. The office check ran when the invoice was requested.
   'loadClientBillingForInvoice',
+  'appendAuditEntryForJob',
+  // The mail job re-enqueues and saves with no actor. The office uses enqueueOutboxJobForOffice (ADR-0050).
+  'enqueueMailOutboxJob',
+  'saveOutboxAttempt',
+  'outboxStoreByKind',
   // Work-order mail. The office readers stay for the office.
   'loadClientNameForWorkOrder',
   'loadLocationForWorkOrder',
@@ -40,6 +45,7 @@ export const workerLoaderModules = [
 ]
 
 export const workerLoaderBarrels = [
+  'audit',
   'mail',
   'transfers',
   'tenancy',

@@ -153,7 +153,7 @@ export async function assignUnassignedRide(
   if (!updated)
     throw new RideNotUnassignedError()
 
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action: 'ride.assigned',
     actorUserId,
     subjectUserId: null,
@@ -191,7 +191,7 @@ export async function suggestRosterVehicle(
   if (!await runRideRead(() => driverIsInTenant(transaction, actor, driverId)))
     throw new RideNotFoundError()
 
-  const settings = await runRideRead(() => loadTenantSettings(transaction))
+  const settings = await runRideRead(() => loadTenantSettings(transaction, actor))
   const day = calendarDateInTimeZone(settings.timeZone, toInstantDate(ride.pickupAt))
   const vehicleId = await runRideRead(() => vehicleIdForDriverOnDate(transaction, actor, driverId, day))
   if (vehicleId === null)

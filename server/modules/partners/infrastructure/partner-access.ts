@@ -21,7 +21,7 @@ export async function listPartners(headers: Headers, includeArchived: boolean): 
 export async function createPartner(headers: Headers, raw: unknown) {
   return withOfficeWrite(headers, raw, parseCreatePartner, async ({ actor, transaction }, input) => {
     officeOnly(actor)
-    return addPartner(transaction, actor.userId, input)
+    return addPartner(transaction, actor, actor.userId, input)
   })
 }
 
@@ -32,7 +32,7 @@ export async function createPartner(headers: Headers, raw: unknown) {
 export async function updatePartner(headers: Headers, partnerId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parsePartnerPatch, async ({ actor, transaction }, patch) => {
     officeOnly(actor)
-    return correctPartner(transaction, actor.userId, partnerId, patch)
+    return correctPartner(transaction, actor, actor.userId, partnerId, patch)
   })
 }
 
@@ -43,7 +43,7 @@ export async function updatePartner(headers: Headers, partnerId: string, raw: un
 export async function archivePartner(headers: Headers, partnerId: string, raw?: unknown) {
   return withOfficeWrite(headers, raw, () => undefined, async ({ actor, transaction }) => {
     officeOnly(actor)
-    return archiveStoredPartner(transaction, actor.userId, partnerId)
+    return archiveStoredPartner(transaction, actor, actor.userId, partnerId)
   })
 }
 
@@ -54,6 +54,6 @@ export async function archivePartner(headers: Headers, partnerId: string, raw?: 
 export async function restorePartner(headers: Headers, partnerId: string, raw?: unknown) {
   return withOfficeWrite(headers, raw, () => undefined, async ({ actor, transaction }) => {
     officeOnly(actor)
-    return restoreStoredPartner(transaction, actor.userId, partnerId)
+    return restoreStoredPartner(transaction, actor, actor.userId, partnerId)
   })
 }

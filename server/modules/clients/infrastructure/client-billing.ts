@@ -139,11 +139,12 @@ function isStaleSave(error: unknown): boolean {
 
 function recordSaved(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   clientId: string,
   fields: ReturnType<typeof billingDetailsChangedFields>,
 ) {
-  return appendAuditEntry(transaction, {
+  return appendAuditEntry(transaction, actor, {
     action: 'billing_details.saved',
     actorUserId,
     subjectUserId: null,
@@ -159,6 +160,7 @@ function recordSaved(
  */
 async function insertBilling(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   clientId: string,
   input: ClientBillingSave,
@@ -186,7 +188,7 @@ async function insertBilling(
   }, 'Client billing insert failed', { passthrough: isStaleSave }))
   if (!claimed.rows[0])
     throw new Error('Client billing insert returned no row.')
-  await recordSaved(transaction, actorUserId, clientId, fields)
+  await recordSaved(transaction, actor, actorUserId, clientId, fields)
   return readBilling(transaction, clientId)
 }
 
@@ -200,13 +202,14 @@ async function insertBilling(
  */
 export async function saveClientBilling(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   clientId: string,
   input: ClientBillingSave,
 ): Promise<ClientBilling> {
   await requireClient(transaction, clientId)
   if (input.version === undefined)
-    return insertBilling(transaction, actorUserId, clientId, input)
+    return insertBilling(transaction, actor, actorUserId, clientId, input)
 
   const locked = await lockBilling(transaction, clientId)
   // A version for a row that is not there is the same refusal as a mismatch.
@@ -234,6 +237,6 @@ export async function saveClientBilling(
   `), 'Client billing save failed'))
   if (!claimed.rows[0])
     throw new StaleSaveError()
-  await recordSaved(transaction, actorUserId, clientId, fields)
+  await recordSaved(transaction, actor, actorUserId, clientId, fields)
   return readBilling(transaction, clientId)
 }

@@ -84,12 +84,12 @@ async function loadRideExport(
   })
 }
 
-async function displayLocale(transaction: TenantTransaction, userId: string): Promise<DisplayLocale> {
+async function displayLocale(transaction: TenantTransaction, actor: RoleActor, userId: string): Promise<DisplayLocale> {
   // A null user locale follows the Tenant default (ADR-0011).
   // That default is the tenancy module's read.
   return resolveDisplayLocale(
     await readUserLocale(userId),
-    await loadTenantDefaultLocale(transaction),
+    await loadTenantDefaultLocale(transaction, actor),
   )
 }
 
@@ -110,8 +110,8 @@ export async function exportRides(
     // A spreadsheet of every Ride is office work. A driver is refused
     // before a Ride is read.
     officeOnly(actor)
-    const settings = await loadTenantSettings(transaction)
-    const locale = await displayLocale(transaction, actor.userId)
+    const settings = await loadTenantSettings(transaction, actor)
+    const locale = await displayLocale(transaction, actor, actor.userId)
     const rides = await loadRideExport(transaction, actor, range.from, range.to, settings.timeZone)
     const body = buildRideExportCsv(rides, settings.timeZone, locale)
     ;(log ?? getLogger()).info({

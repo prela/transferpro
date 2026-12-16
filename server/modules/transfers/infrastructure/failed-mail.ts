@@ -1,7 +1,7 @@
 import type { OfficeHome, TenantRole } from '../../../../shared'
 import type { Logger, TenantContext, TenantTransaction } from '../../../core/index'
 import type { FailedMailResendStore, OutboxKind } from '../../mail'
-import type { Mailer } from '../../tenancy'
+import type { Mailer, RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { failedMailResendSchema, tenantRoleSchema, WORK_ORDER_STATUSES } from '../../../../shared'
@@ -211,12 +211,12 @@ function toInstantDate(value: unknown): Date {
   return new Date(toInstant(value))
 }
 
-function resendStore(transaction: TenantTransaction, context: TenantContext, kind: OutboxKind): FailedMailResendStore {
+function resendStore(transaction: TenantTransaction, actor: RoleActor, context: TenantContext, kind: OutboxKind): FailedMailResendStore {
   return {
     load: entryId => kind === 'invitation'
       ? loadInvitationAttempt(transaction, context, entryId)
       : loadOutboxAttempt(transaction, entryId),
-    settle: (entryId, state) => settleFailedOutboxEntry(transaction, kind, entryId, state),
+    settle: (entryId, state) => settleFailedOutboxEntry(transaction, actor, kind, entryId, state),
   }
 }
 
@@ -247,7 +247,7 @@ export async function resendFailedMail(
     officeOnly(actor)
     if (!id.success || !emptyBody.success)
       throw new FailedMailInputError()
-    const kind = await readOutboxKind(transaction, id.data)
+    const kind = await readOutboxKind(transaction, actor, id.data)
     if (kind === null)
       throw new FailedMailNotFoundError()
     if (kind === 'invitation') {
@@ -263,7 +263,7 @@ export async function resendFailedMail(
     }
     const outcome = await resendFailedOutboxEntry({
       entryId: id.data,
-      store: resendStore(transaction, context, kind),
+      store: resendStore(transaction, actor, context, kind),
       mailer,
       // After the role check, so a missing session stays 401 when the logger is down.
       log: log ?? getLogger(),

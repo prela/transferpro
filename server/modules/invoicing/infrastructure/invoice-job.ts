@@ -1,13 +1,15 @@
 import type { InvoiceState, TransferInvoice } from '../../../../shared'
 import type { JobQueue, Logger, QueuedJob, TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import type { InvoiceCreateStore } from '../application/create'
 import type { InvoicingPort } from '../application/port'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { invoiceReasonSchema, invoiceStateSchema, transferInvoiceSchema } from '../../../../shared'
 import { getLogger } from '../../../core/index'
-import { appendAuditEntry } from '../../audit'
+import { appendAuditEntryForJob } from '../../audit'
 import { ClientNotFoundError, loadClientBillingForInvoice } from '../../clients'
+import { officeOnly } from '../../tenancy'
 import { performInvoiceCreate } from '../application/create'
 import { INVOICE_CREATE_LEASE_MS, INVOICE_CREATE_SPACING_MS } from '../domain/invoice'
 import { fakeInvoicingPort } from '../testing'
@@ -87,8 +89,11 @@ const jobColumns = sql`
  */
 export async function lockOpenInvoice(
   transaction: TenantTransaction,
+  actor: RoleActor,
   transferReference: string,
 ): Promise<{ state: InvoiceState } | null> {
+  // An open invoice is office data. A Driver, and any other role, is refused before the lock (ADR-0050).
+  officeOnly(actor)
   const selected = z.object({
     rows: z.array(z.object({ state: invoiceStateSchema })),
   }).parse(await transaction.execute(sql`
@@ -104,8 +109,11 @@ export async function lockOpenInvoice(
 /** The open invoice as the Ride detail shows it. A miss is null. */
 export async function readOpenInvoice(
   transaction: TenantTransaction,
+  actor: RoleActor,
   transferReference: string,
 ): Promise<TransferInvoice | null> {
+  // The open invoice on a Ride is office data. A Driver, and any other role, is refused before the query (ADR-0050).
+  officeOnly(actor)
   const selected = z.object({ rows: z.array(openRow) }).parse(await transaction.execute(sql`
     select id, state,
       invoice_number as "number",
@@ -128,7 +136,7 @@ async function audit(
   invoiceId: string,
   transferId: string,
 ): Promise<void> {
-  await appendAuditEntry(transaction, {
+  await appendAuditEntryForJob(transaction, {
     action,
     actorUserId,
     subjectUserId: null,
@@ -323,6 +331,7 @@ export async function reserveCreateSlot(
 /** Store the requested invoice. Transfers calls this; it does not write the table. */
 export async function insertRequestedInvoice(
   transaction: TenantTransaction,
+  actor: RoleActor,
   draft: {
     id: string
     transferReference: string
@@ -335,6 +344,8 @@ export async function insertRequestedInvoice(
     askedBy: string
   },
 ): Promise<void> {
+  // Issuing an invoice is office work. A Driver, and any other role, is refused before the insert (ADR-0050).
+  officeOnly(actor)
   await transaction.execute(sql`
     insert into app.invoices (
       id, transfer_reference, state, client_id, line_text, language,
@@ -351,6 +362,7 @@ export async function insertRequestedInvoice(
 /** A failed invoice is requested again under the same id. The attempt count starts over. */
 export async function replaceFailedInvoice(
   transaction: TenantTransaction,
+  actor: RoleActor,
   draft: {
     id: string
     clientId: string
@@ -362,6 +374,8 @@ export async function replaceFailedInvoice(
     askedBy: string
   },
 ): Promise<void> {
+  // Retrying a failed invoice is office work. A Driver, and any other role, is refused before the update (ADR-0050).
+  officeOnly(actor)
   await transaction.execute(sql`
     update app.invoices
     set state = 'requested',
@@ -388,8 +402,11 @@ export async function replaceFailedInvoice(
  */
 export async function readOpenInvoicesForTransfers(
   transaction: TenantTransaction,
+  actor: RoleActor,
   transferIds: readonly string[],
 ): Promise<Map<string, TransferInvoice>> {
+  // The day list's invoices are office data. A Driver, and any other role, is refused before the query (ADR-0050).
+  officeOnly(actor)
   const found = new Map<string, TransferInvoice>()
   if (transferIds.length === 0)
     return found

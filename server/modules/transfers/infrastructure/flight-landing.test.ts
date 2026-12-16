@@ -243,7 +243,7 @@ it('leaves a landing time a person recorded, and writes the actual time after it
   expect(kept.log).not.toContain(rideId)
 
   const { transaction, stored } = fake([ride({ landingAt: person })])
-  await recordLandingTime(transaction, rideId, null, now)
+  await recordLandingTime(transaction, { role: 'dispatcher' }, rideId, null, now)
   expect(stored[0]?.landingAt).toBeNull()
 
   const written = await ask(stored, [landed()])
@@ -252,7 +252,7 @@ it('leaves a landing time a person recorded, and writes the actual time after it
 
 it('refuses a landing time that is still in the future, for a person and for the feed', async () => {
   const { transaction, queries, stored } = fake([ride({ landingAt: new Date('2026-10-11T09:00:00.000Z') })])
-  await expect(recordLandingTime(transaction, rideId, new Date('2026-10-11T12:00:00.001Z'), now))
+  await expect(recordLandingTime(transaction, { role: 'dispatcher' }, rideId, new Date('2026-10-11T12:00:00.001Z'), now))
     .rejects
     .toBeInstanceOf(LandingTimeInFutureError)
   expect(queries).toEqual([])
@@ -338,14 +338,14 @@ it('asks a pickup that is exactly 6 hours in the past', async () => {
 
 it('refuses a landing time on a finished Ride and leaves the stored time', async () => {
   const { transaction, stored } = fake([ride({ state: 'done', landingAt: new Date(landedAt) })])
-  await expect(recordLandingTime(transaction, rideId, null, now)).rejects.toBeInstanceOf(LandingTimeClosedError)
+  await expect(recordLandingTime(transaction, { role: 'dispatcher' }, rideId, null, now)).rejects.toBeInstanceOf(LandingTimeClosedError)
   expect(stored[0]?.landingAt?.toISOString()).toBe(landedAt)
   expect(stored[0]?.state).toBe('done')
 })
 
 it('refuses a landing time on a handed-off Ride and leaves the stored time', async () => {
   const { transaction, stored } = fake([ride({ state: 'handed_off', landingAt: new Date(landedAt) })])
-  await expect(recordLandingTime(transaction, rideId, null, now)).rejects.toBeInstanceOf(LandingTimeClosedError)
+  await expect(recordLandingTime(transaction, { role: 'dispatcher' }, rideId, null, now)).rejects.toBeInstanceOf(LandingTimeClosedError)
   expect(stored[0]?.landingAt?.toISOString()).toBe(landedAt)
   expect(stored[0]?.state).toBe('handed_off')
 })

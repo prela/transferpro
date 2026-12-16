@@ -1,6 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import type { Ride } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import type { PhoneActor } from './phone-driver'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -141,7 +142,7 @@ export async function markOwnNoShow(
     throw new RideNotFoundError()
   if (!canMarkNoShow(current.state, current.mustAccept))
     throw new RideNotNoShowError()
-  if (!await waitElapsed(transaction, current, now))
+  if (!await waitElapsed(transaction, actor, current, now))
     throw new NoShowTooEarlyError()
 
   const updated = await writeNoShowRide(transaction, rideId, driver.id)
@@ -149,7 +150,7 @@ export async function markOwnNoShow(
   if (!updated)
     throw new RideNotNoShowError()
 
-  await appendNoShow(transaction, actor.userId, updated.id, updated.driverId, 'ride.no_show')
+  await appendNoShow(transaction, actor, actor.userId, updated.id, updated.driverId, 'ride.no_show')
   return updated
 }
 
@@ -162,6 +163,7 @@ export async function markOwnNoShow(
  */
 export async function markNoShowForOffice(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   rideId: string,
   now: Date,
@@ -170,22 +172,23 @@ export async function markNoShowForOffice(
   if (!current)
     throw new RideNotFoundError()
   if (canCloseHandedOffRide(current.state))
-    return closeHandedOffNoShow(transaction, actorUserId, current, now)
+    return closeHandedOffNoShow(transaction, actor, actorUserId, current, now)
   // Unassigned has no Driver. Any other pair the flag rule refuses stays as it was.
   if (current.driverId === null || !canMarkNoShow(current.state, current.mustAccept))
     throw new RideNotNoShowError()
 
-  const elapsed = await waitElapsed(transaction, current, now)
+  const elapsed = await waitElapsed(transaction, actor, current, now)
   const updated = await writeNoShowRide(transaction, rideId, current.driverId)
   if (!updated)
     throw new RideNotNoShowError()
 
-  await appendNoShow(transaction, actorUserId, updated.id, updated.driverId, elapsed ? 'ride.no_show' : 'ride.no_show_early')
+  await appendNoShow(transaction, actor, actorUserId, updated.id, updated.driverId, elapsed ? 'ride.no_show' : 'ride.no_show_early')
   return updated
 }
 
 async function closeHandedOffNoShow(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   current: LockedRide,
   now: Date,
@@ -194,7 +197,7 @@ async function closeHandedOffNoShow(
   if (partnerId === null)
     throw new RideNotNoShowError()
   // Allowed before the wait. The action is the same pair the office already uses.
-  const elapsed = await waitElapsed(transaction, current, now)
+  const elapsed = await waitElapsed(transaction, actor, current, now)
   const updated = handedOffNoShowRows.parse(await runNoShowStep(transaction, sql`
     update app.rides
     set state = 'no-show',
@@ -213,7 +216,7 @@ async function closeHandedOffNoShow(
   `)).rows[0]
   if (!updated)
     throw new RideNotNoShowError()
-  await appendNoShow(transaction, actorUserId, updated.id, partnerId, elapsed ? 'ride.no_show' : 'ride.no_show_early')
+  await appendNoShow(transaction, actor, actorUserId, updated.id, partnerId, elapsed ? 'ride.no_show' : 'ride.no_show_early')
   return updated
 }
 
@@ -229,7 +232,7 @@ export async function markNoShow(headers: Headers, rawRideId: unknown, rawBody: 
     if (actor.role === 'driver')
       return markOwnNoShow(transaction, actor, rideId, now)
     officeOnly(actor)
-    return markNoShowForOffice(transaction, actor.userId, rideId, now)
+    return markNoShowForOffice(transaction, actor, actor.userId, rideId, now)
   })
 }
 
@@ -259,9 +262,9 @@ async function lockRideForNoShow(transaction: TenantTransaction, rideId: string)
  * mark as they are locked. A change that committed before this lock is what
  * this attempt uses.
  */
-async function waitElapsed(transaction: TenantTransaction, current: LockedRide, now: Date): Promise<boolean> {
+async function waitElapsed(transaction: TenantTransaction, actor: RoleActor, current: LockedRide, now: Date): Promise<boolean> {
   const settings = await hideDatabaseError(
-    () => loadTenantSettings(transaction),
+    () => loadTenantSettings(transaction, actor),
     'Ride no-show failed',
   )
   return noShowWaitElapsed({
@@ -301,12 +304,13 @@ async function writeNoShowRide(
 /** The row stores ids and the field name. The action says whether the office closed it early. A fee is not a key. */
 async function appendNoShow(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   rideId: string,
   driverId: string,
   action: 'ride.no_show' | 'ride.no_show_early',
 ): Promise<void> {
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action,
     actorUserId,
     subjectUserId: null,

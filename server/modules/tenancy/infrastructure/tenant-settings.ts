@@ -1,9 +1,11 @@
 import type { AuditFact, DisplayLocale, TenantSettings, TenantSettingsPatch } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from './require-role'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { ianaTimeZoneSchema, operationalDayStartHourSchema, storedTimeZoneSchema, waitMinutesSchema } from '../../../../shared'
 import { appendAuditEntry } from '../../audit'
+import { adminOnly, officeOnly, requireRole } from './require-role'
 
 const settingsRows = z.object({
   rows: z.array(z.object({
@@ -27,8 +29,12 @@ export class TenantSettingsMissingError extends Error {
   }
 }
 
-/** The session's row. The caller has already opened the tenant session. */
-export async function loadTenantSettings(transaction: TenantTransaction): Promise<TenantSettings> {
+/**
+ * The session's row. Every Tenant role may read the waits and the zone.
+ * A role the session does not mint is refused before the query (ADR-0050).
+ */
+export async function loadTenantSettings(transaction: TenantTransaction, actor: RoleActor): Promise<TenantSettings> {
+  requireRole(actor, ['admin', 'dispatcher', 'driver'])
   return readRow(transaction, false)
 }
 
@@ -36,13 +42,16 @@ export async function loadTenantSettings(transaction: TenantTransaction): Promis
  * Apply a patch and append one audit entry per field that changed, on this
  * transaction, so the row and the entries commit or roll back together.
  * A patch that matches the locked row does not update and does not append.
- * The caller has already required an admin.
+ * Admin only. A Dispatcher, a Driver, and any other role are refused
+ * before the row is locked (ADR-0050).
  */
 export async function changeTenantSettings(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   patch: TenantSettingsPatch,
 ): Promise<TenantSettings> {
+  adminOnly(actor)
   const current = await readRow(transaction, true)
   const facts = changedFacts(current, patch)
   if (facts.length === 0)
@@ -71,7 +80,7 @@ export async function changeTenantSettings(
         relocation_gap_minutes = ${next.relocationGapMinutes}
   `)
   for (const fact of facts)
-    await appendAuditEntry(transaction, { ...fact, actorUserId })
+    await appendAuditEntry(transaction, actor, { ...fact, actorUserId })
   return next
 }
 
@@ -161,7 +170,9 @@ const localeRows = z.object({
  * The Tenant default locale. Address suggestions use this language, not the
  * signed-in user's locale, so the stored address matches the work order.
  */
-export async function loadTenantDefaultLocale(transaction: TenantTransaction): Promise<DisplayLocale> {
+export async function loadTenantDefaultLocale(transaction: TenantTransaction, actor: RoleActor): Promise<DisplayLocale> {
+  // The Tenant's default language is office data. A Driver, and any other role, is refused before the query (ADR-0050).
+  officeOnly(actor)
   const selected = localeRows.parse(await transaction.execute(sql`
     select default_locale from app.tenant_settings
   `))

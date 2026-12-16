@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest'
 import { appendAuditEntry, listAuditEntries } from './audit-log'
 
 const adminId = '7c2f1d4b-3333-4333-8333-333333333333'
+const actor = { role: 'admin' as const }
 const memberId = '6b1e0c3a-2222-4222-8222-222222222222'
 const dialect = new PgDialect()
 
@@ -21,7 +22,7 @@ function fakeTransaction(rows: unknown[] = []) {
 
 it('appends one entry with the action, the actor, the member, and the data, and no tenant id', async () => {
   const { transaction, queries } = fakeTransaction()
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'member.role_changed',
     actorUserId: adminId,
     subjectUserId: memberId,
@@ -39,21 +40,21 @@ it('appends one entry with the action, the actor, the member, and the data, and 
 
 it('refuses an entry with an extra data key, no actor, or a missing member before the database sees it', async () => {
   const { transaction } = fakeTransaction()
-  await expect(appendAuditEntry(transaction, {
+  await expect(appendAuditEntry(transaction, actor, {
     action: 'member.removed',
     actorUserId: adminId,
     subjectUserId: memberId,
     // @ts-expect-error the data object is strict
     data: { role: 'driver', email: 'ana@example.com' },
   })).rejects.toThrow()
-  await expect(appendAuditEntry(transaction, {
+  await expect(appendAuditEntry(transaction, actor, {
     action: 'member.removed',
     actorUserId: '',
     subjectUserId: memberId,
     data: { role: 'driver' },
   })).rejects.toThrow()
   // @ts-expect-error a removal names the member
-  await expect(appendAuditEntry(transaction, {
+  await expect(appendAuditEntry(transaction, actor, {
     action: 'member.removed',
     actorUserId: adminId,
     subjectUserId: null,
@@ -86,7 +87,7 @@ it('lists rows newest first as the API shape, keeping a former member\'s name nu
     },
   ]
   const { transaction, queries } = fakeTransaction(entries)
-  expect(await listAuditEntries(transaction)).toEqual({ entries })
+  expect(await listAuditEntries(transaction, actor)).toEqual({ entries })
   // The columns are aliased to the API's field names, so the rows parse as they come.
   expect(queries[0]?.sql).toContain('as "occurredAt"')
   expect(queries[0]?.sql).toContain('order by e.occurred_at desc, e.id desc')
@@ -114,7 +115,7 @@ it('lists a ride.assigned entry with the Driver name and Vehicle plate from the 
     },
   }]
   const { transaction, queries } = fakeTransaction(entries)
-  expect(await listAuditEntries(transaction)).toEqual({ entries })
+  expect(await listAuditEntries(transaction, actor)).toEqual({ entries })
   expect(queries[0]?.sql).toContain('join app.drivers')
   expect(queries[0]?.sql).toContain('join app.vehicles')
   expect(queries[0]?.sql).toContain('as "driverName"')
@@ -146,7 +147,7 @@ it('lists a ride.accepted entry with the Driver name and does not join the plate
   }
   // The select still returns the plate column. Acceptance does not use it.
   const { transaction, queries } = fakeTransaction([{ ...stored, vehiclePlate: null }])
-  expect(await listAuditEntries(transaction)).toEqual({ entries: [stored] })
+  expect(await listAuditEntries(transaction, actor)).toEqual({ entries: [stored] })
   const text = queries[0]?.sql ?? ''
   const vehicleJoin = text.slice(text.indexOf('left join app.vehicles'))
   expect(text).toContain('ride.accepted')
@@ -197,7 +198,7 @@ it('lists a ride.accepted_by_phone entry with the actor name, and does not join 
     { ...named, driverName: 'Marko Vozač', vehiclePlate: 'ZG8202AA' },
     { ...departed, driverName: null, vehiclePlate: null },
   ])
-  expect(await listAuditEntries(transaction)).toEqual({ entries: [named, departed] })
+  expect(await listAuditEntries(transaction, actor)).toEqual({ entries: [named, departed] })
   const text = queries[0]?.sql ?? ''
   const vehicleJoin = text.slice(text.indexOf('left join app.vehicles'))
   expect(text).toContain('left join app.tenant_member as actor')
@@ -216,5 +217,5 @@ it('fails the read on a row whose data does not match its action', async () => {
     subjectName: 'Dora Driver',
     data: { role: 'driver' },
   }])
-  await expect(listAuditEntries(transaction)).rejects.toThrow()
+  await expect(listAuditEntries(transaction, actor)).rejects.toThrow()
 })

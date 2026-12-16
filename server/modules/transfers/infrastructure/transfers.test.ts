@@ -452,7 +452,7 @@ it('loads the Zagreb operational day as a half-open range of local 05:00 and map
       unfinishedExtraVehicleCount: 4,
     }],
   })
-  await expect(loadRidesForDay(transaction, '2026-10-07', 'Europe/Zagreb')).resolves.toMatchObject([
+  await expect(loadRidesForDay(transaction, { role: 'dispatcher' }, '2026-10-07', 'Europe/Zagreb')).resolves.toMatchObject([
     { rideId, pickupAt: '2026-10-07T10:30:00.000Z', price: '42.00', airportMark: true, tabla, guestName: guest, note: null, clientReference: 'V-19', unfinishedExtraVehicleCount: 4 },
   ])
   expect(queries[0]?.sql.toLowerCase()).not.toContain('::date')
@@ -461,8 +461,8 @@ it('loads the Zagreb operational day as a half-open range of local 05:00 and map
   expect(queries[0]?.params).toEqual(['2026-10-07T03:00:00.000Z', '2026-10-08T03:00:00.000Z'])
 
   // 28 March contains the spring-forward; 24 October contains the fall-back. Both still end at local 05:00.
-  await loadRidesForDay(transaction, '2026-03-28', 'Europe/Zagreb')
-  await loadRidesForDay(transaction, '2026-10-24', 'Europe/Zagreb')
+  await loadRidesForDay(transaction, { role: 'dispatcher' }, '2026-03-28', 'Europe/Zagreb')
+  await loadRidesForDay(transaction, { role: 'dispatcher' }, '2026-10-24', 'Europe/Zagreb')
   // Each day read is followed by the open-invoice lookup, so the bounds sit on the even queries.
   expect(queries[2]?.params).toEqual(['2026-03-28T04:00:00.000Z', '2026-03-29T03:00:00.000Z'])
   expect(queries[4]?.params).toEqual(['2026-10-24T03:00:00.000Z', '2026-10-25T04:00:00.000Z'])
@@ -501,7 +501,7 @@ it('keeps the Partner id on a handed-off Ride in the day list', async () => {
       clientReference: null,
     }],
   })
-  await expect(loadRidesForDay(transaction, '2026-10-07', 'Europe/Zagreb')).resolves.toMatchObject([
+  await expect(loadRidesForDay(transaction, { role: 'dispatcher' }, '2026-10-07', 'Europe/Zagreb')).resolves.toMatchObject([
     { rideId, state: 'handed_off', partnerId, driverId: null, vehicleId: null },
   ])
   expect(queries[0]?.sql).toContain('partner_id')
@@ -580,7 +580,7 @@ it('tells the form whether the group count is stored, and joins the main Transfe
       },
     ],
   })
-  const rides = await loadRidesForDay(transaction, '2026-10-07', 'Europe/Zagreb')
+  const rides = await loadRidesForDay(transaction, { role: 'dispatcher' }, '2026-10-07', 'Europe/Zagreb')
   expect(rides[0]).toMatchObject({
     guestName: guest,
     groupPassengerCount: 4,
@@ -678,7 +678,7 @@ it('marks an in-progress Ride at the occupied end plus 60 minutes, including tha
       markDayRide({ id: 'e5e5e5e5-2222-4222-8222-222222222222', guestName: 'Already past', state: 'assigned', pickupAt: new Date('2026-06-15T08:00:00.000Z'), landingAt: null, mustAccept: false }),
     ],
   })
-  const rides = await loadRidesForDay(transaction, '2026-06-15', 'Europe/Zagreb', 5, now, 60)
+  const rides = await loadRidesForDay(transaction, { role: 'dispatcher' }, '2026-06-15', 'Europe/Zagreb', 5, now, 60)
   expect(marksByGuest(rides)).toEqual({
     'At the mark': true,
     'Just short': false,
@@ -698,7 +698,7 @@ it('a late landing turns the mark off, and clearing the landing turns it back on
       markDayRide({ id: 'e2e2e2e2-2222-4222-8222-222222222222', guestName: 'Late landing', state: 'assigned', pickupAt, landingAt: new Date('2026-06-15T11:30:00.000Z'), mustAccept: false }),
     ],
   })
-  const rides = await loadRidesForDay(transaction, '2026-06-15', 'Europe/Zagreb', 5, now, 60)
+  const rides = await loadRidesForDay(transaction, { role: 'dispatcher' }, '2026-06-15', 'Europe/Zagreb', 5, now, 60)
   // No landing: end 10:00, mark 11:00. Late landing 11:30: end 12:30, mark 13:30.
   expect(marksByGuest(rides)).toEqual({
     'No landing': true,
@@ -740,7 +740,7 @@ it('carries will-not-arrive and derives an unconfirmed arrival from the read clo
       }),
     ],
   })
-  const rides = await loadRidesForDay(transaction, '2026-06-15', 'Europe/Zagreb', 5, now, 60)
+  const rides = await loadRidesForDay(transaction, { role: 'dispatcher' }, '2026-06-15', 'Europe/Zagreb', 5, now, 60)
   expect(rides.find(row => row.guestName === 'Exactly 30')).toMatchObject({
     flightWillNotArrive: false,
     arrivalNotConfirmed: false,
@@ -789,7 +789,7 @@ it('the expected arrival does not move the mark, and a duration change does', as
       }),
     ],
   })
-  const rides = await loadRidesForDay(transaction, '2026-06-15', 'Europe/Zagreb', 5, now, 60)
+  const rides = await loadRidesForDay(transaction, { role: 'dispatcher' }, '2026-06-15', 'Europe/Zagreb', 5, now, 60)
   expect(marksByGuest(rides)).toEqual({
     // An estimate of 08:00 would already be marked if it were a landing.
     'Early estimate': false,
@@ -797,7 +797,7 @@ it('the expected arrival does not move the mark, and a duration change does', as
     'Late estimate': true,
     'Landed': true,
   })
-  const longer = await loadRidesForDay(transaction, '2026-06-15', 'Europe/Zagreb', 5, now, 90)
+  const longer = await loadRidesForDay(transaction, { role: 'dispatcher' }, '2026-06-15', 'Europe/Zagreb', 5, now, 90)
   expect(longer.find(row => row.guestName === 'Landed')?.unclosedMark).toBe(false)
   expect(longer.find(row => row.guestName === 'Late estimate')?.unclosedMark).toBe(false)
 })
@@ -814,7 +814,7 @@ it('changing the pickup moves the mark only while no landing is stored', async (
       markDayRide({ id: 'e4e4e4e4-2222-4222-8222-222222222222', guestName: 'Landed late pickup', state: 'assigned', pickupAt: new Date('2026-06-15T11:30:00.000Z'), landingAt, mustAccept: false }),
     ],
   })
-  const rides = await loadRidesForDay(transaction, '2026-06-15', 'Europe/Zagreb', 5, now, 60)
+  const rides = await loadRidesForDay(transaction, { role: 'dispatcher' }, '2026-06-15', 'Europe/Zagreb', 5, now, 60)
   expect(marksByGuest(rides)).toEqual({
     'City at the mark': true,
     'City just short': false,
@@ -839,7 +839,7 @@ it('a handed-off Ride shares the instant, and a finished Ride does not take the 
       markDayRide({ id: 'e8e8e8e8-2222-4222-8222-222222222222', guestName: 'Cancelled', state: 'cancelled', pickupAt: past, landingAt: null, mustAccept: false }),
     ],
   })
-  const rides = await loadRidesForDay(transaction, '2026-06-15', 'Europe/Zagreb', 5, now, 60)
+  const rides = await loadRidesForDay(transaction, { role: 'dispatcher' }, '2026-06-15', 'Europe/Zagreb', 5, now, 60)
   expect(marksByGuest(rides)).toEqual({
     'Handed at the mark': true,
     'Handed just short': false,
@@ -865,7 +865,7 @@ it('marks each member of a group from its own landing, and closing one leaves th
       markDayRide({ id: 'e3e3e3e3-2222-4222-8222-222222222222', guestName: 'Closed early', state: 'done', pickupAt, landingAt: new Date('2026-06-15T09:00:00.000Z'), mustAccept: false, transferId: 'd4d4d4d4-1111-4111-8111-111111111111' }),
     ],
   })
-  const rides = await loadRidesForDay(transaction, '2026-06-15', 'Europe/Zagreb', 5, now, 60)
+  const rides = await loadRidesForDay(transaction, { role: 'dispatcher' }, '2026-06-15', 'Europe/Zagreb', 5, now, 60)
   expect(marksByGuest(rides)).toEqual({
     'Early landing': true,
     'Later landing': false,

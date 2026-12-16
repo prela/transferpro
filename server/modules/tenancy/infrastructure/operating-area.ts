@@ -1,11 +1,13 @@
 import type { IsoCountry, OperatingAreaCircle, OperatingAreaField } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
 import type { OperatingAreaCommand } from './operating-area-args'
+import type { RoleActor } from './require-role'
 import { sql } from 'drizzle-orm'
 import pg from 'pg'
 import { z } from 'zod'
 import { auditFactSchema, isoCountrySchema, OPERATING_AREA_FIELDS } from '../../../../shared'
 import { OPERATING_AREA_OUT_OF_BOUNDS, operatingAreaCommandSchema, OperatingAreaError } from './operating-area-args'
+import { officeOnly } from './require-role'
 import { TenantSettingsMissingError } from './tenant-settings'
 
 /**
@@ -39,10 +41,11 @@ const biasRow = z.object({
  * The session Tenant's active area and country.
  * An archived area is none. A missing country is none.
  * The caller already holds the tenant transaction, so another Tenant's row
- * cannot be read here. The office allow-list is enforced by that caller,
- * the same way the Tenant's default language is read.
+ * cannot be read here. The office allow-list is checked here, before the
+ * query, the same way the Tenant's default language is read (ADR-0050).
  */
-export async function loadSuggestionBias(transaction: TenantTransaction): Promise<SuggestionBias> {
+export async function loadSuggestionBias(transaction: TenantTransaction, actor: RoleActor): Promise<SuggestionBias> {
+  officeOnly(actor)
   const selected = z.object({ rows: z.array(biasRow) }).parse(await transaction.execute(sql`
     select settings.country_code,
            area.center_lat::text as center_lat,

@@ -124,7 +124,7 @@ async function loadRideHistory(
     await loadClient(transaction, actor, scope.clientId)
   else
     await loadPartner(transaction, actor, scope.partnerId)
-  const settings = await loadTenantSettings(transaction)
+  const settings = await loadTenantSettings(transaction, actor)
   const belongs = historyWhere(scope)
   const olderThan = cursor === null
     ? sql`true`
@@ -176,7 +176,7 @@ async function loadRideHistory(
   // A Client's row shows its invoice. A Partner's history leaves the state
   // empty. `clients` does not read invoicing; this query stays in transfers.
   const invoiceStates: Map<string, InvoiceState> = scope.kind === 'client'
-    ? await readLatestInvoiceStates(transaction, page.map(row => row.transferId))
+    ? await readLatestInvoiceStates(transaction, actor, page.map(row => row.transferId))
     : new Map()
   const rides = page.map((row) => {
     const start = places.get(row.startLocationId)

@@ -151,7 +151,7 @@ export async function changeRideVehicle(
   if (!updated)
     throw new RideNotOpenError()
 
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action: 'ride.vehicle_changed',
     actorUserId,
     subjectUserId: null,
@@ -176,6 +176,7 @@ export async function changeRideVehicle(
  */
 export async function clearAssignedRide(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   rideId: string,
   version: number,
@@ -202,7 +203,7 @@ export async function clearAssignedRide(
   if (!updated)
     throw new RideNotOpenError()
 
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action: 'ride.cleared',
     actorUserId,
     subjectUserId: null,
@@ -283,7 +284,7 @@ export async function reassignAssignedRide(
   if (!updated)
     throw new RideNotOpenError()
 
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action: 'ride.reassigned',
     actorUserId,
     subjectUserId: null,
@@ -315,7 +316,7 @@ export async function changeVehicle(headers: Headers, raw: unknown, delivery?: D
     officeOnly(actor)
     const changed = await changeRideVehicle(transaction, actor.userId, actor, input)
     const order = await readAssignedWorkOrder(transaction, changed.ride.id)
-    const staged = await stageWorkOrder(transaction, order, 'changed', { queue, context })
+    const staged = await stageWorkOrder(transaction, actor, order, 'changed', { queue, context })
     return { ride: changed.ride, staged, relocationWarnings: changed.relocationWarnings }
   })
   const notice = await deliverStagedWorkOrder(headers, saved.staged, mailerFrom(delivery), delivery?.logger)
@@ -333,9 +334,9 @@ export async function clearRide(headers: Headers, rawRideId: unknown, rawBody: u
   const queue = await mailOutboxQueue()
   const saved = await withOfficeWrite(headers, rawBody, body => parseClearRide(rawRideId, body), async ({ actor, context, transaction }, parsed) => {
     officeOnly(actor)
-    const cleared = await clearAssignedRide(transaction, actor.userId, parsed.rideId, parsed.version)
+    const cleared = await clearAssignedRide(transaction, actor, actor.userId, parsed.rideId, parsed.version)
     const order = await readAssignedWorkOrder(transaction, cleared.ride.id, cleared.released)
-    const staged = await stageWorkOrder(transaction, order, 'no_longer_yours', { queue, context })
+    const staged = await stageWorkOrder(transaction, actor, order, 'no_longer_yours', { queue, context })
     return { ride: cleared.ride, staged }
   })
   const notice = await deliverStagedWorkOrder(headers, saved.staged, mailerFrom(delivery), delivery?.logger)
@@ -357,8 +358,8 @@ export async function reassignRide(headers: Headers, raw: unknown, delivery?: De
     const moved = await reassignAssignedRide(transaction, actor.userId, actor, input)
     const nextOrder = await readAssignedWorkOrder(transaction, moved.ride.id)
     const previousOrder = await readAssignedWorkOrder(transaction, moved.ride.id, moved.released)
-    const next = await stageWorkOrder(transaction, nextOrder, 'assigned', { queue, context })
-    const previous = await stageWorkOrder(transaction, previousOrder, 'no_longer_yours', { queue, context })
+    const next = await stageWorkOrder(transaction, actor, nextOrder, 'assigned', { queue, context })
+    const previous = await stageWorkOrder(transaction, actor, previousOrder, 'no_longer_yours', { queue, context })
     return { ride: moved.ride, next, previous, relocationWarnings: moved.relocationWarnings }
   })
   const mailer = mailerFrom(delivery)

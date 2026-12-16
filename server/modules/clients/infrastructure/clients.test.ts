@@ -70,7 +70,7 @@ function writes(queries: Array<{ sql: string, params: unknown[] }>) {
 
 it('adds a Client and records the id and the kind, not the name', async () => {
   const { transaction, queries } = fakeTransaction([])
-  await expect(addClient(transaction, actorUserId, { name: 'Agencija Mora', kind: 'agency' })).resolves.toEqual({
+  await expect(addClient(transaction, { role: 'dispatcher' }, actorUserId, { name: 'Agencija Mora', kind: 'agency' })).resolves.toEqual({
     id: clientId,
     name: 'Agencija Mora',
     kind: 'agency',
@@ -115,7 +115,7 @@ it('lists the Clients for the edit form with the version and who last changed ea
 it('records a name correction without the name, and a kind correction as from and to', async () => {
   const rows = [{ id: clientId, name: 'Agencija Mora', kind: 'agency' as const }]
   const { transaction, queries } = fakeTransaction(rows)
-  await expect(correctClient(transaction, actorUserId, clientId, {
+  await expect(correctClient(transaction, { role: 'dispatcher' }, actorUserId, clientId, {
     name: 'Mora d.o.o.',
     kind: 'hotel',
     version: 0,
@@ -134,7 +134,7 @@ it('records a name correction without the name, and a kind correction as from an
 
 it('a fresh correction bumps the version and records the member on the same write', async () => {
   const { transaction, queries } = fakeTransaction([{ id: clientId, name: 'Agencija Mora', kind: 'agency', version: 3 }])
-  await correctClient(transaction, actorUserId, clientId, { name: 'Mora d.o.o.', version: 3 })
+  await correctClient(transaction, { role: 'dispatcher' }, actorUserId, clientId, { name: 'Mora d.o.o.', version: 3 })
   const [write] = writes(queries)
   expect(write?.sql).toContain('version = version + 1')
   expect(write?.sql).toContain('data_changed_at = now()')
@@ -148,14 +148,14 @@ it('a fresh correction bumps the version and records the member on the same writ
 it('refuses a stale correction, including one that would change nothing, and writes nothing', async () => {
   const stored = { id: clientId, name: 'Agencija Mora', kind: 'agency' as const, version: 2 }
   const change = fakeTransaction([stored])
-  await expect(correctClient(change.transaction, actorUserId, clientId, { name: 'Mora d.o.o.', version: 1 }))
+  await expect(correctClient(change.transaction, { role: 'dispatcher' }, actorUserId, clientId, { name: 'Mora d.o.o.', version: 1 }))
     .rejects
     .toBeInstanceOf(StaleSaveError)
   expect(writes(change.queries)).toEqual([])
   expect(auditActions(change.queries)).toEqual([])
 
   const same = fakeTransaction([stored])
-  await expect(correctClient(same.transaction, actorUserId, clientId, { name: 'Agencija Mora', version: 1 }))
+  await expect(correctClient(same.transaction, { role: 'dispatcher' }, actorUserId, clientId, { name: 'Agencija Mora', version: 1 }))
     .rejects
     .toBeInstanceOf(StaleSaveError)
   expect(writes(same.queries)).toEqual([])
@@ -164,7 +164,7 @@ it('refuses a stale correction, including one that would change nothing, and wri
 
 it('a save that lost the version between the lock and the write is stale and appends nothing', async () => {
   const { transaction, queries } = fakeTransaction([{ id: clientId, name: 'Agencija Mora', kind: 'agency', version: 0 }], { claimed: false })
-  await expect(correctClient(transaction, actorUserId, clientId, { kind: 'hotel', version: 0 }))
+  await expect(correctClient(transaction, { role: 'dispatcher' }, actorUserId, clientId, { kind: 'hotel', version: 0 }))
     .rejects
     .toBeInstanceOf(StaleSaveError)
   expect(auditActions(queries)).toEqual([])
@@ -174,7 +174,7 @@ it('writes nothing and keeps the version when a fresh correction matches the row
   const { transaction, queries } = fakeTransaction([
     { id: clientId, name: 'Agencija Mora', kind: 'agency', version: 4 },
   ])
-  await expect(correctClient(transaction, actorUserId, clientId, { name: 'Agencija Mora', version: 4 })).resolves.toEqual({
+  await expect(correctClient(transaction, { role: 'dispatcher' }, actorUserId, clientId, { name: 'Agencija Mora', version: 4 })).resolves.toEqual({
     id: clientId,
     name: 'Agencija Mora',
     kind: 'agency',
@@ -185,6 +185,6 @@ it('writes nothing and keeps the version when a fresh correction matches the row
 
 it('does not find a Client the session cannot see', async () => {
   const { transaction, queries } = fakeTransaction([])
-  await expect(correctClient(transaction, actorUserId, clientId, { kind: 'hotel', version: 0 })).rejects.toBeInstanceOf(ClientNotFoundError)
+  await expect(correctClient(transaction, { role: 'dispatcher' }, actorUserId, clientId, { kind: 'hotel', version: 0 })).rejects.toBeInstanceOf(ClientNotFoundError)
   expect(auditActions(queries)).toEqual([])
 })

@@ -67,7 +67,7 @@ function auditParams(queries: Array<{ params: unknown[] }>, action: string): unk
 
 it('adds a contact person and records field names, not the name or the phone', async () => {
   const { transaction, queries } = fakeTransaction()
-  await expect(addContactPerson(transaction, actorUserId, clientId, {
+  await expect(addContactPerson(transaction, { role: 'dispatcher' }, actorUserId, clientId, {
     name: 'Ana Booking',
     role: 'accounting',
     phone,
@@ -109,7 +109,7 @@ it('lists contact persons by name and leaves removed ones out of the read', asyn
 
 it('a missing Client is not found and nothing is inserted', async () => {
   const { transaction, queries } = fakeTransaction({ client: false })
-  await expect(addContactPerson(transaction, actorUserId, clientId, {
+  await expect(addContactPerson(transaction, { role: 'dispatcher' }, actorUserId, clientId, {
     name: 'Ana Booking',
     role: null,
     phone,
@@ -132,7 +132,7 @@ it('refuses a stale correction, including one that would change nothing, and wri
     changedByName: null,
   }
   const change = fakeTransaction({ row })
-  await expect(correctContactPerson(change.transaction, actorUserId, clientId, contactPersonId, {
+  await expect(correctContactPerson(change.transaction, { role: 'dispatcher' }, actorUserId, clientId, contactPersonId, {
     name: 'Iva Accounts',
     version: 1,
   })).rejects.toBeInstanceOf(StaleSaveError)
@@ -140,7 +140,7 @@ it('refuses a stale correction, including one that would change nothing, and wri
   expect(auditParams(change.queries, 'contact_person.changed')).toBeUndefined()
 
   const same = fakeTransaction({ row })
-  await expect(correctContactPerson(same.transaction, actorUserId, clientId, contactPersonId, {
+  await expect(correctContactPerson(same.transaction, { role: 'dispatcher' }, actorUserId, clientId, contactPersonId, {
     name: 'Ana Booking',
     version: 1,
   })).rejects.toBeInstanceOf(StaleSaveError)
@@ -161,7 +161,7 @@ it('writes nothing when a fresh correction matches the row', async () => {
     changedByName: null,
   }
   const { transaction, queries } = fakeTransaction({ row })
-  await expect(correctContactPerson(transaction, actorUserId, clientId, contactPersonId, {
+  await expect(correctContactPerson(transaction, { role: 'dispatcher' }, actorUserId, clientId, contactPersonId, {
     phone,
     version: 4,
   })).resolves.toMatchObject({ id: contactPersonId, version: 4 })
@@ -187,7 +187,7 @@ it('records a phone correction by the field name and bumps the version on that w
     row,
     listed: [{ ...row, phone: nextPhone, version: 2, changedByName: 'Dino Dispatcher', changedAt: new Date('2026-10-20T08:00:00.000Z') }],
   })
-  await expect(correctContactPerson(transaction, actorUserId, clientId, contactPersonId, {
+  await expect(correctContactPerson(transaction, { role: 'dispatcher' }, actorUserId, clientId, contactPersonId, {
     phone: nextPhone,
     version: 1,
   })).resolves.toMatchObject({ phone: nextPhone, version: 2, changedByName: 'Dino Dispatcher' })
@@ -217,7 +217,7 @@ it('refuses a correction that would leave no phone and no email', async () => {
     changedByName: null,
   }
   const { transaction, queries } = fakeTransaction({ row })
-  await expect(correctContactPerson(transaction, actorUserId, clientId, contactPersonId, {
+  await expect(correctContactPerson(transaction, { role: 'dispatcher' }, actorUserId, clientId, contactPersonId, {
     phone: null,
     version: 0,
   })).rejects.toBeInstanceOf(ContactPersonInputError)
@@ -238,7 +238,7 @@ it('removes a contact person and records only that it was removed', async () => 
     changedByName: null,
   }
   const { transaction, queries } = fakeTransaction({ row })
-  await expect(removeContactPerson(transaction, actorUserId, clientId, contactPersonId, 0)).resolves.toEqual({ id: contactPersonId })
+  await expect(removeContactPerson(transaction, { role: 'dispatcher' }, actorUserId, clientId, contactPersonId, 0)).resolves.toEqual({ id: contactPersonId })
   expect(auditParams(queries, 'contact_person.removed')).toBe(JSON.stringify({
     clientId,
     contactPersonId,
@@ -264,10 +264,10 @@ it('a stale removal writes nothing, and a removed person at the current version 
     changedByName: 'Dino Dispatcher',
   }
   const stale = fakeTransaction({ row })
-  await expect(removeContactPerson(stale.transaction, actorUserId, clientId, contactPersonId, 2)).rejects.toBeInstanceOf(StaleSaveError)
+  await expect(removeContactPerson(stale.transaction, { role: 'dispatcher' }, actorUserId, clientId, contactPersonId, 2)).rejects.toBeInstanceOf(StaleSaveError)
   expect(stale.queries.some(query => query.sql.includes('removed_at = now()'))).toBe(false)
 
   const gone = fakeTransaction({ row })
-  await expect(removeContactPerson(gone.transaction, actorUserId, clientId, contactPersonId, 3)).rejects.toBeInstanceOf(ContactPersonNotFoundError)
+  await expect(removeContactPerson(gone.transaction, { role: 'dispatcher' }, actorUserId, clientId, contactPersonId, 3)).rejects.toBeInstanceOf(ContactPersonNotFoundError)
   expect(gone.queries.some(query => query.sql.includes('removed_at = now()'))).toBe(false)
 })

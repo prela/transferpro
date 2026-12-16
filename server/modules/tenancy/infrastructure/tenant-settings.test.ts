@@ -10,6 +10,7 @@ import { changeTenantSettings, loadTenantSettings } from './tenant-settings'
  */
 const retiredZone = 'US/Eastern'
 const actorUserId = '7c2f1d4b-3333-4333-8333-333333333333'
+const actor = { role: 'admin' as const }
 const dialect = new PgDialect()
 
 function fakeTransaction(timeZone: string) {
@@ -34,7 +35,7 @@ function fakeTransaction(timeZone: string) {
 
 it('reads a stored zone that is no longer on the runtime list', async () => {
   const { transaction } = fakeTransaction(retiredZone)
-  await expect(loadTenantSettings(transaction)).resolves.toEqual({
+  await expect(loadTenantSettings(transaction, actor)).resolves.toEqual({
     airportWaitMinutes: 90,
     elsewhereWaitMinutes: 25,
     timeZone: retiredZone,
@@ -46,7 +47,7 @@ it('reads a stored zone that is no longer on the runtime list', async () => {
 
 it('keeps that zone when another field changes, and records only the field that changed', async () => {
   const { transaction, queries } = fakeTransaction(retiredZone)
-  await expect(changeTenantSettings(transaction, actorUserId, { airportWaitMinutes: 100 })).resolves.toEqual({
+  await expect(changeTenantSettings(transaction, actor, actorUserId, { airportWaitMinutes: 100 })).resolves.toEqual({
     airportWaitMinutes: 100,
     elsewhereWaitMinutes: 25,
     timeZone: retiredZone,
@@ -60,11 +61,11 @@ it('keeps that zone when another field changes, and records only the field that 
 
 it('refuses to write a zone the list does not include, and accepts a listed zone in its place', async () => {
   const refused = fakeTransaction('Europe/Zagreb')
-  await expect(changeTenantSettings(refused.transaction, actorUserId, { timeZone: retiredZone })).rejects.toThrow()
+  await expect(changeTenantSettings(refused.transaction, actor, actorUserId, { timeZone: retiredZone })).rejects.toThrow()
   expect(refused.queries.map(query => query.params[0])).not.toContain('settings.time_zone_changed')
 
   const { transaction, queries } = fakeTransaction(retiredZone)
-  await expect(changeTenantSettings(transaction, actorUserId, { timeZone: 'Europe/Berlin' })).resolves.toEqual({
+  await expect(changeTenantSettings(transaction, actor, actorUserId, { timeZone: 'Europe/Berlin' })).resolves.toEqual({
     airportWaitMinutes: 90,
     elsewhereWaitMinutes: 25,
     timeZone: 'Europe/Berlin',
@@ -78,7 +79,7 @@ it('refuses to write a zone the list does not include, and accepts a listed zone
 
 it('records a changed operational-day start and writes nothing when the hour is the one already stored', async () => {
   const changed = fakeTransaction('Europe/Zagreb')
-  await expect(changeTenantSettings(changed.transaction, actorUserId, { operationalDayStartHour: 6 })).resolves.toEqual({
+  await expect(changeTenantSettings(changed.transaction, actor, actorUserId, { operationalDayStartHour: 6 })).resolves.toEqual({
     airportWaitMinutes: 90,
     elsewhereWaitMinutes: 25,
     timeZone: 'Europe/Zagreb',
@@ -93,14 +94,14 @@ it('records a changed operational-day start and writes nothing when the hour is 
   expect(actions).toEqual(['settings.operational_day_start_changed'])
 
   const same = fakeTransaction('Europe/Zagreb')
-  await changeTenantSettings(same.transaction, actorUserId, { operationalDayStartHour: 5 })
+  await changeTenantSettings(same.transaction, actor, actorUserId, { operationalDayStartHour: 5 })
   expect(same.queries.map(query => query.params[0])).not.toContain('settings.operational_day_start_changed')
   expect(same.queries.some(query => query.sql.includes('update app.tenant_settings'))).toBe(false)
 })
 
 it('records a changed transfer duration and a changed relocation gap, and nothing when they stay', async () => {
   const changed = fakeTransaction('Europe/Zagreb')
-  await expect(changeTenantSettings(changed.transaction, actorUserId, {
+  await expect(changeTenantSettings(changed.transaction, actor, actorUserId, {
     transferDurationMinutes: 90,
     relocationGapMinutes: 20,
   })).resolves.toMatchObject({
@@ -113,6 +114,6 @@ it('records a changed transfer duration and a changed relocation gap, and nothin
   expect(changed.queries.find(query => query.params[0] === 'settings.relocation_gap_changed')?.params[3]).toBe(JSON.stringify({ from: 15, to: 20 }))
 
   const same = fakeTransaction('Europe/Zagreb')
-  await changeTenantSettings(same.transaction, actorUserId, { transferDurationMinutes: 60, relocationGapMinutes: 15 })
+  await changeTenantSettings(same.transaction, actor, actorUserId, { transferDurationMinutes: 60, relocationGapMinutes: 15 })
   expect(same.queries.some(query => query.sql.includes('update app.tenant_settings'))).toBe(false)
 })

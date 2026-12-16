@@ -1,5 +1,6 @@
 import type { InvoicingSettings, InvoicingSettingsField, InvoicingSettingsSave } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import type { InvoicingSettingsRepository } from '../application/save-settings'
 import { Buffer } from 'node:buffer'
 import { sql } from 'drizzle-orm'
@@ -70,13 +71,14 @@ function viewFromStored(stored: ReturnType<typeof toStored>): InvoicingSettings 
  * Due days, the VAT rate, the line text, and whether a token is set.
  * A Driver is 403 before the row is read. The ciphertext is not returned.
  */
-export async function readInvoicingReadiness(transaction: TenantTransaction, role: string): Promise<{
+export async function readInvoicingReadiness(transaction: TenantTransaction, actor: RoleActor): Promise<{
   tokenSet: boolean
   dueDays: number
   vatRate: InvoicingSettings['vatRate']
   lineText: string
 }> {
-  officeOnly({ role })
+  // Due days and whether a token is set are office data. A Driver is refused before the row is read (ADR-0050).
+  officeOnly(actor)
   const view = await loadInvoicingSettings(transaction)
   return {
     tokenSet: view.tokenSet,
@@ -98,7 +100,7 @@ function keepPassThrough(error: unknown): boolean {
     || error instanceof InvoicingTokenDecryptError
 }
 
-function repository(transaction: TenantTransaction, actorUserId: string): InvoicingSettingsRepository {
+function repository(transaction: TenantTransaction, actor: RoleActor, actorUserId: string): InvoicingSettingsRepository {
   return {
     async lock() {
       const selected = storedRows.parse(await transaction.execute(sql.raw(`${selectColumns} for update`)))
@@ -150,7 +152,7 @@ function repository(transaction: TenantTransaction, actorUserId: string): Invoic
       return claimedRows.parse(claimed).rows.length === 1
     },
     async audit(fields: readonly InvoicingSettingsField[]) {
-      await appendAuditEntry(transaction, {
+      await appendAuditEntry(transaction, actor, {
         action: 'invoicing_settings.changed',
         actorUserId,
         subjectUserId: null,
@@ -183,6 +185,7 @@ export async function readDecryptedInvoicingToken(transaction: TenantTransaction
  */
 export async function changeInvoicingSettings(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   tenantId: string,
   input: InvoicingSettingsSave,
@@ -191,7 +194,7 @@ export async function changeInvoicingSettings(
   return hideDatabaseError(async () => {
     try {
       return await saveInvoicingSettings(
-        repository(transaction, actorUserId),
+        repository(transaction, actor, actorUserId),
         input,
         key,
         tenantId,

@@ -154,7 +154,7 @@ export async function recordTransfer(
   if (end.archivedAt !== null)
     throw new LocationArchivedError()
   // Before the insert, so an archived class writes no row and no audit entry.
-  await requireLiveVehicleClass(transaction, actor.role, input.vehicleClassId)
+  await requireLiveVehicleClass(transaction, actor, input.vehicleClassId)
 
   // The one-level check holds the main Transfer's row. A repeat already
   // returned, so this lock cannot write a group count onto a duplicate.
@@ -200,9 +200,9 @@ export async function recordTransfer(
   // Store the group count only after the extra vehicle exists, so a
   // conflicting entry key rolls nothing onto the main Transfer.
   if (main !== null && main.countToStore !== null && link !== null && link.mainVersion !== null)
-    await storeGroupPassengerCount(transaction, actorUserId, main.row, link.mainVersion, main.countToStore)
+    await storeGroupPassengerCount(transaction, actor, actorUserId, main.row, link.mainVersion, main.countToStore)
 
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'transfer.created',
     actorUserId,
     subjectUserId: null,
@@ -284,6 +284,7 @@ async function lockMainForExtraVehicle(
  */
 async function storeGroupPassengerCount(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   main: MainLock,
   mainVersion: number,
@@ -301,7 +302,7 @@ async function storeGroupPassengerCount(
   `))
   if (!written.rows[0])
     throw new StaleSaveError()
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'transfer.corrected',
     actorUserId,
     subjectUserId: null,
@@ -399,6 +400,7 @@ function logAlreadyRecorded(log: Logger | undefined, transferId: string): void {
  */
 export async function loadRidesForDay(
   transaction: TenantTransaction,
+  actor: RoleActor,
   day: string,
   timeZone: string,
   startHour = OPERATIONAL_DAY_START_DEFAULT,
@@ -502,7 +504,7 @@ export async function loadRidesForDay(
   `))
   // The invoice row belongs to invoicing. This read asks for the open ones
   // after the day query, instead of joining that table here (ADR-0018).
-  const invoices = await readOpenInvoicesForTransfers(transaction, selected.rows.map(row => row.transferId))
+  const invoices = await readOpenInvoicesForTransfers(transaction, actor, selected.rows.map(row => row.transferId))
   return selected.rows.map(row => toDayRide(row, nowMs, transferDurationMinutes, invoices.get(row.transferId) ?? null))
 }
 

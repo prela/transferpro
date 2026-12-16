@@ -539,7 +539,7 @@ it('keeps a Ride whose pickup equals the transaction instant', async () => {
 
   // Same transaction as the comparison, so the pickup is that instant
   // and not a moment earlier. `>` leaves it out. `>=` would return it.
-  const ahead = await withTenantFromSession(world.admin, async ({ transaction }) => {
+  const ahead = await withTenantFromSession(world.admin, async ({ actor, transaction }) => {
     await transaction.execute(sql`
       update app.transfers as t
       set pickup_at = transaction_timestamp()
@@ -548,7 +548,7 @@ it('keeps a Ride whose pickup equals the transaction instant', async () => {
         and r.transfer_id = t.id
         and r.tenant_id = t.tenant_id
     `)
-    return lockDepartingRides(transaction, driverId)
+    return lockDepartingRides(transaction, actor, driverId)
   }, { expectedTenantId: world.tenantId })
   expect(ahead.map(ride => ride.id)).not.toContain(rideId)
 

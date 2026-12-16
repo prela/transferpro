@@ -170,6 +170,7 @@ export async function loadClientForDriver(
  */
 export async function addClient(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   input: CreateClient,
 ): Promise<Client> {
@@ -182,7 +183,7 @@ export async function addClient(
   if (!row)
     throw new Error('Client insert returned no row.')
   const client = toClient(row)
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'client.created',
     actorUserId,
     subjectUserId: null,
@@ -202,6 +203,7 @@ export async function addClient(
  */
 export async function correctClient(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   clientId: string,
   patch: ClientPatch,
@@ -237,7 +239,7 @@ export async function correctClient(
   if (!claimed.rows[0])
     throw new StaleSaveError()
   for (const fact of facts)
-    await appendAuditEntry(transaction, { ...fact, actorUserId })
+    await appendAuditEntry(transaction, actor, { ...fact, actorUserId })
   return next
 }
 

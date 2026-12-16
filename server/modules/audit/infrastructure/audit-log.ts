@@ -1,8 +1,10 @@
 import type { AuditEntryList, AuditFact } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { auditEntrySchema, auditFactSchema } from '../../../../shared'
+import { adminOnly, requireRole } from '../../tenancy'
 
 /** One entry to append. The Tenant is the open session's and is never a field. */
 export type AuditEntryInput = AuditFact & { readonly actorUserId: string }
@@ -15,8 +17,28 @@ const entryInputSchema = z.intersection(auditFactSchema, z.object({ actorUserId:
  * `audit.append_entry` (ADR-0014). It takes the Tenant from `app.tenant_id`
  * and refuses when the transaction has none, so the caller must have opened
  * a tenant session.
+ * Admin, Dispatcher, and Driver each record what they did. A role the
+ * session does not mint is refused before the insert (ADR-0050). The
+ * invoice job has no member and uses {@link appendAuditEntryForJob}.
  */
-export async function appendAuditEntry(transaction: TenantTransaction, input: AuditEntryInput): Promise<void> {
+export async function appendAuditEntry(
+  transaction: TenantTransaction,
+  actor: RoleActor,
+  input: AuditEntryInput,
+): Promise<void> {
+  requireRole(actor, ['admin', 'dispatcher', 'driver'])
+  await writeAuditEntry(transaction, input)
+}
+
+/**
+ * The invoice job appends requested, issued, and failed. The office check
+ * ran when the invoice was requested. This loader checks no role (ADR-0050).
+ */
+export async function appendAuditEntryForJob(transaction: TenantTransaction, input: AuditEntryInput): Promise<void> {
+  await writeAuditEntry(transaction, input)
+}
+
+async function writeAuditEntry(transaction: TenantTransaction, input: AuditEntryInput): Promise<void> {
   const entry = entryInputSchema.parse(input)
   await transaction.execute(sql`
     select audit.append_entry(${entry.action}, ${entry.actorUserId}, ${entry.subjectUserId}, ${JSON.stringify(entry.data)}::jsonb)
@@ -59,7 +81,9 @@ const listLimit = 100
  * Drizzle hands timestamptz back as Postgres text, so the instant is
  * formatted as UTC ISO here rather than parsed in JavaScript.
  */
-export async function listAuditEntries(transaction: TenantTransaction): Promise<AuditEntryList> {
+export async function listAuditEntries(transaction: TenantTransaction, actor: RoleActor): Promise<AuditEntryList> {
+  // The audit list is Admin only. A Dispatcher, a Driver, and any other role are refused before the query (ADR-0050).
+  adminOnly(actor)
   const { rows } = entryRows.parse(await transaction.execute(sql`
     select e.id,
            to_char(e.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "occurredAt",

@@ -21,7 +21,7 @@ export async function listVehicles(headers: Headers, includeArchived: boolean): 
 export async function createVehicle(headers: Headers, raw: unknown) {
   return withOfficeWrite(headers, raw, parseCreateVehicle, async ({ actor, transaction }, input) => {
     officeOnly(actor)
-    return addVehicle(transaction, actor.userId, input)
+    return addVehicle(transaction, actor, actor.userId, input)
   })
 }
 
@@ -32,7 +32,7 @@ export async function createVehicle(headers: Headers, raw: unknown) {
 export async function updateVehicle(headers: Headers, vehicleId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parseVehiclePatch, async ({ actor, transaction }, patch) => {
     officeOnly(actor)
-    return correctVehicle(transaction, actor.userId, vehicleId, patch)
+    return correctVehicle(transaction, actor, actor.userId, vehicleId, patch)
   })
 }
 
@@ -43,6 +43,6 @@ export async function updateVehicle(headers: Headers, vehicleId: string, raw: un
 export async function archiveVehicle(headers: Headers, vehicleId: string, raw?: unknown) {
   return withOfficeWrite(headers, raw, () => undefined, async ({ actor, transaction }) => {
     officeOnly(actor)
-    return archiveStoredVehicle(transaction, actor.userId, vehicleId)
+    return archiveStoredVehicle(transaction, actor, actor.userId, vehicleId)
   })
 }

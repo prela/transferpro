@@ -195,7 +195,7 @@ export async function setRosterVehicle(
 
   const current = await lockDriverDay(transaction, input.rosterDate, input.driverId)
   if (input.vehicleId === null)
-    return clearRoster(transaction, actorUserId, current)
+    return clearRoster(transaction, actor, actorUserId, current)
 
   // Re-saving the same pair is not a new write, so a Driver or Vehicle archived later still matches.
   if (current !== null && current.vehicleId === input.vehicleId)
@@ -216,7 +216,7 @@ export async function setRosterVehicle(
     ? await updateRoster(transaction, current, input.vehicleId)
     : await insertRoster(transaction, input)
 
-  await appendAuditEntry(transaction, current
+  await appendAuditEntry(transaction, actor, current
     ? {
         action: 'roster.changed',
         actorUserId,
@@ -244,13 +244,14 @@ export async function setRosterVehicle(
 
 async function clearRoster(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   current: RosterRow | null,
 ): Promise<null> {
   if (!current)
     return null
   await deleteRoster(transaction, current.id)
-  await appendAuditEntry(transaction, {
+  await appendAuditEntry(transaction, actor, {
     action: 'roster.cleared',
     actorUserId,
     subjectUserId: null,

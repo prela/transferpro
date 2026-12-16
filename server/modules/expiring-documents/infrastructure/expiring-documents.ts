@@ -14,7 +14,7 @@ import { loadVehicles } from '../../vehicles'
  */
 export async function listExpiringDocuments(headers: Headers, now: Date = new Date()): Promise<ExpiringDocumentList> {
   return withTenantFromSession(headers, async ({ actor, transaction }) => {
-    const settings = await loadTenantSettings(transaction)
+    const settings = await loadTenantSettings(transaction, actor)
     const today = calendarDateInTimeZone(settings.timeZone, now)
     const drivers = actor.role === 'driver'
       ? await loadDriverLicencesForPhone(transaction, actor, actor.userId)

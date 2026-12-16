@@ -1275,8 +1275,8 @@ export default antfu(
       'transferpro/no-platform-boundary-import': 'error',
       'transferpro/capacity-boundary-import': 'error',
       'transferpro/worker-loader-role': 'error',
-      // Warning until the last loader phase of the gate. ADR-0050.
-      'transferpro/exported-reader-actor': 'warn',
+      // An error as of the last loader phase (T5, ADR-0050).
+      'transferpro/exported-reader-actor': 'error',
       'transferpro/no-legacy-import-import': 'error',
     },
   },

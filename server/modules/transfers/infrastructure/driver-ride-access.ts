@@ -96,7 +96,7 @@ export async function listUpcomingRides(headers: Headers): Promise<DriverUpcomin
     // still shows every price. A dispatcher, an admin, and any other role are refused.
     requireRole(actor, ['driver'])
     try {
-      const settings = await loadTenantSettings(transaction)
+      const settings = await loadTenantSettings(transaction, actor)
       const waits = {
         airportWaitMinutes: settings.airportWaitMinutes,
         elsewhereWaitMinutes: settings.elsewhereWaitMinutes,

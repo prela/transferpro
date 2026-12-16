@@ -130,7 +130,7 @@ const input = {
 
 it('adds a Vehicle and records field names, not the plate or the dates', async () => {
   const { transaction, queries } = fakeTransaction([])
-  await expect(addVehicle(transaction, actorUserId, input)).resolves.toEqual(stored)
+  await expect(addVehicle(transaction, { role: 'dispatcher' }, actorUserId, input)).resolves.toEqual(stored)
   const created = auditPayloads(queries)
   expect(created).toEqual([
     JSON.stringify({
@@ -148,7 +148,7 @@ it('drops a live-plate unique violation so the log line does not keep the plate'
     constraint: 'vehicles_plate_active',
     message: `duplicate key ${plate} vehicles_plate_active`,
   })
-  const error = await addVehicle(transaction, actorUserId, input).catch(caught => caught)
+  const error = await addVehicle(transaction, { role: 'dispatcher' }, actorUserId, input).catch(caught => caught)
   expect(error).toBeInstanceOf(VehiclePlateTakenError)
   expect(error).toMatchObject({ message: 'Conflict', statusCode: 409 })
   expect(JSON.stringify(error)).not.toContain(plate)
@@ -160,7 +160,7 @@ it('replaces any other write failure so the log line does not keep the plate', a
     code: '22008',
     message: `invalid input ${plate}`,
   })
-  const error = await addVehicle(transaction, actorUserId, input).catch(caught => caught)
+  const error = await addVehicle(transaction, { role: 'dispatcher' }, actorUserId, input).catch(caught => caught)
   expect(error).toMatchObject({ message: 'Vehicle write failed' })
   expect(error).not.toBeInstanceOf(VehicleInputError)
   expect(String(error)).not.toContain(plate)
@@ -182,7 +182,7 @@ it('loads an archived Vehicle by id, and a missing id is not found', async () =>
 
 it('records each corrected field by name, and not the plate or the date', async () => {
   const { transaction, queries } = fakeTransaction([stored])
-  await expect(correctVehicle(transaction, actorUserId, vehicleId, {
+  await expect(correctVehicle(transaction, { role: 'dispatcher' }, actorUserId, vehicleId, {
     registrationPlate: 'ZG111AA',
     kind: 'occasional',
     registrationExpiresOn: '2030-04-04',
@@ -204,14 +204,14 @@ it('records each corrected field by name, and not the plate or the date', async 
 
 it('writes nothing when the correction matches the row', async () => {
   const { transaction, queries } = fakeTransaction([stored])
-  await expect(correctVehicle(transaction, actorUserId, vehicleId, { registrationPlate: plate })).resolves.toEqual(stored)
+  await expect(correctVehicle(transaction, { role: 'dispatcher' }, actorUserId, vehicleId, { registrationPlate: plate })).resolves.toEqual(stored)
   expect(queries.filter(query => query.sql.includes('update') && !query.sql.includes('for update'))).toEqual([])
   expect(auditPayloads(queries)).toEqual([])
 })
 
 it('archives a Vehicle without storing the plate, and a second archive writes nothing', async () => {
   const { transaction, queries } = fakeTransaction([stored])
-  const archived = await archiveStoredVehicle(transaction, actorUserId, vehicleId)
+  const archived = await archiveStoredVehicle(transaction, { role: 'dispatcher' }, actorUserId, vehicleId)
   expect(archived.archivedAt).toBe('2026-10-05T10:00:00.000Z')
   expect(auditPayloads(queries)).toEqual([
     JSON.stringify({ vehicleId }),
@@ -219,7 +219,7 @@ it('archives a Vehicle without storing the plate, and a second archive writes no
   expect(JSON.stringify(auditPayloads(queries))).not.toContain(plate)
 
   const already = fakeTransaction([{ ...stored, archivedAt: '2026-10-05T10:00:00.000Z' }])
-  await expect(archiveStoredVehicle(already.transaction, actorUserId, vehicleId)).resolves.toMatchObject({
+  await expect(archiveStoredVehicle(already.transaction, { role: 'dispatcher' }, actorUserId, vehicleId)).resolves.toMatchObject({
     archivedAt: '2026-10-05T10:00:00.000Z',
   })
   expect(already.queries.filter(query => query.sql.includes('update') && !query.sql.includes('for update'))).toEqual([])
@@ -228,14 +228,14 @@ it('archives a Vehicle without storing the plate, and a second archive writes no
 
 it('does not find a Vehicle the session cannot see', async () => {
   const { transaction, queries } = fakeTransaction([])
-  await expect(correctVehicle(transaction, actorUserId, vehicleId, { kind: 'occasional' })).rejects.toBeInstanceOf(VehicleNotFoundError)
+  await expect(correctVehicle(transaction, { role: 'dispatcher' }, actorUserId, vehicleId, { kind: 'occasional' })).rejects.toBeInstanceOf(VehicleNotFoundError)
   expect(auditPayloads(queries)).toEqual([])
 })
 
 it('refuses a correction of an archived Vehicle and writes nothing', async () => {
   const archived = { ...stored, archivedAt: '2026-10-05T10:00:00.000Z' }
   const { transaction, queries } = fakeTransaction([archived])
-  await expect(correctVehicle(transaction, actorUserId, vehicleId, { kind: 'occasional' })).rejects.toBeInstanceOf(VehicleArchivedError)
+  await expect(correctVehicle(transaction, { role: 'dispatcher' }, actorUserId, vehicleId, { kind: 'occasional' })).rejects.toBeInstanceOf(VehicleArchivedError)
   expect(queries.filter(query => query.sql.includes('update') && !query.sql.includes('for update'))).toEqual([])
   expect(auditPayloads(queries)).toEqual([])
 })
@@ -250,7 +250,7 @@ it('refuses a plate change to one held only by an archived Vehicle', async () =>
   }
   const live = { ...stored, registrationPlate: 'ST222CC' }
   const { transaction, queries } = fakeTransaction([archived, live])
-  await expect(correctVehicle(transaction, actorUserId, vehicleId, { registrationPlate: 'ZG111AA' })).rejects.toBeInstanceOf(VehicleArchivedPlateError)
+  await expect(correctVehicle(transaction, { role: 'dispatcher' }, actorUserId, vehicleId, { registrationPlate: 'ZG111AA' })).rejects.toBeInstanceOf(VehicleArchivedPlateError)
   expect(queries.filter(query => query.sql.includes('update') && !query.sql.includes('for update'))).toEqual([])
   expect(auditPayloads(queries)).toEqual([])
 })
@@ -258,7 +258,7 @@ it('refuses a plate change to one held only by an archived Vehicle', async () =>
 it('records a description by field name, not the text', async () => {
   const note = 'Mercedes Vito 8+1, crni'
   const { transaction, queries } = fakeTransaction([])
-  await expect(addVehicle(transaction, actorUserId, { ...input, description: note })).resolves.toMatchObject({
+  await expect(addVehicle(transaction, { role: 'dispatcher' }, actorUserId, { ...input, description: note })).resolves.toMatchObject({
     description: note,
   })
   expect(auditPayloads(queries)[0]).toContain('description')

@@ -24,7 +24,7 @@ export async function listClients(headers: Headers): Promise<ClientList> {
 export async function createClient(headers: Headers, raw: unknown) {
   return withOfficeWrite(headers, raw, parseCreateClient, async ({ actor, transaction }, input) => {
     officeOnly(actor)
-    return addClient(transaction, actor.userId, input)
+    return addClient(transaction, actor, actor.userId, input)
   })
 }
 
@@ -36,6 +36,6 @@ export async function createClient(headers: Headers, raw: unknown) {
 export async function updateClient(headers: Headers, clientId: string, raw: unknown) {
   return withOfficeWrite(headers, raw, parseClientPatch, async ({ actor, transaction }, patch) => {
     officeOnly(actor)
-    return correctClient(transaction, actor.userId, clientId, patch)
+    return correctClient(transaction, actor, actor.userId, clientId, patch)
   })
 }

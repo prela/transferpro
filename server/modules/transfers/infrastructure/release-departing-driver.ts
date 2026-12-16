@@ -123,16 +123,16 @@ async function writeRelease(
     targetUserId,
     plan === 'removal',
     async (driverId) => {
-      const rides = await lockDepartingRides(transaction, driverId)
+      const rides = await lockDepartingRides(transaction, actor, driverId)
       for (const ride of rides) {
-        const cleared = await clearAssignedRide(transaction, actorUserId, ride.id, ride.version)
+        const cleared = await clearAssignedRide(transaction, actor, actorUserId, ride.id, ride.version)
         // Removal sends nothing and records nothing. The email is cleared
         // with the link, so a later retry would have no address either.
         if (plan !== 'role_change')
           continue
         queue ??= await mailOutboxQueue()
         const order = await readAssignedWorkOrder(transaction, cleared.ride.id, cleared.released)
-        staged.push(await stageWorkOrder(transaction, order, 'no_longer_yours', { queue, context }))
+        staged.push(await stageWorkOrder(transaction, actor, order, 'no_longer_yours', { queue, context }))
       }
       return rides.length
     },
@@ -148,8 +148,11 @@ async function writeRelease(
  */
 export async function lockDepartingRides(
   transaction: TenantTransaction,
+  actor: RoleActor,
   driverId: string,
 ): Promise<{ id: string, version: number }[]> {
+  // Releasing a departing Driver's Rides is Admin only, before the lock (ADR-0050).
+  adminOnly(actor)
   const rides = rideRows.parse(await hideDatabaseError(() => transaction.execute(sql`
     select r.id,
            t.version

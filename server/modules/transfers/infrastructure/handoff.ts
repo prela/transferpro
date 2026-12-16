@@ -122,7 +122,7 @@ export async function handOffRide(
     if (handed.released === null)
       return { ride: handed.ride, staged: null }
     const order = await readAssignedWorkOrder(transaction, handed.ride.id, handed.released)
-    const staged = await stageWorkOrder(transaction, order, 'no_longer_yours', { queue, context })
+    const staged = await stageWorkOrder(transaction, actor, order, 'no_longer_yours', { queue, context })
     return { ride: handed.ride, staged }
   })
   if (saved.staged === null)
@@ -161,7 +161,7 @@ export async function takeBackRide(
 ): Promise<HandedOffRideResult> {
   const saved = await withOfficeWrite(headers, rawBody, body => parseTakeBackRide(rawRideId, body), async ({ actor, transaction }, input) => {
     officeOnly(actor)
-    return takeBackRideForOffice(transaction, actor.userId, input.rideId, input.version)
+    return takeBackRideForOffice(transaction, actor, actor.userId, input.rideId, input.version)
   })
   return { ride: saved, workOrders: [] }
 }
@@ -232,7 +232,7 @@ export async function handOffRideForOffice(
   if (!updated)
     throw new RideNotHandoffableError()
 
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action: 'ride.handed_off',
     actorUserId,
     subjectUserId: null,
@@ -258,7 +258,7 @@ export async function handOffRideForOffice(
   }), 'Ride handoff failed')
   // The agreement is the second entry. The version was already claimed once.
   if (input.partnerConfirmed === true)
-    await appendPartnerConfirmed(transaction, actorUserId, updated.id, input.partnerId, 'Ride handoff failed')
+    await appendPartnerConfirmed(transaction, actor, actorUserId, updated.id, input.partnerId, 'Ride handoff failed')
   return { ride: updated, released }
 }
 
@@ -315,7 +315,7 @@ export async function changeRidePartnerForOffice(
   if (!updated)
     throw new RideNotHandedOffError()
 
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action: 'ride.partner_changed',
     actorUserId,
     subjectUserId: null,
@@ -326,12 +326,13 @@ export async function changeRidePartnerForOffice(
     },
   }), 'Ride partner change failed')
   if (input.partnerConfirmed === true)
-    await appendPartnerConfirmed(transaction, actorUserId, updated.id, input.partnerId, 'Ride partner change failed')
+    await appendPartnerConfirmed(transaction, actor, actorUserId, updated.id, input.partnerId, 'Ride partner change failed')
   return updated
 }
 
 export async function takeBackRideForOffice(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   rideId: string,
   version: number,
@@ -370,7 +371,7 @@ export async function takeBackRideForOffice(
   if (!updated)
     throw new RideNotHandedOffError()
 
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action: 'ride.taken_back',
     actorUserId,
     subjectUserId: null,

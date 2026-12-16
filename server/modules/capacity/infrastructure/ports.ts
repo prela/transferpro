@@ -17,7 +17,7 @@ export function tenantCapacityMinutes(transaction: TenantTransaction, actor: Rol
   // The duration is office data. The caller that holds the transaction is not the check (ADR-0050).
   officeOnly(actor)
   return async () => {
-    const settings = await loadTenantSettings(transaction)
+    const settings = await loadTenantSettings(transaction, actor)
     return {
       transferDurationMinutes: settings.transferDurationMinutes,
       relocationGapMinutes: settings.relocationGapMinutes,

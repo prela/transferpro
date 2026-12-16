@@ -1,6 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import type { RecordedLanding } from '../../../../shared'
 import type { TenantTransaction } from '../../../core/index'
+import type { RoleActor } from '../../tenancy'
 import type { PhoneActor } from './phone-driver'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -143,6 +144,7 @@ async function lockRideForLanding(transaction: TenantTransaction, rideId: string
  */
 async function applyLanding(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   request: LandingRequest,
   now: Date,
@@ -156,7 +158,7 @@ async function applyLanding(
     return toRecorded(row, stored)
 
   try {
-    await recordLandingTime(transaction, request.rideId, request.landingAt, now)
+    await recordLandingTime(transaction, actor, request.rideId, request.landingAt, now)
   }
   catch (error) {
     if (error instanceof LandingTimeInFutureError)
@@ -167,7 +169,7 @@ async function applyLanding(
   }
 
   // The actor is the person. The instant stays on the Transfer.
-  await hideDatabaseError(() => appendAuditEntry(transaction, {
+  await hideDatabaseError(() => appendAuditEntry(transaction, actor, {
     action: 'ride.landing_recorded',
     actorUserId,
     subjectUserId: null,
@@ -199,7 +201,7 @@ async function recordForDriver(
   const current = await lockRideForLanding(transaction, request.rideId)
   if (!current || current.driverId !== driver.id)
     throw new RideNotFoundError()
-  return applyLanding(transaction, actor.userId, request, now, current)
+  return applyLanding(transaction, actor, actor.userId, request, now, current)
 }
 
 /**
@@ -209,6 +211,7 @@ async function recordForDriver(
  */
 async function recordForOffice(
   transaction: TenantTransaction,
+  actor: RoleActor,
   actorUserId: string,
   request: LandingRequest,
   now: Date,
@@ -216,7 +219,7 @@ async function recordForOffice(
   const current = await lockRideForLanding(transaction, request.rideId)
   if (!current)
     throw new RideNotFoundError()
-  return applyLanding(transaction, actorUserId, request, now, current)
+  return applyLanding(transaction, actor, actorUserId, request, now, current)
 }
 
 /**
@@ -239,7 +242,7 @@ export async function recordRideLanding(headers: Headers, rawRideId: unknown, ra
     if (actor.role === 'driver')
       return recordForDriver(transaction, actor, parsed.request, parsed.now)
     officeOnly(actor)
-    return recordForOffice(transaction, actor.userId, parsed.request, parsed.now)
+    return recordForOffice(transaction, actor, actor.userId, parsed.request, parsed.now)
   })
 }
 
