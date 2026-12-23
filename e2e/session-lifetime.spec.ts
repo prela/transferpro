@@ -6,7 +6,7 @@ import { expectNoAxeViolations } from './fixtures/axe'
 import { expect, test } from './fixtures/playwright'
 import { recordTransfer } from './fixtures/record-transfer'
 import { memberPassword, seedMember, seedTenant } from './fixtures/seed'
-import { hydrated, openNewTransfer, signIn, switchLocale, switchTheme, useTheme } from './fixtures/ui'
+import { hydrated, openNewTransfer, signIn, signOut, switchLocale, switchTheme, useTheme } from './fixtures/ui'
 
 /**
  * Office warning, driver banners, idle sign-out, and a revoked session
@@ -273,6 +273,109 @@ test.describe('@phone', () => {
     await expect.poll(() => storedDrafts(pageA)).toContain('idle-draft')
     await context.close()
   })
+})
+
+/**
+ * Issue #745. The 60-second poll uses bare `$fetch('/api/session')`. If that
+ * GET is still in flight when sign-out clears the shared shell, a late 200
+ * writes the signed-in shell back and the tab stays on Home.
+ *
+ * Hold the poll after the server has already answered 200, sign out, then
+ * deliver that stale body. The tab must stay on the sign-in form.
+ */
+test('a late session poll does not restore a cleared shell after sign-out', async ({ page }) => {
+  test.setTimeout(120_000)
+  const tenant = await seedTenant('session-poll-race')
+  await page.clock.install({ time: new Date() })
+  await signIn(page, tenant.adminEmail, tenant.password, tenant.name)
+  await hydrated(page)
+
+  // Start the GET while the cookie is still valid, then delay delivery.
+  // Releasing after sign-out must not call the server again: that would 401
+  // and hide the race. Chromium's memory cache also hides a repeat from
+  // page.route, so the hold lives on window.fetch.
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window)
+    const pending: Array<() => void> = []
+    const statuses: number[] = []
+    let hold = false
+    window.fetch = (input, init) => {
+      const url = typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url
+      if (!hold || !url.includes('/api/session'))
+        return original(input, init)
+      const started = original(input, init).then((response) => {
+        statuses.push(response.status)
+        return response
+      })
+      // Deliver the 200 even if poll() later aborts. The write guard must
+      // still refuse that body after the shell is already cleared.
+      return new Promise((resolve, reject) => {
+        pending.push(() => {
+          started.then(resolve, reject)
+        })
+      })
+    }
+    Reflect.set(window, '__sessionPending', pending)
+    Reflect.set(window, '__sessionHoldStatuses', statuses)
+    Reflect.set(window, '__holdSession', () => {
+      hold = true
+    })
+    Reflect.set(window, '__releaseSessionHold', () => {
+      hold = false
+    })
+  })
+
+  await page.evaluate(() => {
+    const arm = Reflect.get(window, '__holdSession')
+    if (typeof arm === 'function')
+      arm()
+  })
+  await page.clock.fastForward(60_000)
+  await expect.poll(() => page.evaluate(() => {
+    const pending = Reflect.get(window, '__sessionPending')
+    return Array.isArray(pending) ? pending.length : 0
+  })).toBeGreaterThan(0)
+  // Sign out only after the held GET has already answered 200. A 401 here
+  // would leave the tab signed out without covering the stale-shell write.
+  await expect.poll(() => page.evaluate(() => {
+    const statuses = Reflect.get(window, '__sessionHoldStatuses')
+    return Array.isArray(statuses) ? statuses : []
+  })).toContain(200)
+
+  // Let later session reads through so sign-out can paint the form. The
+  // held poll stays in the pending list until it is released below.
+  await page.evaluate(() => {
+    const releaseHold = Reflect.get(window, '__releaseSessionHold')
+    if (typeof releaseHold === 'function')
+      releaseHold()
+  })
+  await signOut(page)
+  await expect(page.getByRole('heading', { level: 1, name: 'Početna', exact: true })).toHaveCount(0)
+  await expect.poll(() => page.evaluate(async () => (await fetch('/api/session')).status)).toBe(401)
+
+  await page.evaluate(() => {
+    const pending = Reflect.get(window, '__sessionPending')
+    if (!Array.isArray(pending))
+      return
+    while (pending.length > 0) {
+      const release = pending.shift()
+      if (typeof release === 'function')
+        release()
+    }
+  })
+  // The fake clock owns timers. Give Vue a turn to apply a late shell write.
+  await page.clock.runFor(500)
+
+  await expect(page.getByLabel('E-pošta')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Početna', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Transferpro' })).toBeVisible()
+  // Cookie gone and the signed-in shell stayed cleared: a live read is 401,
+  // and Home does not come back from the stale poll body.
+  await expect.poll(() => page.evaluate(async () => (await fetch('/api/session')).status)).toBe(401)
 })
 
 test('a click in a hidden tab does not keep the office session', async ({ page }) => {

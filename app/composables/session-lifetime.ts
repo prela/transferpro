@@ -30,9 +30,17 @@ export function useSessionLifetime() {
     let cancelIdle: (() => void) | undefined
     let cancelEnd: (() => void) | undefined
     let cancelPoll: (() => void) | undefined
+    // The poll uses bare $fetch, outside useAsyncData, so clearSharedShell
+    // cannot abort it. This controller is that missing abort.
+    let pollAbort: AbortController | undefined
     let idleOn = false
     let stopped = false
     let ending = false
+
+    function abortPollRequest() {
+      pollAbort?.abort()
+      pollAbort = undefined
+    }
     // Missing or throwing BroadcastChannel leaves this tab on its own clock.
     const channel = openOfficeIdleChannel(typeof BroadcastChannel === 'function' ? BroadcastChannel : undefined)
 
@@ -76,6 +84,9 @@ export function useSessionLifetime() {
       if (ending)
         return
       ending = true
+      // Drop a poll that left before this idle end. A late 200 would write
+      // the signed-in shell back over the cleared one.
+      abortPollRequest()
       const signedInAt = idleSession.value ?? readShell()?.signedInAt ?? null
       finishOfficeIdle(browserStorage(), channel, signedInAt, () => {
         void endSessionKeepingDraft()
@@ -89,6 +100,7 @@ export function useSessionLifetime() {
       if (ending)
         return
       ending = true
+      abortPollRequest()
       void endSessionKeepingDraft()
     }
 
@@ -194,16 +206,37 @@ export function useSessionLifetime() {
         endFromIdle()
         return
       }
+      const controller = new AbortController()
+      pollAbort = controller
       try {
-        const next = sessionShellSchema.parse(await $fetch('/api/session'))
+        const next = sessionShellSchema.parse(await $fetch('/api/session', { signal: controller.signal }))
+        // Sign-out, idle, a remote end, or dispose can land while this GET
+        // is in flight. Writing `next` then would revive the cleared shell.
+        if (pollResultIsStale(controller.signal, next))
+          return
         const current = useNuxtData<SessionShell | null>(sessionShellKey)
         current.data.value = next
         nowMs.value = Date.now()
       }
       catch (error) {
+        if (controller.signal.aborted || isAbortError(error))
+          return
         if (httpStatus(error) === 401)
           await endSessionKeepingDraft()
       }
+      finally {
+        if (pollAbort === controller)
+          pollAbort = undefined
+      }
+    }
+
+    function pollResultIsStale(signal: AbortSignal, next: SessionShell): boolean {
+      if (stopped || ending || signal.aborted)
+        return true
+      // Manual sign-out clears the shell without setting `ending`.
+      if (!readShell())
+        return true
+      return readOfficeIdleEndMark(browserStorage())?.signedInAt === next.signedInAt
     }
 
     function armPoll() {
@@ -222,6 +255,9 @@ export function useSessionLifetime() {
       if (!next) {
         stopIdle()
         cancelEnd?.()
+        // Manual sign-out and a remote clear both land here. Abort the poll
+        // so its 200 cannot write the previous Tenant back onto the screen.
+        abortPollRequest()
         return
       }
       const ended = readOfficeIdleEndMark(browserStorage())
@@ -258,6 +294,7 @@ export function useSessionLifetime() {
     })
     onScopeDispose(() => {
       stopped = true
+      abortPollRequest()
       stopIdle()
       cancelEnd?.()
       cancelPoll?.()
@@ -298,6 +335,16 @@ function noticesFor(session: SessionShell | null, nowMs: number): SessionNotice[
   if (isOfficeMember(session.role) && officeSessionWarning(signedInAt, now))
     return ['office']
   return []
+}
+
+function isAbortError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null)
+    return false
+  if ('name' in error && error.name === 'AbortError')
+    return true
+  if ('cause' in error)
+    return isAbortError(error.cause)
+  return false
 }
 
 function httpStatus(error: unknown): number | undefined {
