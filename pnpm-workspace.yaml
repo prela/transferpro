@@ -1,14 +1,14 @@
 minimumReleaseAgeExcludePrune: true
-# 1.7.30 is younger than the release-age gate. Drop each line once that version installs without an exclude.
+# 1.7.31 is younger than the release-age gate. Drop each line once that version installs without an exclude.
 minimumReleaseAgeExclude:
-  - '@better-auth/core@1.7.30'
-  - '@better-auth/drizzle-adapter@1.7.30'
-  - '@better-auth/kysely-adapter@1.7.30'
-  - '@better-auth/memory-adapter@1.7.30'
-  - '@better-auth/mongo-adapter@1.7.30'
-  - '@better-auth/prisma-adapter@1.7.30'
-  - '@better-auth/telemetry@1.7.30'
-  - better-auth@1.7.30
+  - '@better-auth/core@1.7.31'
+  - '@better-auth/drizzle-adapter@1.7.31'
+  - '@better-auth/kysely-adapter@1.7.31'
+  - '@better-auth/memory-adapter@1.7.31'
+  - '@better-auth/mongo-adapter@1.7.31'
+  - '@better-auth/prisma-adapter@1.7.31'
+  - '@better-auth/telemetry@1.7.31'
+  - better-auth@1.7.31
   # pnpm 12.28.0 is younger than the release-age gate. Drop these lines once that version installs without an exclude.
   - '@pnpm/exe.android-arm64@12.28.0'
   - '@pnpm/exe.android-x64@12.28.0'
