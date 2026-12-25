@@ -162,7 +162,7 @@ jobs:
           key: ${{ steps.nuxt-cache.outputs.key }}
 
       - name: Upload Nuxt build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nuxt-output
           path: .output
@@ -284,7 +284,7 @@ jobs:
 
       - name: Blob report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: blob-report-${{ matrix.shard }}
           if-no-files-found: ignore
@@ -292,7 +292,7 @@ jobs:
 
       - name: Playwright traces
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-results-${{ matrix.shard }}
           if-no-files-found: ignore
@@ -330,7 +330,7 @@ jobs:
         run: pnpm exec playwright merge-reports --reporter html ./all-blob-reports
 
       - name: Playwright report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           if-no-files-found: ignore
