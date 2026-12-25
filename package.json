@@ -34,7 +34,7 @@
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.7.31",
-    "@iconify-json/lucide": "^1.2.139",
+    "@iconify-json/lucide": "^1.2.168",
     "@nuxt/ui": "^4.11.3",
     "@nuxtjs/i18n": "^10.6.0",
     "@sentry/nuxt": "^11.4.0",
