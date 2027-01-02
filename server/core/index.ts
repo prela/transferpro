@@ -7,13 +7,16 @@ import type { LogLevel } from './logger'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
 import { z } from 'zod'
+import { bundledMigrationCount } from './bundled-migrations'
 import { configureLogger, logLevels } from './logger'
-import { guardReadiness } from './readiness'
+import { assertMigrationCounts, guardReadiness } from './readiness'
 
+export { bundledMigrationCount } from './bundled-migrations'
 export { hideDatabaseError, postgresErrorCode } from './database-error'
 export { assertJobPayload, JobPayloadError, jobPayloads } from './job-payloads'
 export { configureLogger, createLogger, currentRequestId, currentTenantId, endRequestLog, getLogger, handleLoggedError, openRequestLog, resolveRequestId, runWithRequestId } from './logger'
 export type { Logger, LogLevel } from './logger'
+export { assertMigrationCounts } from './readiness'
 export { captureServerException } from './sentry'
 
 /**
@@ -525,6 +528,11 @@ async function loadRuntimeRoleCheck(): Promise<(env: AppEnv) => Promise<void>> {
   return assertRuntimeRoles
 }
 
+async function loadAppliedMigrationCount(): Promise<(connectionString: string) => Promise<number>> {
+  const { countAppliedMigrations } = await import('./infrastructure')
+  return countAppliedMigrations
+}
+
 /**
  * Parse once, then refuse to start if the app, auth, queue, or platform
  * role is over-privileged. The privilege query lives in the adapter.
@@ -541,10 +549,18 @@ export async function boot(): Promise<AppEnv> {
  * Readiness, as opposed to boot. Boot stops the process. This answers one
  * HTTP check, including after the database has gone away. The same role
  * probe is used, so a URL that drifted onto the migrator still fails.
+ * After the roles pass, the applied migration count must not sit behind
+ * the journal this build shipped.
  */
 export async function assertReady(env: AppEnv = loadAppEnv()): Promise<void> {
   const assertRuntimeRoles = await loadRuntimeRoleCheck()
   await guardReadiness(() => assertRuntimeRoles(env))
+  const countAppliedMigrations = await loadAppliedMigrationCount()
+  let applied = 0
+  await guardReadiness(async () => {
+    applied = await countAppliedMigrations(env.DATABASE_URL)
+  })
+  assertMigrationCounts(applied, bundledMigrationCount)
 }
 
 /**

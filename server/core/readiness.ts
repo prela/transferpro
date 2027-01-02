@@ -16,6 +16,28 @@ export class NotReadyError extends Error {
 }
 
 /**
+ * Refuse traffic when the database has applied fewer migrations than this
+ * build ships. Equal is current. More applied is allowed so a rollback to
+ * the previous image still becomes ready. The 503 body stays `Not ready`;
+ * the two counts go on one warn line and nowhere else.
+ */
+export function assertMigrationCounts(applied: number, bundled: number): void {
+  if (applied >= bundled)
+    return
+
+  try {
+    getLogger().warn(
+      { applied, bundled },
+      'database is behind the bundled migrations',
+    )
+  }
+  catch {
+    // boot() configures the logger. A probe before that still fails closed.
+  }
+  throw new NotReadyError()
+}
+
+/**
  * Run the database and runtime-role probe. A refusal and a dead connection
  * are the same answer: do not take traffic. The probe error is not attached
  * as `cause`, because node-postgres can put the host on `Error.message`.
