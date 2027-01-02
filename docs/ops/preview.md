@@ -1,6 +1,6 @@
 # Preview deploy
 
-Coolify builds `Dockerfile` from `develop`. The image does not migrate on start. Apply migrations by hand with the owner URL before the new container takes traffic.
+Coolify builds `Dockerfile` from `develop`. The image does not migrate on start. Apply migrations by hand with the owner URL before the new container takes traffic. A push to `develop` runs CI `fast` and `slow` and skips e2e; the full suite, e2e included, ran on the pull request after `ready-to-merge` (`docs/ops/ci.md`).
 
 The process listens on `PORT` at `HOST`. The image sets both. Coolify may set `PORT`. The container health check is `GET /api/ready`. That route returns 200 when the runtime roles can use the database, and 503 otherwise. It does not require a session.
 

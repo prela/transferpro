@@ -1,5 +1,15 @@
-# Push runs on develop and main. Every pull request runs too.
-# A new push to the same ref cancels the run already in progress.
+# Push to develop runs fast and slow. Push to main runs the full suite, e2e included.
+# A pull request runs fast and slow on opened, synchronize, and reopened.
+# e2e-build, e2e, and e2e-report run on a pull request only while it carries
+# ready-to-merge. The reviewer adds that label after QC passes, including on a
+# Dependabot pull request. Adding ready-to-merge starts this workflow. Adding
+# any other label skips every job. GitHub cannot filter labeled by name, so
+# that event still queues ci. Once the label is on, a later push runs e2e
+# again on the new head. A skipped job counts as passing when it is a required
+# check: before merge, confirm e2e succeeded on the pull request's head SHA
+# on a run that executed e2e, not a later skipped run from another label.
+# A new push to the same ref cancels the run already in progress. Adding any
+# other label uses a separate concurrency group and does not cancel that run.
 # Docs, markdown, and .cursor changes skip this workflow.
 name: ci
 
@@ -11,14 +21,15 @@ on:
       - '**/*.md'
       - '.cursor/**'
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
       - '.cursor/**'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ready-to-merge' && '-ignored-label' || '' }}
+  cancel-in-progress: ${{ github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge' }}
 
 permissions:
   contents: read
@@ -26,6 +37,8 @@ permissions:
 # Job limits are about 3x the observed time.
 jobs:
   fast:
+    # A labeled event for any label other than ready-to-merge runs nothing.
+    if: github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -48,6 +61,7 @@ jobs:
 
   slow:
     needs: fast
+    if: github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -117,6 +131,14 @@ jobs:
   # from the lockfile. This job caches `.output` across runs and uploads it
   # for the shards. A shard downloads that artifact and does not run nuxi build.
   e2e-build:
+    # Main is the release gate. A pull request runs e2e only with ready-to-merge.
+    # Develop skips e2e: the same suite already ran on the pull request.
+    if: >-
+      (github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')
+      && (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ready-to-merge'))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -183,6 +205,12 @@ jobs:
   # 1.65.2 or newer (issue #651).
   e2e:
     needs: [fast, e2e-build]
+    if: >-
+      (github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')
+      && (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ready-to-merge'))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 35
     # Inside a job container the default shell is sh. sh rejects
@@ -302,7 +330,7 @@ jobs:
   # so this job runs unless the suite was skipped or the run was cancelled.
   e2e-report:
     needs: e2e
-    if: ${{ !cancelled() && needs.e2e.result != 'skipped' }}
+    if: ${{ !cancelled() && needs.e2e.result != 'skipped' && (github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge') && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ready-to-merge'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

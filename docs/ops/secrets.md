@@ -90,4 +90,4 @@ The invoicing token skips the env replace. The Admin re-enters it, as the row sa
 
 ## Weekly dependency updates
 
-`.github/dependabot.yml` opens one weekly pull request for npm and one for the CI actions. Each body still needs `Closes #N` and a completed checklist before it can merge. The text check runs on every pull request, and this page does not turn that check off.
+`.github/dependabot.yml` opens one weekly pull request for npm and one for the CI actions. Each body still needs `Closes #N` and a completed checklist before it can merge. The text check runs on every pull request, and this page does not turn that check off. After QC passes, the reviewer adds `ready-to-merge` so CI runs e2e on that head, the same as on any other pull request (`docs/ops/ci.md`).
