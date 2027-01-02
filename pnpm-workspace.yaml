@@ -90,9 +90,12 @@ overrides:
   # GHSA-ghv9-86vm-4v8m / GHSA-m6qr-m48x-3xhh / GHSA-w3gc-668g-rf8f: Windows batch injection.
   # DevTools kit and eslint still resolve below 7.1.0. Stay on 7.x; 8 is a new major. Drop once they depend on >=7.1.0.
   cross-spawn: ^7.1.0
-  # listhen (nitropack, dev cert only) resolves node-forge ^1.4.0 to 1.4.0.
-  # 1.4.1 fixes the high Forge advisories. Drop once listhen depends on >=1.4.1.
-  node-forge: '>=1.4.1'
+  # GHSA-2xrw-5p2q-h55j: @nuxtjs/i18n's @rollup/plugin-yaml still resolves js-yaml 4.x below 4.3.3.
+  # Stay on 4.x so the 5.x copy is untouched. Drop once that 4.x path depends on >=4.3.3.
+  js-yaml@4: '>=4.3.3 <5'
+  # listhen (nitropack, dev cert only) resolves node-forge ^1.4.0.
+  # 1.5.0 fixes GHSA-6jp5-wpxx-g65c, GHSA-q5xr-2c22-5qfr, and the other Forge highs. Drop once listhen depends on >=1.5.0.
+  node-forge: '>=1.5.0'
   petite-vue-i18n: '>=11.4.19'
   # GHSA-7c32-79xj-j3jp and the other tar Highs: nitropack's @mapbox/node-pre-gyp still resolves tar 7.x.
   # Drop once nitropack depends on tar >=8.0.2.
