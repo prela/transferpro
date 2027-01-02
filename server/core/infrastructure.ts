@@ -344,3 +344,27 @@ export async function assertRuntimeRoles(env: AppEnv): Promise<void> {
   await assertRuntimeRole(env.QUEUE_DATABASE_URL)
   await assertPlatformRole(env.PLATFORM_DATABASE_URL)
 }
+
+const appliedMigrationsSchema = z.object({
+  n: z.number().int().nonnegative(),
+})
+
+/**
+ * How many migrations the database has recorded. The app role is the only
+ * runtime role with SELECT on that journal. The connection string stays
+ * off the error: a failed read is a dead or unprivileged database, and
+ * readiness maps that to 503.
+ */
+export async function countAppliedMigrations(connectionString: string): Promise<number> {
+  const pool = new pg.Pool({ connectionString, max: 1 })
+  try {
+    const result = await pool.query(`
+      select count(*)::int as n
+      from drizzle.__drizzle_migrations
+    `)
+    return appliedMigrationsSchema.parse(result.rows[0]).n
+  }
+  finally {
+    await pool.end()
+  }
+}

@@ -1,8 +1,8 @@
 # Preview deploy
 
-Coolify builds `Dockerfile` from `develop`. The image does not migrate on start. Apply migrations by hand with the owner URL before the new container takes traffic. A push to `develop` runs CI `fast` and `slow` and skips e2e; the full suite, e2e included, ran on the pull request after `ready-to-merge` (`docs/ops/ci.md`).
+Coolify builds `Dockerfile` from `develop`. The image does not migrate on start. Apply migrations by hand with the owner URL before the new container takes traffic. Then deploy. `GET /api/ready` returns 503 while the database has applied fewer migrations than the journal this build ships, so Coolify keeps the old container on traffic and the deploy shows as failed. The log line is `database is behind the bundled migrations`, with the applied count and the bundled count. That line means the migrate step was skipped. If this build's grant migration is itself unapplied, readiness still returns 503, and the log is the generic readiness failure. A database that has applied more migrations than the image is ready, so a rollback to the previous image still takes traffic. Production uses the same order: migrate with the owner URL, then deploy. Do not put `DATABASE_MIGRATE_URL` on the app container. A push to `develop` runs CI `fast` and `slow` and skips e2e; the full suite, e2e included, ran on the pull request after `ready-to-merge` (`docs/ops/ci.md`).
 
-The process listens on `PORT` at `HOST`. The image sets both. Coolify may set `PORT`. The container health check is `GET /api/ready`. That route returns 200 when the runtime roles can use the database, and 503 otherwise. It does not require a session.
+The process listens on `PORT` at `HOST`. The image sets both. Coolify may set `PORT`. The container health check is `GET /api/ready`. That route returns 200 when the runtime roles can use the database and the applied migrations are not behind the build, and 503 otherwise. It does not require a session. The 503 body does not name a role, a URL, or a table.
 
 Set these names in the preview environment. Values stay in Coolify.
 
