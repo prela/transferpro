@@ -10,11 +10,11 @@ Any change to code or tests sends you back to step a before a later step. Commit
 
 a. Run a fresh `pnpm exec nuxi build`, then `pnpm lint`, `pnpm typecheck`, `pnpm test`, and the whole `pnpm test:e2e`. Run every e2e spec. Done when all five finish green.
 
-b. Push the current branch. Done when the remote has the commits from a.
+b. Run `gh auth status` in the worker's shell. If it fails, stop and report that failure; do not fall back to another tool. Push the current branch with `git push` from the worker's shell. Done when `gh auth status` succeeded and the remote has the commits from a.
 
-c. Open a pull request. Write the body with .agents/skills/pr/SKILL.md. It includes `Closes #N`, fills the OWASP ASVS checklist from `.github/pull_request_template.md` with every item checked, and passes `pr-text` (non-empty body, `Closes #N`, completed checklist, no model name, no `Model:` line, no agent footer or agent-run link, no redacted name). `pr-text` checks the title and the body only.
+c. Open a pull request with `gh pr create` from the worker's shell, using that shell's logged-in `gh` account. Write the body with .agents/skills/pr/SKILL.md. It includes `Closes #N`, fills the OWASP ASVS checklist from `.github/pull_request_template.md` with every item checked, and passes `pr-text` (non-empty body, `Closes #N`, completed checklist, no model name, no `Model:` line, no agent footer or agent-run link, no redacted name). `pr-text` checks the title and the body only. When the body must change, edit it with `gh pr edit` from the same shell and account. The Cursor GitHub integration tools are not used for the push, the pull request, a body edit, or the QC comment.
 
-Add one comment on that pull request, at most 8 lines. Start with these labels, in this order. A label may continue on the next line when it names more than one deviation or finding.
+Add one comment on that pull request with `gh pr comment` from the worker's shell and its logged-in `gh` account, at most 8 lines. Start with these labels, in this order. A label may continue on the next line when it names more than one deviation or finding.
 
 ```text
 Deviations: <how this differs from the issue, each with a reason, or None>
